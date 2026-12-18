@@ -41,15 +41,24 @@ public sealed class DevicePresenceService
     private readonly Dictionary<Guid, ConnectionState> _connections = new();
     private readonly object _gate = new();
 
-    public DevicePresenceService(IServiceScopeFactory scopeFactory, DashboardEventBus events, ILogger<DevicePresenceService> logger)
+    private readonly HashSet<Guid> _demoOnline = new();
+
+    public DevicePresenceService(IServiceScopeFactory scopeFactory, DashboardEventBus events, ILogger<DevicePresenceService> logger, IConfiguration configuration)
     {
         _scopeFactory = scopeFactory;
         _events = events;
         _logger = logger;
+        // Staging demo only: devices listed here always show as online and get a sample
+        // picture in live view. Production never sets Demo:OnlineDeviceIds.
+        foreach (var part in (configuration["Demo:OnlineDeviceIds"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (Guid.TryParse(part, out var id)) _demoOnline.Add(id);
     }
+
+    public bool IsDemo(Guid deviceId) => _demoOnline.Contains(deviceId);
 
     public bool IsOnline(Guid deviceId)
     {
+        if (_demoOnline.Contains(deviceId)) return true;
         lock (_gate)
             return _connections.TryGetValue(deviceId, out var state) && state.Count > 0;
     }

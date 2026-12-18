@@ -21,219 +21,263 @@
 
 <PageTitle>@L["Devices.PageTitle"]</PageTitle>
 
-<div class="page-head">
-    <div>
-        <div class="eyebrow">@L["Settings.FamilyEyebrow"]</div>
-        <h1>@L["Nav.Devices"]</h1>
-        <p class="muted">@L["Devices.Subtitle"]</p>
-    </div>
-    <a class="btn btn-primary" href="/add-device">@L["Nav.AddDevice"]</a>
-</div>
-
 @if (_error is not null)
 {
     <div class="alert danger">@_error</div>
 }
 
-<div class="card">
-    @if (_devices.Count == 0)
-    {
+@if (_devices.Count == 0)
+{
+    <div class="card">
         <p class="muted">@L["Devices.None"]</p>
-    }
-    else
-    {
-        <div class="device-list">
-            @foreach (var device in _devices)
+        <a class="btn btn-primary" href="/add-device">@L["Nav.AddDevice"]</a>
+    </div>
+}
+else
+{
+    var device = SelectedDevice!;
+    var updateStatus = _updateStatuses.GetValueOrDefault(device.DeviceId);
+    var updateText = !string.IsNullOrWhiteSpace(updateStatus)
+        ? L["Devices.UpdateStatus", UpdateStatusText(updateStatus)].Value
+        : IsOutdatedCurrent(device) ? L["Devices.UpdateAvailable"].Value : L["Devices.UpdateUpToDate"].Value;
+    var automaticZone = _reportedZoneDisplay.GetValueOrDefault(device.DeviceId) ?? TimeZoneResolver.DisplayName(device.TimeZoneId);
+    var phone = device.Platform == DevicePlatform.Android;
+    var option = 0;
+
+    <div class="fm-split dv">
+        @* Tree: each child is a folder holding its devices *@
+        <aside class="dv-tree" aria-label="@L["Nav.Devices"]">
+            <div class="dv-tree-title"><span>@L["Nav.Devices"]</span><span>@_devices.Count(d => d.Online)/@_devices.Count</span></div>
+            @foreach (var group in _devices.GroupBy(d => d.ChildId))
             {
-                var updateStatus = _updateStatuses.GetValueOrDefault(device.DeviceId);
-                var updateText = !string.IsNullOrWhiteSpace(updateStatus)
-                    ? L["Devices.UpdateStatus", UpdateStatusText(updateStatus)].Value
-                    : IsOutdatedCurrent(device) ? L["Devices.UpdateAvailable"].Value : L["Devices.UpdateUpToDate"].Value;
-                var automaticZone = _reportedZoneDisplay.GetValueOrDefault(device.DeviceId) ?? TimeZoneResolver.DisplayName(device.TimeZoneId);
-                <section class="device-card" @key="device.DeviceId">
-                    <div class="device-card-head">
-                        <DeviceIcon Platform="@device.Platform" Online="@device.Online" />
-                        <div class="device-head-main">
-                            <div class="device-name-row">
-                                <span class="device-name">@device.Name</span>
-                                <span class="os-label">@OsLabel(device.Platform)</span>
-                            </div>
-                            <div class="device-subline">
-                                <span>@ChildName(device.ChildId)</span>
-                                <span>·</span>
-                                <span>@(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"].Value : L["Home.ClientVersion", device.ClientVersion].Value)</span>
-                                @if (_currentRelease is not null) { <span>· @L["Devices.Latest", _currentRelease]</span> }
-                                <span>· @updateText</span>
-                            </div>
+                <div class="dv-folder">
+                    <span class="dv-caret" aria-hidden="true">▼</span>
+                    <span class="dv-folder-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-7 8-7s8 3 8 7" /></svg></span>
+                    <span class="dv-folder-name">/@ChildName(group.Key)</span>
+                </div>
+                <div class="dv-count">@group.Count(d => d.Online)/@group.Count()</div>
+                @foreach (var item in group)
+                {
+                    var on = item.DeviceId == device.DeviceId;
+                    <button type="button" class="dv-leaf @(on ? "on" : "") @(item.Online ? "" : "dim")" @key="item.DeviceId" @onclick="() => _selectedId = item.DeviceId">
+                        <span class="dv-arrow" aria-hidden="true">@(on ? "▶" : "")</span>
+                        <DeviceIcon Platform="@item.Platform" Online="@item.Online" />
+                        <span class="dv-leaf-name">@item.Name</span>
+                    </button>
+                }
+                <a class="dv-leaf add" href="/add-device"><span class="dv-arrow"></span><span class="dv-plus" aria-hidden="true">+</span><span class="dv-leaf-name">@L["Nav.AddDevice"]</span></a>
+            }
+            @if (_isOwner)
+            {
+                <a class="dv-folder link" href="/team">
+                    <span class="dv-caret"></span>
+                    <span class="dv-folder-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM16 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2 20c0-3 3-6 6-6s6 3 6 6M14 14c4 0 8 2 8 6" /></svg></span>
+                    <span class="dv-folder-name">/@L["Nav.Parents"]</span>
+                </a>
+            }
+            <a class="dv-folder link" href="/downloads">
+                <span class="dv-caret"></span>
+                <span class="dv-folder-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg></span>
+                <span class="dv-folder-name">/@L["Nav.Downloads"]</span>
+            </a>
+        </aside>
+
+        <div class="fm-main dv-main" @key="device.DeviceId">
+            @* Header: icon box, name, description, status bullets, drawing and settings list *@
+            <section class="dv-head">
+                <div class="dv-intro">
+                    <div class="dv-title-row">
+                        <div class="dv-badge">
+                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="@(phone ? "M7 2h10v20H7zM11 18h2" : "M4 5h16v11H4zM2 19h20M10 8h4v5h-4z")" /></svg>
                         </div>
-                        <div class="device-head-status">
-                            <div class="@(device.Online ? "state-online" : "state-offline")">@(device.Online ? L["Common.Online"] : L["Common.Offline"])</div>
-                            <div class="muted tiny">@(device.LastSeenUtc is { } seen ? Formats.CompactDateTime(DashboardTime.Convert(seen, device.TimeZoneId)) : L["Common.Never"])</div>
+                        <div class="dv-name-block">
+                            <span class="dv-os">@OsLabel(device.Platform)</span>
+                            <h1 class="dv-name">@device.Name</h1>
                         </div>
                     </div>
+                    <p class="dv-desc">@L["Devices.FmAbout", ChildName(device.ChildId)]</p>
+                    <div class="dv-dash" aria-hidden="true"></div>
+                    <ul class="dv-bullets">
+                        <li><span class="dv-sq @(device.Online ? "ok" : "bad")"></span>@(device.Online ? L["Common.Online"] : L["Common.Offline"]) · @L["Devices.FmSeen", device.LastSeenUtc is { } seen ? Formats.CompactDateTime(DashboardTime.Convert(seen, device.TimeZoneId)) : L["Common.Never"].Value]</li>
+                        <li><span class="dv-sq"></span>@OsLabel(device.Platform) · @(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"].Value : L["Home.ClientVersion", device.ClientVersion].Value)</li>
+                        <li><span class="dv-sq @(IsOutdatedCurrent(device) ? "warn" : "ok")"></span>@(updateText + (_currentRelease is not null ? " · " + L["Devices.Latest", _currentRelease].Value : ""))</li>
+                    </ul>
+                </div>
 
-                    <div class="device-card-grid">
-                        <label class="field">
-                            <span>@L["Devices.TimeZone"]</span>
-                            <select value="@(_timeZoneOverrides.GetValueOrDefault(device.DeviceId) ?? "")" @onchange="e => SetTimeZoneAsync(device, e.Value?.ToString())">
-                                <option value="">@L["Devices.TimeZoneAutomatic", automaticZone]</option>
-                                @foreach (var zone in TimeZones)
-                                {
-                                    <option value="@zone.Id">@zone.DisplayName</option>
-                                }
-                            </select>
-                        </label>
-                        <label class="field">
-                            <span>@L["Devices.ClientLanguage"]</span>
-                            <select value="@(_deviceLanguages.GetValueOrDefault(device.DeviceId) ?? "")" @onchange="e => SetLanguageAsync(device, e.Value?.ToString())">
-                                <option value="">@L["Devices.FollowFamily", FamilyLanguageLabel]</option>
-                                <option value="en">@L["Language.English"]</option>
-                                <option value="es-MX">@L["Language.Spanish"]</option>
-                            </select>
-                        </label>
-                    </div>
-
-                    <div class="device-checks">
+                <div class="dv-schematic">
+                    <svg class="dv-drawing" width="170" height="250" viewBox="0 0 170 250" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        @if (phone)
+                        {
+                            <rect x="40" y="10" width="90" height="190" rx="12" />
+                            <rect x="50" y="28" width="70" height="150" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <g stroke-dasharray="6 5"><rect x="58" y="40" width="54" height="40" /><rect x="58" y="92" width="54" height="40" /></g>
+                            <circle cx="85" cy="190" r="5" />
+                        }
+                        else
+                        {
+                            <rect x="15" y="10" width="140" height="130" rx="4" />
+                            <rect x="27" y="22" width="116" height="104" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <rect x="5" y="148" width="160" height="90" rx="6" />
+                            <g stroke-dasharray="6 5"><rect x="17" y="160" width="136" height="44" /><rect x="58" y="212" width="54" height="20" /></g>
+                            <rect x="36" y="34" width="40" height="28" stroke-width="3" /><rect x="94" y="34" width="38" height="28" stroke-width="3" /><rect x="36" y="78" width="96" height="34" stroke-width="3" />
+                        }
+                    </svg>
+                    <div class="dv-options">
+                        <div class="dv-options-title">/ @L["Devices.FmSettings"]</div>
                         @if (_isOwner && _noticeSettings.TryGetValue(device.DeviceId, out var notice))
                         {
-                            <label class="check"><input type="checkbox" checked="@notice.Screen" @onchange="e => SaveNoticeAsync(device.DeviceId, (bool)(e.Value ?? false), notice.Camera, notice.Light)" /> @L["Devices.NoticeScreen"]</label>
-                            <label class="check"><input type="checkbox" checked="@notice.Camera" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, (bool)(e.Value ?? false), notice.Light)" /> @L["Devices.NoticeCamera"]</label>
-                            <label class="check"><input type="checkbox" checked="@notice.Light" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, !(bool)(e.Value ?? false), (bool)(e.Value ?? false))" /> @L["Devices.CameraLight"]</label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeScreen"]</span><input type="checkbox" checked="@notice.Screen" @onchange="e => SaveNoticeAsync(device.DeviceId, (bool)(e.Value ?? false), notice.Camera, notice.Light)" /><span class="dv-state @(notice.Screen ? "on" : "")">@(notice.Screen ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeCamera"]</span><input type="checkbox" checked="@notice.Camera" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, (bool)(e.Value ?? false), notice.Light)" /><span class="dv-state @(notice.Camera ? "on" : "")">@(notice.Camera ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.CameraLight"]</span><input type="checkbox" checked="@notice.Light" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, !(bool)(e.Value ?? false), (bool)(e.Value ?? false))" /><span class="dv-state @(notice.Light ? "on" : "")">@(notice.Light ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
                         @if (_notifyOffline.TryGetValue(device.DeviceId, out var notifyOffline))
                         {
-                            <label class="check"><input type="checkbox" checked="@notifyOffline" @onchange="e => SetNotifyOfflineAsync(device.DeviceId, (bool)(e.Value ?? false))" /> @L["Devices.NotifyOffline"]</label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOffline"]</span><input type="checkbox" checked="@notifyOffline" @onchange="e => SetNotifyOfflineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOffline ? "on" : "")">@(notifyOffline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
                         @if (_notifyOnline.TryGetValue(device.DeviceId, out var notifyOnline))
                         {
-                            <label class="check"><input type="checkbox" checked="@notifyOnline" @onchange="e => SetNotifyOnlineAsync(device.DeviceId, (bool)(e.Value ?? false))" /> @L["Devices.NotifyOnline"]</label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOnline"]</span><input type="checkbox" checked="@notifyOnline" @onchange="e => SetNotifyOnlineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOnline ? "on" : "")">@(notifyOnline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
                         @if (_reduceMicrosoft.TryGetValue(device.DeviceId, out var reduceMicrosoft))
                         {
-                            <label class="check"><input type="checkbox" checked="@reduceMicrosoft" @onchange="e => SetReduceMicrosoftAsync(device.DeviceId, (bool)(e.Value ?? false))" /> @L["Devices.ReduceMicrosoftBackground"]</label>
+                            option++;
+                            <label class="dv-opt" title="@L["Devices.ReduceMicrosoftBackgroundHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ReduceMicrosoftBackground"]</span><input type="checkbox" checked="@reduceMicrosoft" @onchange="e => SetReduceMicrosoftAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(reduceMicrosoft ? "on" : "")">@(reduceMicrosoft ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
+                        <a class="dv-pair" href="/add-device">+ @L["Devices.FmPair"]</a>
                     </div>
-                    <p class="muted tiny">@L["Devices.ReduceMicrosoftBackgroundHelp"]</p>
+                </div>
+            </section>
 
-                    <div class="system-resources">
-                        <div class="system-resources-head">
-                            <span class="eyebrow">@L["Devices.SystemResources"]</span>
+            @* Hardware monitor *@
+            <section class="fm-panel dv-panel">
+                <div class="fm-panel-tab">@L["Devices.SystemResources"]</div>
+                @{
+                    var metrics = _metrics.GetValueOrDefault(device.DeviceId);
+                    var metricsState = DeviceMetricsMath.State(device.Online, metrics is not null);
+                }
+                @if (metricsState == DeviceMetricsState.Offline)
+                {
+                    <p class="muted small">@L["Devices.OfflineLastSeen", SeenText(device)]</p>
+                }
+                else if (metricsState == DeviceMetricsState.Waiting || metrics is null)
+                {
+                    <p class="muted small">@L["Devices.WaitingForMetrics"]</p>
+                }
+                else
+                {
+                    var ramPercent = DeviceMetricsMath.RamPercent(metrics.RamUsedBytes, metrics.RamTotalBytes);
+                    var diskUsed = DeviceMetricsMath.DiskUsedPercent(metrics.DiskFreeBytes, metrics.DiskTotalBytes);
+                    var diskFree = DeviceMetricsMath.DiskFreePercent(metrics.DiskFreeBytes, metrics.DiskTotalBytes);
+                    <div class="device-gauges">
+                        <DeviceGauge Label="@L["Devices.Cpu"]" Percent="@metrics.CpuPercent" Caption="@($"{metrics.CpuPercent}%")"
+                                     Amber="@(metrics.CpuPercent >= DeviceMetricsLimits.CpuPercent)" />
+                        <DeviceGauge Label="@L["Devices.Ram"]" Percent="@ramPercent" Caption="@Capacity(metrics.RamUsedBytes, metrics.RamTotalBytes)"
+                                     Amber="@(ramPercent >= DeviceMetricsLimits.RamPercent)" />
+                        <DeviceGauge Label="@L["Devices.Storage"]" Percent="@diskUsed" Caption="@Capacity(metrics.DiskTotalBytes - metrics.DiskFreeBytes, metrics.DiskTotalBytes)"
+                                     Amber="@(diskFree < DeviceMetricsLimits.DiskFreePercent)" />
+                        <DeviceBattery Label="@L["Devices.Battery"]" Percent="@metrics.BatteryPercent" Caption="@BatteryText(metrics.BatteryState)" />
+                        <div class="device-gauge-disabled">
+                            <DeviceGauge Label="@L["Devices.Temperature"]" Percent="0" Caption="@L["Common.ComingSoon"]" />
                         </div>
-                        @{
-                            var metrics = _metrics.GetValueOrDefault(device.DeviceId);
-                            var metricsState = DeviceMetricsMath.State(device.Online, metrics is not null);
-                        }
-                        @if (metricsState == DeviceMetricsState.Offline)
-                        {
-                            <p class="muted small">@L["Devices.OfflineLastSeen", SeenText(device)]</p>
-                        }
-                        else if (metricsState == DeviceMetricsState.Waiting || metrics is null)
-                        {
-                            <p class="muted small">@L["Devices.WaitingForMetrics"]</p>
-                        }
-                        else
-                        {
-                            var ramPercent = DeviceMetricsMath.RamPercent(metrics.RamUsedBytes, metrics.RamTotalBytes);
-                            var diskUsed = DeviceMetricsMath.DiskUsedPercent(metrics.DiskFreeBytes, metrics.DiskTotalBytes);
-                            var diskFree = DeviceMetricsMath.DiskFreePercent(metrics.DiskFreeBytes, metrics.DiskTotalBytes);
-                            <div class="device-gauges">
-                                <DeviceGauge Label="@L["Devices.Cpu"]" Percent="@metrics.CpuPercent" Caption="@($"{metrics.CpuPercent}%")"
-                                             Amber="@(metrics.CpuPercent >= DeviceMetricsLimits.CpuPercent)" />
-                                <DeviceGauge Label="@L["Devices.Ram"]" Percent="@ramPercent" Caption="@Capacity(metrics.RamUsedBytes, metrics.RamTotalBytes)"
-                                             Amber="@(ramPercent >= DeviceMetricsLimits.RamPercent)" />
-                                <DeviceGauge Label="@L["Devices.Storage"]" Percent="@diskUsed" Caption="@Capacity(metrics.DiskTotalBytes - metrics.DiskFreeBytes, metrics.DiskTotalBytes)"
-                                             Amber="@(diskFree < DeviceMetricsLimits.DiskFreePercent)" />
-                                <DeviceBattery Label="@L["Devices.Battery"]" Percent="@metrics.BatteryPercent" Caption="@BatteryText(metrics.BatteryState)" />
-                                <div class="device-gauge-disabled">
-                                    <DeviceGauge Label="@L["Devices.Temperature"]" Percent="0" Caption="@L["Common.ComingSoon"]" />
-                                </div>
-                                <div class="device-uptime">
-                                    <div class="device-uptime-value">@UptimeText(metrics.UptimeSeconds)</div>
-                                    <div class="device-gauge-label">@L["Devices.Uptime"]</div>
-                                </div>
-                            </div>
-                            <div class="metrics-updated">@UpdatedText(metrics.UpdatedUtc)</div>
-                        }
-
-                        @if (_warnings.TryGetValue(device.DeviceId, out var deviceWarnings) && deviceWarnings.Count > 0)
-                        {
-                            <div class="device-warnings">
-                                <div class="eyebrow">@L["Devices.Warnings"]</div>
-                                @foreach (var warning in deviceWarnings)
-                                {
-                                    <div class="device-warning-row">
-                                        <span class="device-warning-kind">@DeviceWarningText.Kind(warning.Kind)</span>
-                                        <span class="device-warning-meta">
-                                            @L["Devices.WarningPeak", Math.Round(warning.PeakValue)] ·
-                                            @WarningDuration(warning) ·
-                                            @L["Devices.WarningStarted", Formats.CompactDateTime(DashboardTime.Convert(warning.StartedUtc, device.TimeZoneId))]
-                                        </span>
-                                    </div>
-                                }
-                            </div>
-                        }
-                        else
-                        {
-                            <p class="muted tiny device-warnings-empty">@L["Devices.WarningsNone"]</p>
-                        }
+                        <div class="device-uptime">
+                            <div class="device-uptime-value">@UptimeText(metrics.UptimeSeconds)</div>
+                            <div class="device-gauge-label">@L["Devices.Uptime"]</div>
+                        </div>
                     </div>
-
-                    <div class="device-power">
-                        <div class="device-power-head">
-                            <span class="eyebrow">@L["Devices.Power"]</span>
-                            @{
-                                var power = PowerFor(device.DeviceId);
-                                var pending = power is { Status: DevicePowerStatus.Pending or DevicePowerStatus.Accepted };
-                            }
-                            @if (pending && power is not null)
-                            {
-                                var remaining = power.RunAtUtc - DateTime.UtcNow;
-                                if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
-                                var clock = Countdown(remaining);
-                                <span class="power-pending @(remaining <= TimeSpan.Zero ? "waiting" : "")">
-                                    @(remaining <= TimeSpan.Zero
-                                        ? L["Devices.PowerRunning", ActionLabel(power.Action)]
-                                        : L["Devices.PowerPending", ActionLabel(power.Action), clock])
+                    <div class="metrics-updated">@UpdatedText(metrics.UpdatedUtc)</div>
+                }
+                @if (_warnings.TryGetValue(device.DeviceId, out var deviceWarnings) && deviceWarnings.Count > 0)
+                {
+                    <div class="device-warnings">
+                        <div class="eyebrow">@L["Devices.Warnings"]</div>
+                        @foreach (var warning in deviceWarnings)
+                        {
+                            <div class="device-warning-row">
+                                <span class="device-warning-kind">@DeviceWarningText.Kind(warning.Kind)</span>
+                                <span class="device-warning-meta">
+                                    @L["Devices.WarningPeak", Math.Round(warning.PeakValue)] ·
+                                    @WarningDuration(warning) ·
+                                    @L["Devices.WarningStarted", Formats.CompactDateTime(DashboardTime.Convert(warning.StartedUtc, device.TimeZoneId))]
                                 </span>
-                                @if (remaining > TimeSpan.Zero)
-                                {
-                                    <button type="button" class="btn btn-ghost power-cancel" disabled="@(_powerBusy || !device.Online)"
-                                            title="@(device.Online ? null : L["Devices.PowerOffline"].Value)"
-                                            @onclick="() => CancelPowerAsync(device.DeviceId, power.Id)">
-                                        @L["Devices.PowerCancelPending", ActionLabel(power.Action), clock]
-                                    </button>
-                                }
-                            }
-                        </div>
-                        <div class="device-power-actions">
-                            <button type="button" class="btn btn-ghost power-btn"
-                                    disabled="@(!device.Online || _powerBusy || pending)"
-                                    title="@PowerButtonTitle(device.Online, pending)"
-                                    @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)">
-                                <span class="power-ico">⟳</span> @L["Devices.Restart"]
-                            </button>
-                            <button type="button" class="btn btn-ghost power-btn"
-                                    disabled="@(!device.Online || _powerBusy || pending)"
-                                    title="@PowerButtonTitle(device.Online, pending)"
-                                    @onclick="() => OpenPowerDialog(device, DevicePowerAction.Sleep)">
-                                <span class="power-ico">☾</span> @L["Devices.Sleep"]
-                            </button>
-                            <button type="button" class="btn btn-ghost power-btn"
-                                    disabled="@(!device.Online || _powerBusy || pending)"
-                                    title="@PowerButtonTitle(device.Online, pending)"
-                                    @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)">
-                                <span class="power-ico">⏻</span> @L["Devices.PowerOff"]
-                            </button>
-                        </div>
-                        @if (power is not null && !pending)
-                        {
-                            <div class="power-result @PowerTone(power.Status)">
-                                @L["Devices.PowerResultDetail", ActionLabel(power.Action), StatusLabel(power.Status),
-                                    string.IsNullOrWhiteSpace(power.ResultDetail) ? "" : power.ResultDetail]
                             </div>
                         }
                     </div>
+                }
+                else
+                {
+                    <p class="muted tiny device-warnings-empty">@L["Devices.WarningsNone"]</p>
+                }
+            </section>
 
+            <div class="fm-lower">
+                @* Time zone and language *@
+                <section class="fm-panel">
+                    <div class="fm-panel-tab">@L["Devices.FmTimeLang"]</div>
+                    <label class="field">
+                        <span>@L["Devices.TimeZone"]</span>
+                        <select value="@(_timeZoneOverrides.GetValueOrDefault(device.DeviceId) ?? "")" @onchange="e => SetTimeZoneAsync(device, e.Value?.ToString())">
+                            <option value="">@L["Devices.TimeZoneAutomatic", automaticZone]</option>
+                            @foreach (var zone in TimeZones)
+                            {
+                                <option value="@zone.Id">@zone.DisplayName</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>@L["Devices.ClientLanguage"]</span>
+                        <select value="@(_deviceLanguages.GetValueOrDefault(device.DeviceId) ?? "")" @onchange="e => SetLanguageAsync(device, e.Value?.ToString())">
+                            <option value="">@L["Devices.FollowFamily", FamilyLanguageLabel]</option>
+                            <option value="en">@L["Language.English"]</option>
+                            <option value="es-MX">@L["Language.Spanish"]</option>
+                        </select>
+                    </label>
+                </section>
+
+                @* Power, message and update *@
+                <section class="fm-panel device-power">
+                    <div class="fm-panel-tab">@L["Devices.Power"]</div>
+                    <div class="device-power-head">
+                        @{
+                            var power = PowerFor(device.DeviceId);
+                            var pending = power is { Status: DevicePowerStatus.Pending or DevicePowerStatus.Accepted };
+                        }
+                        @if (pending && power is not null)
+                        {
+                            var remaining = power.RunAtUtc - DateTime.UtcNow;
+                            if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
+                            var clock = Countdown(remaining);
+                            <span class="power-pending @(remaining <= TimeSpan.Zero ? "waiting" : "")">
+                                @(remaining <= TimeSpan.Zero
+                                    ? L["Devices.PowerRunning", ActionLabel(power.Action)]
+                                    : L["Devices.PowerPending", ActionLabel(power.Action), clock])
+                            </span>
+                            @if (remaining > TimeSpan.Zero)
+                            {
+                                <button type="button" class="btn btn-ghost power-cancel" disabled="@(_powerBusy || !device.Online)"
+                                        title="@(device.Online ? null : L["Devices.PowerOffline"].Value)"
+                                        @onclick="() => CancelPowerAsync(device.DeviceId, power.Id)">
+                                    @L["Devices.PowerCancelPending", ActionLabel(power.Action), clock]
+                                </button>
+                            }
+                        }
+                    </div>
+                    <div class="device-power-actions">
+                        <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)"><span class="power-ico">⟳</span> @L["Devices.Restart"]</button>
+                        <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Sleep)"><span class="power-ico">☾</span> @L["Devices.Sleep"]</button>
+                        <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)"><span class="power-ico">⏻</span> @L["Devices.PowerOff"]</button>
+                    </div>
+                    @if (power is not null && !pending)
+                    {
+                        <div class="power-result @PowerTone(power.Status)">
+                            @L["Devices.PowerResultDetail", ActionLabel(power.Action), StatusLabel(power.Status),
+                                string.IsNullOrWhiteSpace(power.ResultDetail) ? "" : power.ResultDetail]
+                        </div>
+                    }
                     <div class="device-card-foot">
                         @if (_canMessage)
                         {
@@ -248,10 +292,10 @@
                         }
                     </div>
                 </section>
-            }
+            </div>
         </div>
-    }
-</div>
+    </div>
+}
 
 @if (_powerDialog is { } dialog)
 {
@@ -288,6 +332,12 @@
 @code {
     private Guid _familyId;
     private List<DeviceStatusDto> _devices = [];
+    private Guid? _selectedId;
+    // Field Manual layout: one device at a time, picked from the tree.
+    private DeviceStatusDto? SelectedDevice =>
+        _devices.FirstOrDefault(d => d.DeviceId == _selectedId)
+        ?? _devices.FirstOrDefault(d => d.Online)
+        ?? _devices.FirstOrDefault();
     private string? _currentRelease;
     private string? _error;
     private Dictionary<Guid, string?> _updateStatuses = [];

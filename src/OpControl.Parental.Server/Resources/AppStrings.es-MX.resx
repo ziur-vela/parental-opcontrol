@@ -1727,4 +1727,47 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Luna.Child.GamesSaved" xml:space="preserve">
     <value>Ajuste de juegos guardado.</value>
   </data>
+  <data name="FieldNav.Sections" xml:space="preserve"><value>Secciones</value></data>
+  <data name="FieldNav.Home" xml:space="preserve"><value>INICIO</value></data>
+  <data name="FieldNav.Rules" xml:space="preserve"><value>REGLAS</value></data>
+  <data name="FieldNav.Reports" xml:space="preserve"><value>REPORTES</value></data>
+  <data name="FieldNav.Live" xml:space="preserve"><value>EN VIVO</value></data>
+  <data name="FieldNav.Family" xml:space="preserve"><value>FAMILIA</value></data>
+  <data name="FieldNav.Messages" xml:space="preserve"><value>MENSAJES</value></data>
+  <data name="FieldNav.Luna" xml:space="preserve"><value>LUNA AI</value></data>
+  <data name="FieldNav.Settings" xml:space="preserve"><value>AJUSTES</value></data>
+  <data name="FieldNav.About" xml:space="preserve"><value>Acerca de</value></data>
+  <data name="Layout.SwitchStyle" xml:space="preserve"><value>Cambiar el tema del panel</value></data>
+  <data name="Settings.Theme" xml:space="preserve"><value>Tema del panel</value></data>
+  <data name="Settings.ThisBrowser" xml:space="preserve"><value>Este navegador</value></data>
+  <data name="Settings.ThemeHelp" xml:space="preserve"><value>Elige cómo se ve tu panel. Se guarda en este navegador. El modo claro u oscuro se sigue cambiando con el botón ◐.</value></data>
+  <data name="Settings.ThemeInUse" xml:space="preserve"><value>En uso</value></data>
+  <data name="Theme.Console" xml:space="preserve"><value>Consola</value></data>
+  <data name="Theme.ConsoleDesc" xml:space="preserve"><value>Los colores originales de OpControl: paneles verde oscuro tipo consola.</value></data>
+  <data name="Theme.Field" xml:space="preserve"><value>Manual de Campo</value></data>
+  <data name="Theme.FieldDesc" xml:space="preserve"><value>Colores de manual de campo en oliva y crema.</value></data>
+  <data name="Auth.FieldTab" xml:space="preserve"><value>Acceso de padres</value></data>
+  <data name="Auth.FieldTabSecure" xml:space="preserve"><value>Panel familiar</value></data>
+  <data name="Home.FmAppliesTo" xml:space="preserve"><value>Aplica a: {0} · todos los dispositivos</value></data>
+  <data name="Home.FmState" xml:space="preserve"><value>Estado</value></data>
+  <data name="Home.FmToday" xml:space="preserve"><value>Hoy</value></data>
+  <data name="FieldNav.Child" xml:space="preserve"><value>Hijo/a</value></data>
+  <data name="Remote.FmPick" xml:space="preserve"><value>Elige un dispositivo a la derecha y presiona Pantalla o Cámara.</value></data>
+  <data name="Remote.FmLive" xml:space="preserve"><value>En vivo</value></data>
+  <data name="Remote.FmIdle" xml:space="preserve"><value>En espera</value></data>
+  <data name="Remote.FmStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="Remote.FmSession" xml:space="preserve"><value>Sesión</value></data>
+  <data name="Remote.FmSystem" xml:space="preserve"><value>Sistema</value></data>
+  <data name="Remote.FmChild" xml:space="preserve"><value>Hijo/a</value></data>
+  <data name="Remote.FmConsent" xml:space="preserve"><value>Consentimiento de cámara</value></data>
+  <data name="Remote.FmAccepted" xml:space="preserve"><value>Aceptado</value></data>
+  <data name="Remote.FmPending" xml:space="preserve"><value>Pendiente</value></data>
+  <data name="Remote.FmNotes" xml:space="preserve"><value>Notas</value></data>
+  <data name="Devices.FmSettings" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="Devices.FmOn" xml:space="preserve"><value>Sí</value></data>
+  <data name="Devices.FmOff" xml:space="preserve"><value>No</value></data>
+  <data name="Devices.FmSeen" xml:space="preserve"><value>visto {0}</value></data>
+  <data name="Devices.FmPair" xml:space="preserve"><value>Vincular otro dispositivo</value></data>
+  <data name="Devices.FmTimeLang" xml:space="preserve"><value>Zona horaria e idioma</value></data>
+  <data name="Devices.FmAbout" xml:space="preserve"><value>Dispositivo de {0}. Todas las reglas de {0} aplican aquí, y la pantalla de bloqueo vuelve sola si alguien la cierra.</value></data>
 </root>

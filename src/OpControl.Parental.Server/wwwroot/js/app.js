@@ -10,15 +10,31 @@
         try { localStorage.setItem('ocp-theme', theme); } catch (e) { }
         document.cookie = 'ocp.theme=' + theme + '; path=/; max-age=31536000; samesite=lax';
     }
+    // Dashboard theme ("console" or "field"). The cookie is the only store: the server
+    // draws a different layout for Field Manual, so a change reloads the page.
+    function fieldStyle() {
+        return true; // Field Manual is the only dashboard theme
+    }
     function apply(theme) {
         if (!document.body.classList.contains('t-' + theme)) {
             document.body.classList.remove('t-dark', 't-light');
             document.body.classList.add('t-' + theme);
         }
+        var field = fieldStyle();
+        if (document.body.classList.contains('s-field') !== field) document.body.classList.toggle('s-field', field);
         document.documentElement.style.colorScheme = theme;
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', theme === 'light' ? '#f1f4f1' : '#0b1714');
+        var color = field ? (theme === 'light' ? '#e4e3c0' : '#25261f') : (theme === 'light' ? '#f1f4f1' : '#0b1714');
+        if (meta) meta.setAttribute('content', color);
     }
+    window.ocpSetStyle = function (style) {
+        var value = style === 'field' ? 'field' : 'console';
+        document.cookie = 'ocp.style=' + value + '; path=/; max-age=31536000; samesite=lax';
+        window.location.reload();
+    };
+    window.ocpToggleStyle = function () {
+        window.ocpSetStyle(fieldStyle() ? 'console' : 'field');
+    };
     var initial = saved();
     remember(initial);
     apply(initial);
@@ -181,4 +197,15 @@ window.ocpVisitsScrollSet = function (value) {
             if (el) el.scrollIntoView({ block: 'start' });
         }
     };
+})();
+
+// Header clock (Field Manual layout)
+(function () {
+    function tick() {
+        var text = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        document.querySelectorAll('[data-fm-clock]').forEach(function (el) { if (el.textContent !== text) el.textContent = text; });
+    }
+    tick();
+    setInterval(tick, 15000);
+    document.addEventListener('DOMContentLoaded', tick);
 })();

@@ -41,141 +41,138 @@ else
         </div>
     </div>
 
-    <nav class="child-tabs" aria-label="@L["Home.ChildSections"]">
-        <a class="chip active" href="/">@L["Home.Overview"]</a>
-        <a class="chip" href="/screen-time">@L["Nav.ScreenTime"]</a>
-        <a class="chip" href="/websites">@L["Nav.Websites"]</a>
-        <a class="chip" href="/apps">@L["Nav.Apps"]</a>
-        <a class="chip" href="/activity">@L["Nav.Activity"]</a>
-        <a class="chip" href="/devices">@L["Nav.Devices"]</a>
-    </nav>
-
     @if (!string.IsNullOrEmpty(_error))
     {
         <div class="alert danger">@_error</div>
     }
 
-    @if (_canView)
-    {
-    <section class="stat-grid">
-        <a class="card stat-card" href="/screen-time">
-            <div class="eyebrow">@L["Home.ScreenTimeToday"]</div>
-            <div class="stat-value">@FormatDuration(_usedTodaySeconds)</div>
-            <div class="muted tiny">@(_limitMinutes > 0 ? L["Home.OfLimit", _limitMinutes] : L["Home.NoDailyLimitSet"])</div>
-        </a>
-        <a class="card stat-card" href="/devices">
-            <div class="eyebrow">@L["Home.DevicesOnline"]</div>
-            <div class="stat-value">@OnlineOfTotal</div>
-            <div class="muted tiny">@L["Home.OfflineCount", _devices.Count(d => !d.Online)]</div>
-        </a>
-        <a class="card stat-card" href="/websites">
-            <div class="eyebrow">@L["Home.BlockedAttempts"]</div>
-            <div class="stat-value">@_blockedAttempts</div>
-            <div class="muted tiny">@DistinctSites</div>
-        </a>
-        <a class="card stat-card" href="/schedules">
-            <div class="eyebrow">@L["Home.NextSchedule"]</div>
-            <div class="stat-value">@NextScheduleTime</div>
-            <div class="muted tiny">@NextScheduleLabel</div>
-        </a>
-    </section>
-    }
-
-    <div class="grid-2 home-grid">
-        <section class="card child-card">
-            <div class="child-head">
-                <div class="avatar">@Initials(_childName)</div>
-                <div class="child-id">
-                    <div class="child-name">@_childName</div>
-                    <div class="muted tiny">@DeviceSummary · @StatusText</div>
-                </div>
-                <div class="button-row">
-                    <span class="pill-soft @(_isOnline ? "online-pill" : "")">@(_isOnline ? L["Common.Online"] : L["Common.Offline"])</span>
-                    <span class="pill-soft">@(_state?.IsLocked == true ? L["Common.Locked"] : L["Common.Unlocked"])</span>
-                </div>
-            </div>
-
-            @if (_canView)
+    <div class="fm-split">
+        @* Left list: the child's devices, like the item list in the mockup *@
+        <aside class="fm-list" aria-label="@L["Nav.Devices"]">
+            <div class="fm-list-head"><span>@L["Nav.Devices"]</span><span>@OnlineOfTotal</span></div>
+            @foreach (var device in _devices)
             {
-            <div class="screen-time-block">
-                <div class="card-title-row">
-                    <div class="eyebrow">@L["Nav.ScreenTime"]</div>
-                    <div class="muted small">@FormatDuration(_usedTodaySeconds) / @(_limitMinutes > 0 ? L["Common.Minutes", _limitMinutes] : L["Home.NoLimit"])</div>
-                </div>
-                <div class="progress-track large">
-                    <div class="progress-fill" style="width:@ScreenPercent()%"></div>
-                </div>
-                <div class="muted tiny">@RemainingText</div>
-            </div>
+                var phone = device.Platform.ToString().Contains("Android", StringComparison.OrdinalIgnoreCase);
+                <a class="fm-row @(device.Online ? "" : "dim")" href="/devices" title="@PlatformName(device.Platform) · @LastSeen(device.LastSeenUtc)">
+                    <span class="fm-row-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="@(phone ? "M7 2h10v20H7zM11 18h2" : "M5 5h14v10H5zM2 19h20")" /></svg></span>
+                    <span class="fm-row-name">@device.Name</span>
+                    <span class="status-dot @(device.Online ? "online" : "offline")"></span>
+                </a>
             }
-
-            <div class="lock-banner @(_state?.IsLocked == true ? "locked" : "unlocked")">
-                <span>@StateHeadline</span>
-                <span class="muted tiny">@ReasonText</span>
-            </div>
-
-            @if (_canMessage)
+            @if (_devices.Count == 0)
             {
-                <details class="inline-message">
-                    <summary class="ghost-btn">@L["Home.MessageChild"]</summary>
-                    <MessageComposer ChildId="_childId" Compact="true" OnSent="RefreshAsync" />
-                </details>
+                <p class="muted small">@L["Home.NoDevicesEnrolled"]</p>
             }
+            <a class="fm-row add" href="/add-device">
+                <span class="fm-row-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></span>
+                <span class="fm-row-name">@L["Nav.AddDevice"]</span>
+            </a>
+            <div class="fm-list-foot muted tiny">@DeviceSummary</div>
+        </aside>
 
-            @if (_canLock)
-            {
-                <div class="button-row">
-                    <button class="btn btn-primary" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Lock)">@L["Home.LockNow"]</button>
-                    <button class="btn btn-accent" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Bonus, 15)">@L["Home.Bonus15"]</button>
-                    <button class="btn btn-accent" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Bonus, 30)">@L["Home.Bonus30"]</button>
-                    <button class="btn btn-ghost" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Unlock)">@L["Common.Unlock"]</button>
-                    <a class="btn btn-ghost" href="/screen-time">@L["Home.OpenProfile"]</a>
+        <div class="fm-main">
+            @* Detail card: the child, with the day's numbers in the dark box *@
+            <section class="fm-detail">
+                <div class="fm-detail-body">
+                    <div class="fm-badge" aria-hidden="true">@Initials(_childName)</div>
+                    <div class="fm-detail-text">
+                        <h2 class="fm-title">@_childName</h2>
+                        <div class="fm-kind">@(_isOnline ? L["Common.Online"] : L["Common.Offline"]) · @(_state?.IsLocked == true ? L["Common.Locked"] : L["Common.Unlocked"])</div>
+                        <p class="fm-ruled">@StateHeadline. @ReasonText @(_canView ? RemainingText : "")</p>
+                    </div>
                 </div>
-                <div class="muted tiny">@(_hasPin ? L["Home.PinIsSet"] : L["Home.PinNotSet"]) <a href="/pin">@(_hasPin ? L["Home.ChangePin"] : L["Home.SetPin"])</a></div>
-            }
-            else
-            {
-                <div class="muted tiny">@L["Home.NoLockPermission"]</div>
-            }
-        </section>
+                @if (_canView)
+                {
+                    <div class="fm-stats">
+                        <a href="/screen-time"><span class="fm-dot @(ScreenPercent() >= 90 ? "bad" : ScreenPercent() >= 70 ? "warn" : "")"></span>@L["Home.ScreenTimeToday"]<b>@FormatDuration(_usedTodaySeconds)</b></a>
+                        <a href="/devices"><span class="fm-dot @(_devices.Any(d => d.Online) ? "" : "warn")"></span>@L["Home.DevicesOnline"]<b>@OnlineOfTotal</b></a>
+                        <a href="/websites"><span class="fm-dot @(_blockedAttempts > 0 ? "bad" : "")"></span>@L["Home.BlockedAttempts"]<b>@_blockedAttempts</b></a>
+                        <a href="/schedules"><span class="fm-dot warn"></span>@L["Home.NextSchedule"]<b>@NextScheduleTime</b></a>
+                    </div>
+                }
+            </section>
 
-        <section class="card">
-            <div class="card-title-row">
-                <h2>@L["Home.TodaysAlerts"]</h2>
-                <a class="ghost-btn" href="/alerts">@L["Home.ViewAll"]</a>
-            </div>
-            @if (_alerts.Count == 0)
-            {
-                <p class="muted">@L["Home.NoAlertsToday"]</p>
-            }
-            else
-            {
-                <div class="alert-list compact">
-                    @foreach (var alert in _alerts)
+            <div class="fm-lower">
+                @* Control panel: screen time, lock state and quick actions *@
+                <section class="fm-panel">
+                    <div class="fm-panel-tab">@L["Home.FmAppliesTo", _childName]</div>
+                    @if (_canView)
                     {
-                        <a class="alert-row" href="/alerts">
-                            <div class="timeline-icon @Tone(alert.Type)">@Icon(alert.Type)</div>
-                            <div class="timeline-main">
-                                <div class="timeline-title">@AlertTitle(alert)</div>
-                                <div class="muted tiny">@AlertDetail(alert)</div>
+                        <div class="screen-time-block">
+                            <div class="card-title-row">
+                                <div class="eyebrow">@L["Nav.ScreenTime"]</div>
+                                <div class="muted small">@FormatDuration(_usedTodaySeconds) / @(_limitMinutes > 0 ? L["Common.Minutes", _limitMinutes] : L["Home.NoLimit"])</div>
                             </div>
-                            <div class="muted tiny">@FormatLocal(alert.CreatedUtc)</div>
-                        </a>
+                            <div class="progress-track large">
+                                <div class="progress-fill" style="width:@ScreenPercent()%"></div>
+                            </div>
+                        </div>
                     }
+                    <div class="lock-banner @(_state?.IsLocked == true ? "locked" : "unlocked")">
+                        <span>@StateHeadline</span>
+                        <span class="muted tiny">@ReasonText</span>
+                    </div>
+                    @if (_canLock)
+                    {
+                        <div class="button-row">
+                            <button class="btn btn-primary" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Lock)">@L["Home.LockNow"]</button>
+                            <button class="btn btn-accent" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Bonus, 15)">@L["Home.Bonus15"]</button>
+                            <button class="btn btn-accent" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Bonus, 30)">@L["Home.Bonus30"]</button>
+                            <button class="btn btn-ghost" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Unlock)">@L["Common.Unlock"]</button>
+                            <a class="btn btn-ghost" href="/screen-time">@L["Home.OpenProfile"]</a>
+                        </div>
+                        <div class="muted tiny">@(_hasPin ? L["Home.PinIsSet"] : L["Home.PinNotSet"]) <a href="/pin">@(_hasPin ? L["Home.ChangePin"] : L["Home.SetPin"])</a></div>
+                    }
+                    else
+                    {
+                        <div class="muted tiny">@L["Home.NoLockPermission"]</div>
+                    }
+                    @if (_canMessage)
+                    {
+                        <details class="inline-message">
+                            <summary class="ghost-btn">@L["Home.MessageChild"]</summary>
+                            <MessageComposer ChildId="_childId" Compact="true" OnSent="RefreshAsync" />
+                        </details>
+                    }
+                </section>
+
+                @* State and today's counts *@
+                <div class="fm-side">
+                    <div class="fm-state"><span>@L["Home.FmState"]</span><span class="fm-state-pill @(_state?.IsLocked == true ? "bad" : "")">@(_state?.IsLocked == true ? L["Common.Locked"] : L["Common.Unlocked"])</span></div>
+                    <div class="fm-counts">
+                        <div class="fm-counts-title">@L["Home.FmToday"]</div>
+                        <div class="fm-count-row"><span>@L["Home.TopAppToday"]</span><span>@(_topApps.FirstOrDefault()?.DisplayName ?? L["Home.NoUsageYet"])</span></div>
+                        <div class="fm-count-row"><span>@L["Home.AlwaysBlocked"]</span><span>@AlwaysBlockedCounts</span></div>
+                        <div class="fm-count-row"><span>@L["Nav.Alerts"]</span><span>@_alerts.Count</span></div>
+                    </div>
                 </div>
-            }
-            <div class="micro-stats">
-                <div><div class="eyebrow">@L["Home.TopAppToday"]</div><div class="small">@(_topApps.FirstOrDefault()?.DisplayName ?? L["Home.NoUsageYet"])</div></div>
-                <div><div class="eyebrow">@L["Home.AlwaysBlocked"]</div><div class="small">@AlwaysBlockedCounts</div></div>
+
+                @* Today's alerts, in the pop-out panel *@
+                <section class="fm-pop">
+                    <div class="fm-pop-star" aria-hidden="true">✱</div>
+                    <div class="fm-pop-body">
+                        <div class="fm-pop-head"><span>@L["Home.TodaysAlerts"]</span><a class="ghost-btn" href="/alerts">@L["Home.ViewAll"]</a></div>
+                        @if (_alerts.Count == 0)
+                        {
+                            <p class="muted small">@L["Home.NoAlertsToday"]</p>
+                        }
+                        @foreach (var alert in _alerts.Take(4))
+                        {
+                            <a class="fm-alert" href="/alerts">
+                                <span class="timeline-icon @Tone(alert.Type)">@Icon(alert.Type)</span>
+                                <span class="fm-alert-main"><span class="fm-alert-title">@AlertTitle(alert)</span><span class="muted tiny">@AlertDetail(alert)</span></span>
+                                <span class="fm-alert-time">@FormatLocal(alert.CreatedUtc)</span>
+                            </a>
+                        }
+                    </div>
+                </section>
             </div>
-        </section>
+        </div>
     </div>
 
-    <section class="card">
-        <div class="card-title-row">
-            <h2>@L["Home.TodaysSchedule"]</h2>
-            <a class="ghost-btn" href="/schedules">@L["Home.AllSchedules"]</a>
-        </div>
+    @* Bottom strips, like "INSTALLED ON" in the mockup *@
+    <section class="fm-strip">
+        <div class="fm-strip-title"><span>/ @L["Home.TodaysSchedule"]:</span><a class="ghost-btn" href="/schedules">@L["Home.AllSchedules"]</a></div>
         <div class="schedule-bar">
             @foreach (var segment in _scheduleSegments)
             {
@@ -188,62 +185,30 @@ else
         </div>
     </section>
 
-    <div class="grid-2">
-        <section class="card">
-            <div class="card-title-row">
-                <h2>@L["Nav.Devices"]</h2>
-                <span class="pill-soft">@_devices.Count</span>
-            </div>
-            @if (_devices.Count == 0)
-            {
-                <p class="muted">@L["Home.NoDevicesEnrolled"]</p>
-            }
-            else
-            {
-                <div class="device-list">
-                    @foreach (var device in _devices)
-                    {
-                        <div class="device-row">
-                            <span class="status-dot @(device.Online ? "online" : "offline")"></span>
-                            <div class="device-main">
-                                <div class="device-name">@device.Name</div>
-                                <div class="muted tiny">@PlatformName(device.Platform) · @(device.OsAccountName ?? L["Common.AccountNotReported"]) · @(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"] : L["Home.ClientVersion", device.ClientVersion])</div>
-                            </div>
-                            <div class="device-meta">
-                                <div class="small">@(device.Online ? L["Common.Online"] : L["Common.Offline"])</div>
-                                <div class="muted tiny">@LastSeen(device.LastSeenUtc)</div>
-                            </div>
-                        </div>
-                    }
-                </div>
-            }
-        </section>
-
-        <section class="card">
-            <div class="card-title-row">
-                <h2>@L["Home.TopAppsToday"]</h2>
-                <a class="ghost-btn" href="/screen-time">@L["Home.Report"]</a>
-            </div>
+    <section class="fm-strip">
+        <div class="fm-strip-title"><span>/ @L["Home.TopAppsToday"]:</span><a class="ghost-btn" href="/screen-time">@L["Home.Report"]</a></div>
+        <div class="fm-slots">
+            <span class="fm-hatch" aria-hidden="true"></span>
             @if (_topApps.Count == 0)
             {
-                <p class="muted">@L["Home.NoUsageToday"]</p>
+                <span class="muted small">@L["Home.NoUsageToday"]</span>
             }
-            else
+            @{ var slot = 0; }
+            @foreach (var app in _topApps)
             {
-                <div class="usage-bars">
-                    @foreach (var app in _topApps)
-                    {
-                        <div class="usage-row">
-                            <div class="usage-main">
-                                <div class="usage-title">@app.DisplayName <span class="muted tiny">@FormatDuration(app.Seconds)</span></div>
-                                <div class="usage-track"><div class="usage-fill" style="width:@TopAppPercent(app.Seconds)%"></div></div>
-                            </div>
-                        </div>
-                    }
+                slot++;
+                <div class="fm-slot">
+                    <span class="fm-slot-num">@slot.ToString("00")</span>
+                    <div class="fm-slot-main">
+                        <div class="fm-slot-name">@app.DisplayName</div>
+                        <div class="usage-track"><div class="usage-fill" style="width:@TopAppPercent(app.Seconds)%"></div></div>
+                        <div class="fm-slot-meta">@FormatDuration(app.Seconds)</div>
+                    </div>
                 </div>
             }
-        </section>
-    </div>
+            <span class="fm-hatch" aria-hidden="true"></span>
+        </div>
+    </section>
 }
 
 @code {

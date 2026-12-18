@@ -8,6 +8,7 @@
 @using OpControl.Parental.Contracts
 @using OpControl.Parental.Server.Data
 @using OpControl.Parental.Server.Services
+@using OpControl.Parental.Server.Components.Shared
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
 @inject DashboardEventBus Events
@@ -21,118 +22,43 @@
     var brand = BrandOptions.Value;
 }
 <style>:root { --brand: @brand.AccentColor; }</style>
-<div class="app-shell">
-    <aside class="sidebar">
-        <div class="brand-row">
+<div class="app-shell fm-shell">
+    <header class="fm-top">
+        <a class="fm-brand" href="/" aria-label="@brand.ProductName">
             <img src="@brand.LogoDark" alt="@brand.ProductName" class="brand-logo brand-dark" />
             <img src="@brand.LogoLight" alt="@brand.ProductName" class="brand-logo brand-light" />
+        </a>
+        <FieldNav Part="tabs" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
+        <div class="topbar-actions">
+            @if (!string.IsNullOrEmpty(_childName))
+            {
+                <span class="fm-child"><span class="fm-child-label">@L["FieldNav.Child"]</span><span class="fm-child-name">@_childName</span></span>
+            }
+            <span class="fm-clock" data-fm-clock aria-hidden="true"></span>
+            <button type="button" class="icon-btn" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">◐</button>
+            <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
+                <a class="lang-link @(IsSpanish ? "" : "active")" data-enhance-nav="false" href="/language/en?returnUrl=@CurrentPath" title="@L["Language.English"]">EN</a>
+                <a class="lang-link @(IsSpanish ? "active" : "")" data-enhance-nav="false" href="/language/es-MX?returnUrl=@CurrentPath" title="@L["Language.Spanish"]">ES</a>
+            </span>
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <span class="user-chip">@auth.User.FindFirst("display_name")?.Value</span>
+                </Authorized>
+            </AuthorizeView>
+            <form method="post" action="/logout" class="inline-form">
+                <AntiforgeryToken />
+                <button type="submit" class="ghost-btn">@L["Layout.SignOut"]</button>
+            </form>
         </div>
-        <nav class="nav">
-            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All"><span class="nav-ico">⌂</span> @L["Nav.Home"]</NavLink>
-            @if (Can(PermissionFlags.ViewReports))
-            {
-                <NavLink class="nav-link" href="/screen-time"><span class="nav-ico">◔</span> @L["Nav.ScreenTime"]</NavLink>
-                <NavLink class="nav-link" href="/activity"><span class="nav-ico">≡</span> @L["Nav.Activity"]</NavLink>
-            }
-            @if (Can(PermissionFlags.WebsiteRules))
-            {
-                <NavLink class="nav-link" href="/websites"><span class="nav-ico">◎</span> @L["Nav.Websites"]</NavLink>
-            }
-            @if (Can(PermissionFlags.AppRules))
-            {
-                <NavLink class="nav-link" href="/apps"><span class="nav-ico">▤</span> @L["Nav.Apps"]</NavLink>
-            }
-            @if (Can(PermissionFlags.ManageDevices))
-            {
-                <NavLink class="nav-link" href="/devices"><span class="nav-ico">▣</span> @L["Nav.Devices"]</NavLink>
-            }
-            @if (Can(PermissionFlags.RemoteView))
-            {
-                <NavLink class="nav-link" href="/remote"><span class="nav-ico">◉</span> @L["Nav.Remote"]</NavLink>
-            }
-            @if (Can(PermissionFlags.SchedulesLimits))
-            {
-                <NavLink class="nav-link" href="/schedules"><span class="nav-ico">◷</span> @L["Nav.Schedules"]</NavLink>
-            }
-            @if (Can(PermissionFlags.Messaging))
-            {
-                <NavLink class="nav-link" href="/messages">
-                    <span class="nav-ico">✉</span> @L["Nav.Messages"]
-                    @if (_messageUnread > 0) { <span class="nav-count">@_messageUnread</span> }
-                </NavLink>
-            }
-            @if (Can(PermissionFlags.Luna))
-            {
-                <NavLink class="nav-link" href="/luna">
-                    <span class="nav-ico">☾</span> @L["Nav.Luna"]
-                    @if (_lunaOpen > 0) { <span class="nav-count">@_lunaOpen</span> }
-                </NavLink>
-                <NavLink class="nav-link" href="/children"><span class="nav-ico">☺</span> @L["Nav.Children"]</NavLink>
-            }
-            @if (Can(PermissionFlags.ViewReports))
-            {
-                <NavLink class="nav-link" href="/alerts">
-                    <span class="nav-ico">◉</span> @L["Nav.Alerts"]
-                    @if (_unread > 0) { <span class="nav-count">@_unread</span> }
-                </NavLink>
-            }
-            @if (Can(PermissionFlags.ManageDevices))
-            {
-                <NavLink class="nav-link" href="/add-device"><span class="nav-ico">＋</span> @L["Nav.AddDevice"]</NavLink>
-                <NavLink class="nav-link" href="/downloads"><span class="nav-ico">⤓</span> @L["Nav.Downloads"]</NavLink>
-            }
-            @if (_isOwner)
-            {
-                <NavLink class="nav-link" href="/team"><span class="nav-ico">👥</span> @L["Nav.Parents"]</NavLink>
-            }
-            @if (_isServerAdmin)
-            {
-                <NavLink class="nav-link" href="/server-admin"><span class="nav-ico">☷</span> @L["Nav.ServerAdmin"]</NavLink>
-                <NavLink class="nav-link" href="/server-admin/updates"><span class="nav-ico">⇧</span> @L["Nav.Updates"]</NavLink>
-            }
-            <NavLink class="nav-link" href="/settings"><span class="nav-ico">⚙</span> @L["Nav.Settings"]</NavLink>
-        </nav>
-        <div class="sidebar-foot">
-            <div class="sidebar-version-card">
-                <div class="sidebar-version-card-head">
-                    <span class="sidebar-version-label">@L["Layout.VersionLabel"]</span>
-                    <span class="beta-badge">@L["Layout.Beta"]</span>
-                </div>
-                <div class="sidebar-version-value">@VersionDisplay.VersionLabel(Build.Version)</div>
-                <div class="sidebar-version-meta">@VersionDisplay.BuildLine(Build.BuildDate, Build.ShortCommit, CurrentLanguage)</div>
-            </div>
-            <a class="legal-line" href="/about">@L["Legal.ShortLine"]</a>
-        </div>
-    </aside>
-
-    <div class="main-col">
-        <header class="topbar">
-            <div class="topbar-title">@L["Layout.FamilyDashboard"]</div>
-            <div class="topbar-actions">
-                <button type="button" class="icon-btn" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">◐</button>
-                <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
-                    <a class="lang-link @(IsSpanish ? "" : "active")" data-enhance-nav="false" href="/language/en?returnUrl=@CurrentPath" title="@L["Language.English"]">EN</a>
-                    <a class="lang-link @(IsSpanish ? "active" : "")" data-enhance-nav="false" href="/language/es-MX?returnUrl=@CurrentPath" title="@L["Language.Spanish"]">ES</a>
-                </span>
-                <AuthorizeView>
-                    <Authorized Context="auth">
-                        <span class="user-chip">@auth.User.FindFirst("display_name")?.Value</span>
-                    </Authorized>
-                </AuthorizeView>
-                <form method="post" action="/logout" class="inline-form">
-                    <AntiforgeryToken />
-                    <button type="submit" class="ghost-btn">@L["Layout.SignOut"]</button>
-                </form>
-            </div>
-        </header>
-        <main class="content">
-            @Body
-            <a class="site-foot" href="/about" aria-label="@L["Layout.FooterAboutAria"]">
-                <span class="site-foot-main"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></span>
-                <span class="site-foot-hint">@L["Layout.FooterAboutHint"]</span>
-            </a>
-        </main>
-    </div>
+    </header>
+    <FieldNav Part="sub" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
+    <main class="content">
+        @Body
+        <a class="site-foot" href="/about" aria-label="@L["Layout.FooterAboutAria"]">
+            <span class="site-foot-main"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></span>
+            <span class="site-foot-hint">@L["Layout.FooterAboutHint"]</span>
+        </a>
+    </main>
 </div>
 
 <form id="af-form" method="post" class="hidden-form" aria-hidden="true">
@@ -140,9 +66,17 @@
 </form>
 
 @code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    // Dashboard theme: "console" (default) or "field" (Field Manual), kept in the ocp.style cookie.
+    private bool Field => true;
+
+    private string NavPath => new Uri(Nav.Uri).AbsolutePath;
+
     private int _unread;
     private int _messageUnread;
     private int _lunaOpen;
+    private string _childName = "";
     private bool _isOwner;
     private bool _isServerAdmin;
     private ParentPermissions _permissions;
@@ -212,9 +146,11 @@
             var child = await db.Children.AsNoTracking()
                 .Where(c => c.FamilyId == familyId)
                 .OrderBy(c => c.CreatedUtc)
-                .Select(c => (Guid?)c.Id)
+                .Select(c => new { c.Id, c.Name })
                 .FirstOrDefaultAsync();
-            if (child is not { } childId) return;
+            if (child is null) return;
+            var childId = child.Id;
+            _childName = child.Name;
             _unread = await db.Alerts.AsNoTracking().CountAsync(a => a.FamilyId == familyId && a.ChildId == childId && a.ReadUtc == null);
             _messageUnread = await db.ChildMessages.AsNoTracking().CountAsync(m => m.FamilyId == familyId
                 && m.Direction == MessageDirection.ChildToParent && m.ParentReadUtc == null && m.DeletedUtc == null);

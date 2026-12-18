@@ -320,6 +320,8 @@ static string? FontFamilyName(string file)
         file.Contains("ibm-plex-mono", StringComparison.OrdinalIgnoreCase)) return "IBM Plex Mono";
     if (file.StartsWith("Manrope", StringComparison.OrdinalIgnoreCase) ||
         file.Contains("manrope", StringComparison.OrdinalIgnoreCase)) return "Manrope";
+    if (file.StartsWith("BigShouldersDisplay", StringComparison.OrdinalIgnoreCase) ||
+        file.Contains("big-shoulders", StringComparison.OrdinalIgnoreCase)) return "Big Shoulders Display";
     return null;
 }
 

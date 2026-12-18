@@ -1727,4 +1727,47 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Luna.Child.GamesSaved" xml:space="preserve">
     <value>Games setting saved.</value>
   </data>
+  <data name="FieldNav.Sections" xml:space="preserve"><value>Sections</value></data>
+  <data name="FieldNav.Home" xml:space="preserve"><value>HOME</value></data>
+  <data name="FieldNav.Rules" xml:space="preserve"><value>RULES</value></data>
+  <data name="FieldNav.Reports" xml:space="preserve"><value>REPORTS</value></data>
+  <data name="FieldNav.Live" xml:space="preserve"><value>LIVE VIEW</value></data>
+  <data name="FieldNav.Family" xml:space="preserve"><value>FAMILY</value></data>
+  <data name="FieldNav.Messages" xml:space="preserve"><value>MESSAGES</value></data>
+  <data name="FieldNav.Luna" xml:space="preserve"><value>LUNA AI</value></data>
+  <data name="FieldNav.Settings" xml:space="preserve"><value>SETTINGS</value></data>
+  <data name="FieldNav.About" xml:space="preserve"><value>About</value></data>
+  <data name="Layout.SwitchStyle" xml:space="preserve"><value>Switch dashboard theme</value></data>
+  <data name="Settings.Theme" xml:space="preserve"><value>Dashboard theme</value></data>
+  <data name="Settings.ThisBrowser" xml:space="preserve"><value>This browser</value></data>
+  <data name="Settings.ThemeHelp" xml:space="preserve"><value>Pick how your dashboard looks. The choice is saved on this browser. Light or dark mode still switches with the ◐ button.</value></data>
+  <data name="Settings.ThemeInUse" xml:space="preserve"><value>In use</value></data>
+  <data name="Theme.Console" xml:space="preserve"><value>Console</value></data>
+  <data name="Theme.ConsoleDesc" xml:space="preserve"><value>The original OpControl colors: dark green console panels.</value></data>
+  <data name="Theme.Field" xml:space="preserve"><value>Field Manual</value></data>
+  <data name="Theme.FieldDesc" xml:space="preserve"><value>Olive and cream field-manual colors.</value></data>
+  <data name="Auth.FieldTab" xml:space="preserve"><value>Parent access</value></data>
+  <data name="Auth.FieldTabSecure" xml:space="preserve"><value>Family dashboard</value></data>
+  <data name="Home.FmAppliesTo" xml:space="preserve"><value>Applies to: {0} · all devices</value></data>
+  <data name="Home.FmState" xml:space="preserve"><value>State</value></data>
+  <data name="Home.FmToday" xml:space="preserve"><value>Today</value></data>
+  <data name="FieldNav.Child" xml:space="preserve"><value>Child</value></data>
+  <data name="Remote.FmPick" xml:space="preserve"><value>Pick a device on the right, then press Screen or Camera.</value></data>
+  <data name="Remote.FmLive" xml:space="preserve"><value>Live</value></data>
+  <data name="Remote.FmIdle" xml:space="preserve"><value>Idle</value></data>
+  <data name="Remote.FmStatus" xml:space="preserve"><value>Status</value></data>
+  <data name="Remote.FmSession" xml:space="preserve"><value>Session</value></data>
+  <data name="Remote.FmSystem" xml:space="preserve"><value>System</value></data>
+  <data name="Remote.FmChild" xml:space="preserve"><value>Child</value></data>
+  <data name="Remote.FmConsent" xml:space="preserve"><value>Camera consent</value></data>
+  <data name="Remote.FmAccepted" xml:space="preserve"><value>Accepted</value></data>
+  <data name="Remote.FmPending" xml:space="preserve"><value>Pending</value></data>
+  <data name="Remote.FmNotes" xml:space="preserve"><value>Notes</value></data>
+  <data name="Devices.FmSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Devices.FmOn" xml:space="preserve"><value>On</value></data>
+  <data name="Devices.FmOff" xml:space="preserve"><value>Off</value></data>
+  <data name="Devices.FmSeen" xml:space="preserve"><value>seen {0}</value></data>
+  <data name="Devices.FmPair" xml:space="preserve"><value>Pair another device</value></data>
+  <data name="Devices.FmTimeLang" xml:space="preserve"><value>Time zone and language</value></data>
+  <data name="Devices.FmAbout" xml:space="preserve"><value>{0}'s device. Every rule for {0} applies here, and the lock screen comes back by itself if it gets closed.</value></data>
 </root>

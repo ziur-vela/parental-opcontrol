@@ -11,6 +11,7 @@
     bool Can(int bit) => isOwner || (permissions & bit) == bit;
     var isSpanish = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("es", StringComparison.OrdinalIgnoreCase);
     var currentPath = Uri.EscapeDataString(Context.Request.Path + Context.Request.QueryString);
+    var field = true;
 }
 <!DOCTYPE html>
 <html lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName">
@@ -19,68 +20,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] · Parental OpControl</title>
     <link rel="icon" type="image/x-icon" href="/brand/favicon.ico" />
-    <link rel="stylesheet" href="/css/parental.css?v=0.12.1" />
+    <link rel="stylesheet" href="/css/parental.css" asp-append-version="true" />
 </head>
 <style>:root { --brand: @brand.AccentColor; }</style>
-<body class="t-dark">
-    <div class="app-shell">
-        <aside class="sidebar">
-            <div class="brand-row">
+<body class="t-dark@(field ? " s-field" : "")">
+    <div class="app-shell fm-shell">
+        <header class="fm-top">
+            <a class="fm-brand" href="/" aria-label="@brand.ProductName">
                 <img src="@brand.LogoDark" alt="@brand.ProductName" class="brand-logo brand-dark" />
                 <img src="@brand.LogoLight" alt="@brand.ProductName" class="brand-logo brand-light" />
+            </a>
+            <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
+            <div class="topbar-actions">
+                <span class="fm-clock" data-fm-clock aria-hidden="true"></span>
+                <button type="button" class="icon-btn" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">◐</button>
+                <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
+                    <a class="lang-link @(isSpanish ? "" : "active")" href="/language/en?returnUrl=@currentPath">EN</a>
+                    <a class="lang-link @(isSpanish ? "active" : "")" href="/language/es-MX?returnUrl=@currentPath">ES</a>
+                </span>
+                <span class="user-chip">@User.FindFirst("display_name")?.Value</span>
+                <form method="post" action="/logout" class="inline-form">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="ghost-btn">@L["Layout.SignOut"]</button>
+                </form>
             </div>
-            <nav class="nav">
-                <a class="nav-link" href="/"><span class="nav-ico">⌂</span> @L["Nav.Home"]</a>
-                @if (Can(16))
-                {
-                    <a class="nav-link" href="/screen-time"><span class="nav-ico">◔</span> @L["Nav.ScreenTime"]</a>
-                    <a class="nav-link" href="/activity"><span class="nav-ico">≡</span> @L["Nav.Activity"]</a>
-                }
-                @if (Can(2)) { <a class="nav-link" href="/websites"><span class="nav-ico">◎</span> @L["Nav.Websites"]</a> }
-                @if (Can(4)) { <a class="nav-link" href="/apps"><span class="nav-ico">▤</span> @L["Nav.Apps"]</a> }
-                @if (Can(32))
-                {
-                    <a class="nav-link" href="/devices"><span class="nav-ico">▣</span> @L["Nav.Devices"]</a>
-                    <a class="nav-link" href="/add-device"><span class="nav-ico">＋</span> @L["Nav.AddDevice"]</a>
-                }
-                @if (Can(128)) { <a class="nav-link" href="/remote"><span class="nav-ico">◉</span> @L["Nav.Remote"]</a> }
-                @if (Can(8)) { <a class="nav-link" href="/schedules"><span class="nav-ico">◷</span> @L["Nav.Schedules"]</a> }
-                @if (isOwner) { <a class="nav-link" href="/team"><span class="nav-ico">👥</span> @L["Nav.Parents"]</a> }
-                @if (isAdmin) { <a class="nav-link" href="/server-admin"><span class="nav-ico">☷</span> @L["Nav.ServerAdmin"]</a> }
-                <a class="nav-link" href="/settings"><span class="nav-ico">⚙</span> @L["Nav.Settings"]</a>
-            </nav>
-            <div class="sidebar-foot">
-                <div class="pill-soft">@Build.DisplayVersion</div>
-                <div class="muted small">@brand.ProductName</div>
-                <div class="legal-line">@L["Legal.CopyrightLine"] · <a href="/license" target="_blank" rel="noopener">@L["Legal.LicenseName"]</a></div>
-            </div>
-        </aside>
-        <div class="main-col">
-            <header class="topbar">
-                <div class="topbar-title">@ViewData["Title"]</div>
-                <div class="topbar-actions">
-                    <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
-                        <a class="lang-link @(isSpanish ? "" : "active")" href="/language/en?returnUrl=@currentPath">EN</a>
-                        <a class="lang-link @(isSpanish ? "active" : "")" href="/language/es-MX?returnUrl=@currentPath">ES</a>
-                    </span>
-                    <button type="button" class="icon-btn" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">◐</button>
-                    <span class="user-chip">@User.FindFirst("display_name")?.Value</span>
-                    <form method="post" action="/logout" class="inline-form">
-                        @Html.AntiForgeryToken()
-                        <button type="submit" class="ghost-btn">@L["Layout.SignOut"]</button>
-                    </form>
-                </div>
-            </header>
-            <main class="content">
-                @RenderBody()
-                <div class="site-foot"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></div>
-            </main>
-        </div>
+        </header>
+        <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
+        <main class="content">
+            @RenderBody()
+            <a class="site-foot" href="/about"><span class="site-foot-main"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></span></a>
+        </main>
     </div>
+
     <script>
         window.ocpStrings = @Html.Raw(OpControl.Parental.Server.Services.AppText.JsStringsJson());
     </script>
-    <script src="/js/app.js"></script>
-    <script src="/js/remote.js"></script>
+    <script src="/js/app.js" asp-append-version="true"></script>
+    <script src="/js/remote.js" asp-append-version="true"></script>
 </body>
 </html>

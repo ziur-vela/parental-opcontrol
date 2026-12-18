@@ -19,18 +19,6 @@
 
 <PageTitle>@L["Messages.PageTitle"]</PageTitle>
 
-<div class="page-head">
-    <div>
-        <div class="eyebrow">@L["Messages.PageTitle"]</div>
-        <h1>@(_childId == Guid.Empty ? L["Messages.PageTitle"] : L["Messages.ThreadTitle", _childName])</h1>
-        <p class="muted">@L["Messages.Subtitle"]</p>
-    </div>
-    @if (_childId != Guid.Empty && _messages.Count > 0)
-    {
-        <button type="button" class="btn btn-danger" @onclick="ClearThreadAsync">@L["Messages.ClearThread"]</button>
-    }
-</div>
-
 @if (_error is not null)
 {
     <div class="alert danger">@_error</div>
@@ -42,109 +30,122 @@
 }
 else
 {
-    @if (_children.Count > 1)
-    {
-        <nav class="chip-row message-children" aria-label="@L["Messages.PageTitle"]">
+    <div class="fm-split mx">
+        @* Left: contacts and a day index *@
+        <aside class="mx-side" aria-label="@L["Messages.PageTitle"]">
+            <div class="lv-head"><span>@L["Messages.PageTitle"]</span><span>@_messages.Count</span></div>
             @foreach (var child in _children)
             {
-                <button type="button" class="chip @(child.Id == _childId ? "active" : "")"
-                        @onclick="() => SelectChildAsync(child.Id)">@child.Name</button>
+                <button type="button" class="mx-contact @(child.Id == _childId ? "on" : "")" @onclick="() => SelectChildAsync(child.Id)">
+                    <span class="mx-avatar" aria-hidden="true">@(string.IsNullOrEmpty(child.Name) ? "?" : child.Name[..1].ToUpperInvariant())</span>
+                    <span class="mx-contact-name">@child.Name</span>
+                    @if (child.Id == _childId) { <span class="dv-arrow" aria-hidden="true">▶</span> }
+                </button>
             }
-        </nav>
-    }
-
-    <section class="card message-card">
-        <div class="card-title-row">
-            <h2>@L["Messages.ThreadTitle", _childName]</h2>
-            <span class="pill-soft">@_messages.Count</span>
-        </div>
-        @if (_messages.Count == 0)
-        {
-            <p class="muted">@L["Messages.Empty"]</p>
-        }
-        else
-        {
-            var days = DayGroups;
-            <div class="message-day-tools">
-                <label class="msg-day-picker-label">
-                    <span class="muted tiny">@L["Messages.JumpToDay"]</span>
-                    <select class="msg-day-picker" @bind="_selectedDay" @bind:after="ScrollToSelectedDayAsync">
-                        @foreach (var day in days)
-                        {
-                            <option value="@day.Id">@day.Label</option>
-                        }
-                    </select>
-                </label>
-            </div>
-            <div class="message-thread-wrap">
-                <div id="message-thread" class="message-thread" aria-live="polite" data-token="@ScrollToken">
-                    @foreach (var day in days)
+            @if (_messages.Count > 0)
+            {
+                var index = DayGroups;
+                <div class="lv-sec">/ @L["Messages.JumpToDay"]</div>
+                <div class="mx-days">
+                    @foreach (var day in index)
                     {
-                        <div id="@day.Id" class="msg-day-group">
-                            <div class="msg-day-label"><span>@day.Label</span></div>
-                            @foreach (var message in day.Messages)
+                        <button type="button" class="mx-day @(day.Id == _selectedDay ? "on" : "")" @onclick="async () => { _selectedDay = day.Id; await ScrollToSelectedDayAsync(); }">
+                            <span>@day.Label</span><span class="mx-day-count">@day.Messages.Count</span>
+                        </button>
+                    }
+                </div>
+            }
+        </aside>
+
+        <div class="fm-main">
+            @* Thread: the transmission log *@
+            <section class="fm-panel mx-log">
+                <div class="fm-panel-tab">@L["Messages.ThreadTitle", _childName]</div>
+                <div class="mx-log-head">
+                    <span class="mx-log-title">/ @_childName:</span>
+                    <span class="lv-pill mute">@_messages.Count</span>
+                    <span class="mx-spacer"></span>
+                    @if (_messages.Count > 0)
+                    {
+                        <button type="button" class="btn btn-danger" @onclick="ClearThreadAsync">@L["Messages.ClearThread"]</button>
+                    }
+                </div>
+                @if (_messages.Count == 0)
+                {
+                    <p class="muted">@L["Messages.Empty"]</p>
+                }
+                else
+                {
+                    var days = DayGroups;
+                    <div class="message-thread-wrap">
+                        <div id="message-thread" class="message-thread" aria-live="polite" data-token="@ScrollToken">
+                            @foreach (var day in days)
                             {
-                                var fromChild = message.Direction == MessageDirection.ChildToParent;
-                                <div class="msg-row @(fromChild ? "from-child" : "from-parent")">
-                                    <div class="msg-bubble">
-                                        <div class="msg-head">
-                                            <span class="msg-sender">@message.SenderName</span>
-                                            <span class="msg-time">@FormatTime(message.CreatedUtc)</span>
-                                            <details class="msg-status-details">
-                                                <summary class="msg-status @StatusClass(MessageStatusRules.ForDisplay(message))"
-                                                         title="@string.Join(" · ", StatusDetails(message))"
-                                                         aria-label="@StatusLabel(MessageStatusRules.ForDisplay(message))">
-                                                    @MessageStatusRules.Icon(MessageStatusRules.ForDisplay(message))
-                                                </summary>
-                                                <div class="msg-status-pop">
-                                                    @foreach (var line in StatusDetails(message))
+                                <div id="@day.Id" class="msg-day-group">
+                                    <div class="msg-day-label"><span>@day.Label</span></div>
+                                    @foreach (var message in day.Messages)
+                                    {
+                                        var fromChild = message.Direction == MessageDirection.ChildToParent;
+                                        <div class="msg-row @(fromChild ? "from-child" : "from-parent")">
+                                            <div class="msg-bubble">
+                                                <div class="msg-head">
+                                                    <span class="msg-sender">@message.SenderName</span>
+                                                    <span class="msg-time">@FormatTime(message.CreatedUtc)</span>
+                                                    <details class="msg-status-details">
+                                                        <summary class="msg-status @StatusClass(MessageStatusRules.ForDisplay(message))"
+                                                                 title="@string.Join(" · ", StatusDetails(message))"
+                                                                 aria-label="@StatusLabel(MessageStatusRules.ForDisplay(message))">
+                                                            @MessageStatusRules.Icon(MessageStatusRules.ForDisplay(message))
+                                                        </summary>
+                                                        <div class="msg-status-pop">
+                                                            @foreach (var line in StatusDetails(message))
+                                                            {
+                                                                <div>@line</div>
+                                                            }
+                                                        </div>
+                                                    </details>
+                                                    @if (message.Direction == MessageDirection.ParentToChild && message.AcknowledgedUtc is not null)
                                                     {
-                                                        <div>@line</div>
+                                                        <span class="state-pill ack-pill">@L["Messages.Status.Ack"]</span>
                                                     }
+                                                    <button type="button" class="msg-delete" title="@L["Messages.Delete"]"
+                                                            aria-label="@L["Messages.Delete"]" @onclick="() => DeleteAsync(message)">
+                                                        ×
+                                                    </button>
                                                 </div>
-                                            </details>
-                                            @if (message.Direction == MessageDirection.ParentToChild && message.AcknowledgedUtc is not null)
-                                            {
-                                                <span class="state-pill ack-pill">@L["Messages.Status.Ack"]</span>
-                                            }
-                                            <button type="button" class="msg-delete" title="@L["Messages.Delete"]"
-                                                    aria-label="@L["Messages.Delete"]" @onclick="() => DeleteAsync(message)">
-                                                ×
-                                            </button>
+                                                <div class="msg-text">@((MarkupString)MathText.ToHtml(message.Text))</div>
+                                            </div>
                                         </div>
-                                        <div class="msg-text">@((MarkupString)MathText.ToHtml(message.Text))</div>
-                                    </div>
+                                    }
                                 </div>
                             }
                         </div>
+                        <button type="button" id="msg-new-message" class="msg-new-message" @onclick="ScrollToNewestAsync">
+                            @L["Messages.NewMessage"] <span aria-hidden="true">↓</span>
+                        </button>
+                    </div>
+                }
+                @* Composer docked under the thread, always in view *@
+                <div class="mx-dock">
+                    @if (_devices.Count > 0)
+                    {
+                        <label class="msg-target">
+                            <span class="muted tiny">@L["Messages.Target"]</span>
+                            <select @bind="_targetDeviceId">
+                                <option value="">@L["Messages.AllDevices"]</option>
+                                @foreach (var device in _devices)
+                                {
+                                    <option value="@device.Id">@device.Name</option>
+                                }
+                            </select>
+                        </label>
                     }
+                    <MessageComposer @key="_childId" ChildId="_childId" DeviceId="TargetDevice" Compact="true" OnSent="ReloadAsync" />
                 </div>
-                <button type="button" id="msg-new-message" class="msg-new-message" @onclick="ScrollToNewestAsync">
-                    @L["Messages.NewMessage"] <span aria-hidden="true">↓</span>
-                </button>
-            </div>
-        }
-    </section>
+            </section>
 
-    <section class="card">
-        <div class="card-title-row">
-            <h2>@L["Messages.Preset"]</h2>
-            @if (_devices.Count > 0)
-            {
-                <label class="msg-target">
-                    <span class="muted tiny">@L["Messages.Target"]</span>
-                    <select @bind="_targetDeviceId">
-                        <option value="">@L["Messages.AllDevices"]</option>
-                        @foreach (var device in _devices)
-                        {
-                            <option value="@device.Id">@device.Name</option>
-                        }
-                    </select>
-                </label>
-            }
         </div>
-        <MessageComposer @key="_childId" ChildId="_childId" DeviceId="TargetDevice" OnSent="ReloadAsync" />
-    </section>
+    </div>
 }
 
 @code {

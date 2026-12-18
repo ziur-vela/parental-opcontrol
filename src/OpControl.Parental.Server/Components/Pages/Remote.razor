@@ -19,59 +19,77 @@
 
 <PageTitle>@L["Remote.PageTitle"]</PageTitle>
 
-<div class="page-head">
-    <div>
-        <div class="eyebrow">@L["Settings.FamilyEyebrow"]</div>
-        <h1>@L["Nav.Remote"]</h1>
-        <p class="muted">@L["Remote.Subtitle"]</p>
-    </div>
-    @if (_cameraConsentAccepted)
-    {
-        <span class="pill-soft consent-ok">@L["Remote.ConsentAccepted"]</span>
-    }
-</div>
-
 @if (_error is not null)
 {
     <div class="alert danger">@_error</div>
 }
 
-<section class="card">
-    <div class="card-title-row">
-        <h2>@L["Nav.Devices"]</h2>
-        <span class="pill-soft">@L["Remote.SessionLimit"]</span>
-    </div>
-    @if (_devices.Count == 0)
-    {
-        <p class="muted">@L["Remote.NoDevices"]</p>
-    }
-    else
-    {
-        <div class="device-list remote-device-list">
-            @foreach (var device in _devices)
-            {
-                <div class="device-card remote-device-card" @key="device.DeviceId">
-                    <DeviceIcon Platform="@device.Platform" Online="@device.Online" />
-                    <div class="device-main">
-                        <div class="device-name-row">
-                            <span class="device-name">@device.Name</span>
-                            <span class="os-label">@DevicePresentation.OsLabel(device.Platform)</span>
-                        </div>
-                        <div class="muted tiny">@device.ChildName · @(device.Online ? L["Common.Online"] : L["Common.Offline"])</div>
+<div class="fm-split lv">
+    <div class="fm-main">
+        <section class="lv-frame" id="remote-viewer">
+            <div class="lv-plate">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 5h16v11H4zM2 20h20" /></svg>
+                <span>@(_selected is null ? L["Nav.Remote"].Value : $"DEV {(_devices.IndexOf(_selected) + 1):00}: {_selected.Name}")</span>
+            </div>
+            <div class="lv-screen">
+                <canvas id="remote-canvas"></canvas>
+                @if (!_active)
+                {
+                    <div class="lv-idle">
+                        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /></svg>
+                        <span>@L["Remote.FmPick"]</span>
                     </div>
-                    <div class="device-meta remote-actions">
-                        <button class="btn btn-ghost" disabled="@(!DevicePresentation.CanStartRemote(device.Online) || _starting)"
-                                title="@(device.Online ? null : L["Remote.DeviceOffline"].Value)"
-                                @onclick="() => StartAsync(device, RemoteSessionKind.Screen)">@L["Remote.ViewScreen"]</button>
-                        <button class="btn btn-ghost" disabled="@(!DevicePresentation.CanStartRemote(device.Online) || _starting)"
-                                title="@(device.Online ? null : L["Remote.DeviceOffline"].Value)"
-                                @onclick="() => StartAsync(device, RemoteSessionKind.Camera)">@L["Remote.ViewCamera"]</button>
-                    </div>
-                </div>
-            }
+                }
+                else
+                {
+                    <span class="lv-live">● @L["Remote.FmLive"]</span>
+                }
+            </div>
+        </section>
+        <div class="lv-bar">
+            <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" @onclick="() => StartAsync(_selected!, RemoteSessionKind.Screen)">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 5h16v11H4zM2 20h20" /></svg>@L["Remote.ViewScreen"]
+            </button>
+            <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" @onclick="() => StartAsync(_selected!, RemoteSessionKind.Camera)">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" /></svg>@L["Remote.ViewCamera"]
+            </button>
+            <button class="lv-btn" disabled="@(!_active)" @onclick="FullscreenAsync">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>@L["Remote.Fullscreen"]
+            </button>
+            <button class="lv-btn lv-stop" disabled="@(!_active)" @onclick="StopAsync">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>@L["Remote.Stop"]
+            </button>
         </div>
-    }
-</section>
+        <div id="remote-status" class="muted tiny">@(_active ? L["Js.SessionWaiting"].Value : L["Remote.Subtitle"].Value)</div>
+    </div>
+
+    <aside class="lv-side">
+        <div class="lv-head"><span>@L["Nav.Remote"]</span><span>@_devices.Count(d => d.Online)/@_devices.Count</span></div>
+        <div class="lv-tabs"><span class="on">@L["Nav.Devices"]</span><span>@L["Remote.FmStatus"]</span></div>
+        @if (_devices.Count == 0)
+        {
+            <p class="muted">@L["Remote.NoDevices"]</p>
+        }
+        @foreach (var device in _devices)
+        {
+            <button type="button" class="lv-row @(ReferenceEquals(device, _selected) ? "on" : "")" @key="device.DeviceId" @onclick="() => _selected = device">
+                <DeviceIcon Platform="@device.Platform" Online="@device.Online" />
+                <span class="lv-name"><span>@device.Name</span><span class="muted tiny">@DevicePresentation.OsLabel(device.Platform) · @device.ChildName</span></span>
+                <span class="lv-pill @(device.Online ? "" : "bad")">@(device.Online ? L["Common.Online"] : L["Common.Offline"])</span>
+            </button>
+        }
+        @if (_selected is not null)
+        {
+            <div class="lv-sec">@L["Remote.FmStatus"]:</div>
+            <div class="lv-kv"><span>@L["Remote.FmSession"]</span><span class="dots"></span><span class="lv-pill @(_active ? "bad" : "mute")">@(_active ? L["Remote.FmLive"] : L["Remote.FmIdle"])</span></div>
+            <div class="lv-kv"><span>@L["Remote.FmSystem"]</span><span class="dots"></span><span class="lv-pill mute">@DevicePresentation.OsLabel(_selected.Platform)</span></div>
+            <div class="lv-kv"><span>@L["Remote.FmChild"]</span><span class="dots"></span><span class="lv-pill mute">@_selected.ChildName</span></div>
+            <div class="lv-kv"><span>@L["Remote.FmConsent"]</span><span class="dots"></span><span class="lv-pill @(_cameraConsentAccepted ? "" : "warn")">@(_cameraConsentAccepted ? L["Remote.FmAccepted"] : L["Remote.FmPending"])</span></div>
+        }
+        <div class="lv-sec">@L["Remote.FmNotes"]:</div>
+        <p class="muted tiny">@L["Remote.SessionLimit"]</p>
+    </aside>
+</div>
 
 @if (_showConsent)
 {
@@ -94,27 +112,11 @@
     </div>
 }
 
-@if (_active)
-{
-    <section class="card" id="remote-viewer">
-        <div class="card-title-row">
-            <h2>@_activeLabel</h2>
-            <div class="button-row">
-                <button class="btn btn-ghost" @onclick="FullscreenAsync">@L["Remote.Fullscreen"]</button>
-                <button class="btn btn-danger" @onclick="StopAsync">@L["Remote.Stop"]</button>
-            </div>
-        </div>
-        <div class="remote-canvas-wrap">
-            <canvas id="remote-canvas"></canvas>
-        </div>
-        <div id="remote-status" class="muted tiny">@L["Js.SessionWaiting"]</div>
-    </section>
-}
-
 @code {
     private sealed record DeviceRow(Guid DeviceId, string Name, string ChildName, DevicePlatform Platform, bool Online);
     private sealed record ConsentStatus(bool Accepted, int Version, string Text);
     private List<DeviceRow> _devices = [];
+    private DeviceRow? _selected;
     private bool _active;
     private bool _starting;
     private bool _cameraConsentAccepted;
@@ -138,6 +140,7 @@
             .Join(db.Children.AsNoTracking(), d => d.ChildId, c => c.Id, (d, c) => new { d.Id, d.Name, d.Platform, ChildName = c.Name })
             .ToListAsync();
         _devices = rows.Select(d => new DeviceRow(d.Id, d.Name, d.ChildName, d.Platform, Presence.IsOnline(d.Id))).ToList();
+        _selected = _devices.FirstOrDefault(d => d.DeviceId == _selected?.DeviceId) ?? _devices.FirstOrDefault(d => d.Online) ?? _devices.FirstOrDefault();
         try
         {
             var status = await JS.InvokeAsync<ConsentStatus>("ocpRemote.getConsent");
@@ -164,6 +167,11 @@
             _activeLabel = $"{device.Name} · {(kind == RemoteSessionKind.Camera ? L["Remote.Camera"] : L["Remote.Screen"])}";
             StateHasChanged();
             await Task.Delay(120);
+            if (Presence.IsDemo(device.DeviceId))
+            {
+                await JS.InvokeAsync<bool>("ocpRemote.demo", kind == RemoteSessionKind.Camera ? "/demo/camera.svg" : "/demo/desktop.svg", "remote-canvas", "remote-status");
+                return;
+            }
             var started = await JS.InvokeAsync<bool>("ocpRemote.start", device.DeviceId.ToString(), (int)kind, "remote-canvas", "remote-status");
             if (!started) _active = false;
         }

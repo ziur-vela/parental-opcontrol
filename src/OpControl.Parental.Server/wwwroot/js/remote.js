@@ -54,6 +54,19 @@
                 return result.accepted === true;
             } catch { return false; }
         },
+        demo(url, canvasId, statusId) {
+            var canvas = document.getElementById(canvasId);
+            var status = document.getElementById(statusId);
+            if (!canvas) return false;
+            var img = new Image();
+            img.onload = function () {
+                canvas.width = 1600; canvas.height = 1000;
+                canvas.getContext('2d').drawImage(img, 0, 0, 1600, 1000);
+                if (status) status.textContent = 'Staging demo: sample picture, not a live stream.';
+            };
+            img.src = url;
+            return true;
+        },
         async start(deviceId, kind, canvasId, statusId) {
             window.ocpRemote.stop(false);
             setStatus(statusId, (window.ocpStrings && window.ocpStrings.sessionCreating) || 'Creating session…');

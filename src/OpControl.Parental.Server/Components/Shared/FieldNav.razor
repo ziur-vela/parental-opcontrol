@@ -1,0 +1,149 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@* Field Manual theme navigation: the top tab bar (Part="tabs") and the icon
+   sub-bar of the open section (Part="sub"). Used by MainLayout and by the
+   Razor Pages _Layout, so both draw the same tabs. *@
+@using OpControl.Parental.Server.Services
+@inject IStringLocalizer<OpControl.Parental.Server.Resources.AppStrings> L
+@inject BuildInfo Build
+
+@if (Part == "tabs")
+{
+    <nav class="fm-tabs" aria-label="@L["FieldNav.Sections"]">
+        @foreach (var group in _groups)
+        {
+            var on = ReferenceEquals(group, _active);
+            <a class="fm-tab @(on ? "active" : "")" href="@group.Items[0].Href" aria-current="@(on ? "page" : null)">
+                <span class="fm-slash" aria-hidden="true">/</span>@group.Label<span class="fm-colon" aria-hidden="true">:</span>
+                @if (group.Badge > 0) { <span class="nav-count">@group.Badge</span> }
+            </a>
+        }
+    </nav>
+}
+else if (_active is not null)
+{
+    <div class="fm-subbar">
+        <div class="fm-section">@(_activeItem?.Label ?? _active.Label)</div>
+        <nav class="fm-icons" aria-label="@_active.Label">
+            @foreach (var item in _active.Items)
+            {
+                var on = ReferenceEquals(item, _activeItem);
+                <a class="fm-icon-link @(on ? "active" : "")" href="@item.Href" title="@item.Label" aria-current="@(on ? "page" : null)">
+                    <svg class="fm-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="@item.Icon" /></svg>
+                    <span class="fm-icon-label">@item.Label</span>
+                    @if (item.Badge > 0) { <span class="nav-count">@item.Badge</span> }
+                </a>
+            }
+        </nav>
+        <a class="fm-version" href="/about" title="@L["Layout.FooterAboutAria"]">
+            <span class="fm-version-label">@L["Layout.VersionLabel"]</span>
+            <span class="fm-version-value">@VersionDisplay.VersionLabel(Build.Version)</span>
+            <span class="beta-badge">@L["Layout.Beta"]</span>
+        </a>
+    </div>
+}
+
+@code {
+    [Parameter] public string Part { get; set; } = "tabs";
+    [Parameter] public string Path { get; set; } = "/";
+    [Parameter] public bool IsOwner { get; set; }
+    [Parameter] public bool IsServerAdmin { get; set; }
+    [Parameter] public int Permissions { get; set; }
+    [Parameter] public int Alerts { get; set; }
+    [Parameter] public int Messages { get; set; }
+    [Parameter] public int Luna { get; set; }
+
+    private sealed record Item(string Href, string Label, string Icon, int Badge);
+    private sealed class Group(string label, List<Item> items)
+    {
+        public string Label { get; } = label;
+        public List<Item> Items { get; } = items;
+        public int Badge => Items.Sum(i => i.Badge);
+    }
+
+    private List<Group> _groups = new();
+    private Group? _active;
+    private Item? _activeItem;
+
+    // Same permission bits as MainLayout (ParentPermissions).
+    private bool Can(int bit) => IsOwner || (Permissions & bit) == bit;
+
+    private static class Ico
+    {
+        public const string Home = "M3 11 12 4l9 7M6 9v11h12V9";
+        public const string Clock = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3";
+        public const string Globe = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18";
+        public const string Apps = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z";
+        public const string Chart = "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8";
+        public const string List = "M4 6h16M4 12h16M4 18h10";
+        public const string Bell = "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4";
+        public const string Eye = "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+        public const string Laptop = "M5 5h14v10H5zM2 19h20";
+        public const string Child = "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-7 8-7s8 3 8 7";
+        public const string Plus = "M12 4v16M4 12h16";
+        public const string Download = "M12 3v12M7 10l5 5 5-5M4 20h16";
+        public const string Parents = "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM16 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2 20c0-3 3-6 6-6s6 3 6 6M14 14c4 0 8 2 8 6";
+        public const string Mail = "M3 5h18v14H3zM3 5l9 7 9-7";
+        public const string Moon = "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z";
+        public const string Gear = "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2";
+        public const string Server = "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01";
+        public const string Update = "M12 20V8M6 13l6-6 6 6M4 4h16";
+        public const string Info = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7h.01";
+    }
+
+    protected override void OnParametersSet()
+    {
+        var groups = new List<Group>();
+        void Add(string key, params Item?[] items)
+        {
+            var visible = items.Where(i => i is not null).Select(i => i!).ToList();
+            if (visible.Count > 0) groups.Add(new Group(L[key], visible));
+        }
+        Item? If(bool show, string href, string labelKey, string icon, int badge = 0) =>
+            show ? new Item(href, L[labelKey], icon, badge) : null;
+
+        Add("FieldNav.Home", If(true, "/", "Nav.Home", Ico.Home));
+        Add("FieldNav.Rules",
+            If(Can(8), "/schedules", "Nav.Schedules", Ico.Clock),
+            If(Can(2), "/websites", "Nav.Websites", Ico.Globe),
+            If(Can(4), "/apps", "Nav.Apps", Ico.Apps));
+        Add("FieldNav.Reports",
+            If(Can(16), "/screen-time", "Nav.ScreenTime", Ico.Chart),
+            If(Can(16), "/activity", "Nav.Activity", Ico.List),
+            If(Can(16), "/alerts", "Nav.Alerts", Ico.Bell, Alerts));
+        Add("FieldNav.Live", If(Can(128), "/remote", "Nav.Remote", Ico.Eye));
+        Add("FieldNav.Family",
+            If(Can(32), "/devices", "Nav.Devices", Ico.Laptop),
+            If(Can(512), "/children", "Nav.Children", Ico.Child),
+            If(Can(32), "/add-device", "Nav.AddDevice", Ico.Plus),
+            If(Can(32), "/downloads", "Nav.Downloads", Ico.Download),
+            If(IsOwner, "/team", "Nav.Parents", Ico.Parents));
+        Add("FieldNav.Messages", If(Can(256), "/messages", "Nav.Messages", Ico.Mail, Messages));
+        Add("FieldNav.Luna", If(Can(512), "/luna", "Nav.Luna", Ico.Moon, Luna));
+        Add("FieldNav.Settings",
+            If(true, "/settings", "Nav.Settings", Ico.Gear),
+            If(IsServerAdmin, "/server-admin", "Nav.ServerAdmin", Ico.Server),
+            If(IsServerAdmin, "/server-admin/updates", "Nav.Updates", Ico.Update),
+            If(true, "/about", "FieldNav.About", Ico.Info));
+        _groups = groups;
+
+        // The open section is the one holding the longest link that matches the path.
+        var path = string.IsNullOrEmpty(Path) ? "/" : Path.Split('?')[0].TrimEnd('/');
+        if (path.Length == 0) path = "/";
+        _active = null; _activeItem = null;
+        var best = -1;
+        foreach (var group in groups)
+        {
+            foreach (var item in group.Items)
+            {
+                var match = item.Href == "/"
+                    ? path == "/"
+                    : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
+                      || path.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase);
+                if (match && item.Href.Length > best) { best = item.Href.Length; _active = group; _activeItem = item; }
+            }
+        }
+        _active ??= groups.FirstOrDefault();
+    }
+}
