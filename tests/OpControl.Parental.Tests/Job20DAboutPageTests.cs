@@ -139,10 +139,11 @@ public class Job20DAboutPageTests
     public void Sidebar_version_and_license_links_open_the_about_page()
     {
         var layout = File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components",
-            "Layout", "MainLayout.razor"));
-        Assert.Contains("sidebar-version-card", layout, StringComparison.Ordinal);
-        Assert.Contains("sidebar-version-value", layout, StringComparison.Ordinal);
-        Assert.Contains("sidebar-version-meta", layout, StringComparison.Ordinal);
+            "Layout", "MainLayout.razor"))
+            + File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
+        Assert.Contains("fm-version-value", layout, StringComparison.Ordinal);
+        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
         Assert.Contains("beta-badge", layout, StringComparison.Ordinal);
         Assert.DoesNotContain("Layout.VersionDetails", layout, StringComparison.Ordinal);
         Assert.Contains("href=\"/about\">@L[\"Legal.ShortLine\"]", layout, StringComparison.Ordinal);

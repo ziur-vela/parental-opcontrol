@@ -1666,3 +1666,7 @@ body:not(.s-field) .fm-section { font-size: 18px; }
     .mx .mx-log .message-thread { max-height: 52dvh; }
     .mx-dock { position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -6px 12px rgba(0, 0, 0, .35); }
 }
+
+/* Field Manual: license line under the footer */
+.s-field .fm-legal { display: block; text-align: center; margin: 2px 0 14px; color: var(--muted); text-decoration: none; }
+.s-field .fm-legal:hover { color: var(--ink); text-decoration: underline; }

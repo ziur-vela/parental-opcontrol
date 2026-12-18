@@ -85,11 +85,12 @@ public class Job22cTests
     public void Sidebar_about_and_kid_source_use_the_approved_layout()
     {
         var root = FindRoot();
-        var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"));
-        Assert.Contains("sidebar-version-card", layout, StringComparison.Ordinal);
-        Assert.Contains("sidebar-version-card-head", layout, StringComparison.Ordinal);
-        Assert.Contains("sidebar-version-value", layout, StringComparison.Ordinal);
-        Assert.Contains("sidebar-version-meta", layout, StringComparison.Ordinal);
+        var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
+        Assert.Contains("fm-version-label", layout, StringComparison.Ordinal);
+        Assert.Contains("fm-version-value", layout, StringComparison.Ordinal);
+        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
         Assert.Contains("VersionDisplay.VersionLabel(Build.Version)", layout, StringComparison.Ordinal);
         Assert.Contains("VersionDisplay.BuildLine(Build.BuildDate, Build.ShortCommit, CurrentLanguage)", layout, StringComparison.Ordinal);
 

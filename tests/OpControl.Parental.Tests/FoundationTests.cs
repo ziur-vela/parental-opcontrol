@@ -573,7 +573,8 @@ public class Job4UsageTests
         await db.SaveChangesAsync();
 
         var service = new UsageService(db, NewAlerts(db));
-        var start = new DateTime(2026, 10, 19, 12, 0, 0, DateTimeKind.Utc);
+        // Sync ignores intervals older than 30 days, so anchor to a recent day instead of a fixed date.
+        var start = DateTime.UtcNow.Date.AddDays(-1).AddHours(12);
         var interval = new UsageIntervalDto(Guid.NewGuid(), "win32:brave.exe|brave", "Brave", start, 30, true);
         var school = new UsageIntervalDto(Guid.NewGuid(), "win32:school.exe|school", "School", start, 60, true);
         var idle = new UsageIntervalDto(Guid.NewGuid(), "", "", start, 45, false);

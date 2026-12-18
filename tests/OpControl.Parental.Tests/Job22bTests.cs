@@ -180,9 +180,10 @@ public class Job22bTests
         Assert.Contains("UpdatePowerNotice", helper, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(root, "src", "OpControl.Parental.Client.Windows.Helper", "PowerNoticeForm.cs")));
 
-        var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"));
-        Assert.Contains("sidebar-version-card", layout, StringComparison.Ordinal);
-        Assert.Contains("sidebar-version-label", layout, StringComparison.Ordinal);
+        var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
+        Assert.Contains("fm-version-label", layout, StringComparison.Ordinal);
         var about = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "AboutPanel.razor"));
         Assert.Contains("about-beta-banner", about, StringComparison.Ordinal);
         Assert.Contains("AboutPage.BetaBadge", about, StringComparison.Ordinal);

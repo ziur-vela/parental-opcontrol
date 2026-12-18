@@ -36,7 +36,7 @@ else if (_active is not null)
                 </a>
             }
         </nav>
-        <a class="fm-version" href="/about" title="@L["Layout.FooterAboutAria"]">
+        <a class="fm-version" href="/about" title="@VersionDisplay.BuildLine(Build.BuildDate, Build.ShortCommit, CurrentLanguage)" aria-label="@L["Layout.FooterAboutAria"]">
             <span class="fm-version-label">@L["Layout.VersionLabel"]</span>
             <span class="fm-version-value">@VersionDisplay.VersionLabel(Build.Version)</span>
             <span class="beta-badge">@L["Layout.Beta"]</span>
@@ -45,6 +45,7 @@ else if (_active is not null)
 }
 
 @code {
+    private static string CurrentLanguage => System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("es", StringComparison.OrdinalIgnoreCase) ? AppCulture.Spanish : AppCulture.English;
     [Parameter] public string Part { get; set; } = "tabs";
     [Parameter] public string Path { get; set; } = "/";
     [Parameter] public bool IsOwner { get; set; }

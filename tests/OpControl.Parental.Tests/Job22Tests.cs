@@ -188,7 +188,8 @@ public class Job22Tests
     public void Layout_and_about_drop_the_old_footer_and_version_link()
     {
         var root = FindRoot();
-        var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"));
+        var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
         var about = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "AboutPanel.razor"));
 
         Assert.DoesNotContain("Layout.BuiltWithAi", layout, StringComparison.Ordinal);

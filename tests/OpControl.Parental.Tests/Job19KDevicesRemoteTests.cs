@@ -126,7 +126,7 @@ public class Job19KDevicesRemoteTests
     public void Remote_page_disables_buttons_for_offline_devices_with_a_tooltip()
     {
         var remote = File.ReadAllText(Path.Combine(FindRoot(), "src", "OpControl.Parental.Server", "Components", "Pages", "Remote.razor"));
-        Assert.Contains("DevicePresentation.CanStartRemote(device.Online)", remote, StringComparison.Ordinal);
+        Assert.Contains("DevicePresentation.CanStartRemote(_selected.Online)", remote, StringComparison.Ordinal);
         Assert.Contains("Remote.DeviceOffline", remote, StringComparison.Ordinal);
         Assert.Contains("DeviceIcon", remote, StringComparison.Ordinal);
         Assert.DoesNotContain("status-dot", remote, StringComparison.Ordinal);
@@ -140,8 +140,8 @@ public class Job19KDevicesRemoteTests
         Assert.Contains("DeviceGauge", devices, StringComparison.Ordinal);
         Assert.Contains("Devices.SystemResources", devices, StringComparison.Ordinal);
         Assert.Contains("Devices.NotifyOffline", devices, StringComparison.Ordinal);
-        Assert.Contains("device-card-grid", devices, StringComparison.Ordinal);
-        Assert.Contains("os-label", devices, StringComparison.Ordinal);
+        Assert.Contains("dv-tree", devices, StringComparison.Ordinal);
+        Assert.Contains("dv-os", devices, StringComparison.Ordinal);
 
         var settings = File.ReadAllText(Path.Combine(FindRoot(), "src", "OpControl.Parental.Server", "Components", "Pages", "Settings.razor"));
         Assert.Contains("FamilyZoneInfoAsync", settings, StringComparison.Ordinal);
