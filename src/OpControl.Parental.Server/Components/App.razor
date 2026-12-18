@@ -23,7 +23,19 @@
 </head>
 <body class="@BodyClass">
     <Routes />
-    <script src="/_framework/blazor.web.js"></script>
+    <script src="/_framework/blazor.web.js" autostart="false"></script>
+    <script>
+        // Reconnect quickly after sleep, Wi-Fi drops or a server update. With the default backoff,
+        // page-to-page navigation can stall for many seconds while the live connection is down.
+        Blazor.start({
+            circuit: {
+                reconnectionOptions: {
+                    maxRetries: 200,
+                    retryIntervalMilliseconds: (attempt) => attempt < 10 ? 1000 : 3000
+                }
+            }
+        });
+    </script>
     <script src="/js/app.js?v=@BuildInfo.ShortCommit"></script>
     <script src="/js/remote.js?v=@BuildInfo.ShortCommit"></script>
     <script src="/js/push.js?v=@BuildInfo.ShortCommit"></script>
