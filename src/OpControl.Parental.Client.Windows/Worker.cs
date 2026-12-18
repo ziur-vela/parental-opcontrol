@@ -100,8 +100,10 @@ public sealed class Worker : BackgroundService
             _logger.LogInformation("Task Manager policy restored after service start (device not locked)");
         }
 
+        _ = WatchdogAsync(stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
+            _lastLoopTickUtc = DateTime.UtcNow;
             try
             {
                 if (!await EnsureCredentialAsync(stoppingToken))
@@ -278,37 +280,54 @@ public sealed class Worker : BackgroundService
 
         try
         {
-            await connection.StartAsync(stoppingToken);
+            await connection.StartAsync(stoppingToken).WaitAsync(TimeSpan.FromSeconds(60), stoppingToken);
+            _lastLoopTickUtc = DateTime.UtcNow;
             _logger.LogInformation("Connected to hub as device {DeviceId}", credential.DeviceId);
             WritePresence(true);
             _summary.RequestRefresh();
-            await _messages.PullAsync(stoppingToken);
-            await _messages.FlushOutboxAsync(stoppingToken);
+            await _messages.PullAsync(stoppingToken).WaitAsync(StepTimeout, stoppingToken);
+            await _messages.FlushOutboxAsync(stoppingToken).WaitAsync(StepTimeout, stoppingToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Hub connection failed");
-            await TryRefreshAsync(stoppingToken);
+            try { await connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+            try { await TryRefreshAsync(stoppingToken).WaitAsync(StepTimeout, stoppingToken); }
+            catch (TimeoutException) { _logger.LogWarning("Credential refresh timed out"); }
             throw;
         }
 
         var lastRefresh = DateTime.UtcNow;
+        var lastHeartbeatOk = DateTime.UtcNow;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
+                _lastLoopTickUtc = DateTime.UtcNow;
                 if (connection.State == HubConnectionState.Connected)
                 {
                     try
                     {
-                        await connection.InvokeAsync("Heartbeat", DateTime.UtcNow, TimeZoneInfo.Local.Id, ClientVersion, stoppingToken);
+                        // Every step is time-boxed: after sleep/resume a call can hang on a half-open
+                        // socket, and an unbounded await here used to freeze presence silently.
+                        await connection.InvokeAsync("Heartbeat", DateTime.UtcNow, TimeZoneInfo.Local.Id, ClientVersion, stoppingToken)
+                            .WaitAsync(StepTimeout, stoppingToken);
+                        lastHeartbeatOk = DateTime.UtcNow;
                         WritePresence(true);
                         if (_overrides.HasPending)
-                            await _overrides.SyncPendingAsync(_options, stoppingToken);
+                            await _overrides.SyncPendingAsync(_options, stoppingToken).WaitAsync(StepTimeout, stoppingToken);
                         if (_messages.HasPendingOutbox)
-                            await _messages.FlushOutboxAsync(stoppingToken);
-                        await ReportMetricsAsync(connection, stoppingToken);
+                            await _messages.FlushOutboxAsync(stoppingToken).WaitAsync(StepTimeout, stoppingToken);
+                        await ReportMetricsAsync(connection, stoppingToken).WaitAsync(StepTimeout, stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (TimeoutException)
+                    {
+                        _logger.LogWarning("Heartbeat step timed out after {Seconds}s", (int)StepTimeout.TotalSeconds);
                     }
                     catch (Exception ex)
                     {
@@ -318,7 +337,8 @@ public sealed class Worker : BackgroundService
 
                 if (DateTime.UtcNow - lastRefresh > TimeSpan.FromDays(1))
                 {
-                    await TryRefreshAsync(stoppingToken);
+                    try { await TryRefreshAsync(stoppingToken).WaitAsync(StepTimeout, stoppingToken); }
+                    catch (TimeoutException) { _logger.LogWarning("Credential refresh timed out"); }
                     lastRefresh = DateTime.UtcNow;
                 }
 
@@ -327,13 +347,63 @@ public sealed class Worker : BackgroundService
                     _logger.LogWarning("Hub is disconnected; cycling connection");
                     break;
                 }
+
+                if (DateTime.UtcNow - lastHeartbeatOk > HeartbeatStaleAfter)
+                {
+                    _logger.LogWarning("No successful heartbeat for {Seconds}s (hub state {State}); cycling connection",
+                        (int)(DateTime.UtcNow - lastHeartbeatOk).TotalSeconds, connection.State);
+                    WritePresence(false);
+                    break;
+                }
             }
         }
         finally
         {
-            await connection.StopAsync(CancellationToken.None);
-            await connection.DisposeAsync();
+            try { await connection.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Hub stop did not finish cleanly"); }
+            try { await connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Hub dispose did not finish cleanly"); }
         }
+    }
+
+    private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan HeartbeatStaleAfter = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan LoopStallLimit = TimeSpan.FromMinutes(6);
+    private DateTime _lastLoopTickUtc = DateTime.UtcNow;
+    private Task? _metricsTask;
+
+    /// <summary>
+    /// Last-resort guard: if the client loop stops ticking entirely (a hang no timeout could reach),
+    /// crash the process so the Windows service recovery settings restart it within seconds.
+    /// </summary>
+    private async Task WatchdogAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        var lastWatchdogTick = DateTime.UtcNow;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                var now = DateTime.UtcNow;
+                var gap = now - lastWatchdogTick;
+                lastWatchdogTick = now;
+                if (gap > TimeSpan.FromMinutes(2))
+                {
+                    // The PC was asleep (or the clock jumped); give the loop a fresh window after resume.
+                    _lastLoopTickUtc = now;
+                    continue;
+                }
+                var stalled = DateTime.UtcNow - _lastLoopTickUtc;
+                if (stalled > LoopStallLimit && !File.Exists(ClientPaths.UpdateInProgressFile) && !File.Exists(ClientPaths.UninstallingFile))
+                {
+                    _logger.LogCritical("Client loop has not ticked for {Minutes} minutes; restarting the service", (int)stalled.TotalMinutes);
+                    WritePresence(false);
+                    await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+                    Environment.FailFast("OpControl Parental client loop stalled; service recovery will restart it.");
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
@@ -379,7 +449,10 @@ public sealed class Worker : BackgroundService
         if (connection.State != HubConnectionState.Connected) return;
         var fast = _fastMetrics;
         var due = fast || DateTime.UtcNow - _lastMetricsSentUtc >= TimeSpan.FromMinutes(5);
-        var metrics = _metricsCollector.Collect();
+        if (_metricsTask is { IsCompleted: false }) return; // a previous collect is still stuck; skip
+        var collect = Task.Run(() => _metricsCollector.Collect(), ct);
+        _metricsTask = collect;
+        var metrics = await collect.WaitAsync(StepTimeout, ct);
         if (!due) return;
         await connection.InvokeAsync(DeviceHubMethods.ReportMetrics, metrics, ct);
         _lastMetricsSentUtc = DateTime.UtcNow;
