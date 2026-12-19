@@ -40,7 +40,7 @@ public sealed class InstallService
 
     public async Task<InstallLinkCreatedDto> CreateAsync(Guid familyId, Guid childId, Guid parentId, DevicePlatform platform, CancellationToken ct = default)
     {
-        if (platform != DevicePlatform.Windows)
+        if (platform is not (DevicePlatform.Windows or DevicePlatform.Android))
             throw new EnrollmentException(AppText.Get("Error.MobileInstallersSoon"));
         var child = await _db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == childId && c.FamilyId == familyId, ct)
             ?? throw new EnrollmentException(AppText.Get("Error.ChildNotFound"));

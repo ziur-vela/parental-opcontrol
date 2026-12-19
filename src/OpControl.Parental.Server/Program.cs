@@ -844,6 +844,13 @@ app.MapGet("/i/{token}/download", async (string token, InstallService installs, 
     if (status.Status != "pending") return Results.NotFound(new { error = status.Error ?? AppText.Get("Error.InstallLinkUsed") });
     var link = await installs.FindAsync(token, ct);
     if (link is null) return Results.NotFound();
+    if (link.Platform == DevicePlatform.Android)
+    {
+        var apk = releases.CurrentApk();
+        if (apk is null || !File.Exists(apk.Value.Path))
+            return Results.NotFound(new { error = AppText.Get("Error.InstallerNotPublished") });
+        return Results.File(apk.Value.Path, "application/vnd.android.package-archive", $"OpControlParental-{apk.Value.Version}.apk", enableRangeProcessing: true);
+    }
     var release = releases.CurrentSetup();
     if (release?.SetupPath is null || !File.Exists(release.SetupPath))
         return Results.NotFound(new { error = AppText.Get("Error.InstallerNotPublished") });

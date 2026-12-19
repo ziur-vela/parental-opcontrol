@@ -75,6 +75,30 @@ public sealed class ReleaseCatalog
         lock (_gate) return _releases.FirstOrDefault(r => string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Newest Android client APK (OpControlParental-&lt;version&gt;.apk) in the releases folder, if any.
+    /// Kept separate from the Windows catalog so Windows update logic is unaffected.
+    /// </summary>
+    public (string Version, string Path)? CurrentApk()
+    {
+        try
+        {
+            if (!System.IO.Directory.Exists(Directory)) return null;
+            return System.IO.Directory.EnumerateFiles(Directory, "OpControlParental*.apk")
+                .Select(path => (Match: VersionPattern.Match(Path.GetFileName(path)), Path: path))
+                .Where(x => x.Match.Success)
+                .Select(x => (Version: x.Match.Groups[1].Value, x.Path))
+                .OrderByDescending(x => ParseVersion(x.Version))
+                .Select(x => ((string, string)?)(x.Version, x.Path))
+                .FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not scan release directory {Directory} for the Android APK", Directory);
+            return null;
+        }
+    }
+
     public ReleaseInfoDto? CurrentInfo()
     {
         var current = Current();

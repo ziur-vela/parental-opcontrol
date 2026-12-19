@@ -56,7 +56,7 @@
   <data name="Activity.Timeline" xml:space="preserve"><value>Línea de tiempo</value></data>
   <data name="Activity.WebsiteBlocked" xml:space="preserve"><value>Sitio web bloqueado</value></data>
   <data name="AddDevice.AddChildFirst" xml:space="preserve"><value>Primero agrega el perfil de un hijo.</value></data>
-  <data name="AddDevice.AndroidSoon" xml:space="preserve"><value>Android — próximamente</value></data>
+  <data name="AddDevice.AndroidSoon" xml:space="preserve"><value>Teléfono o tableta Android</value></data>
   <data name="AddDevice.AssignChild" xml:space="preserve"><value>Asignar a un hijo</value></data>
   <data name="AddDevice.ConnectedLabel" xml:space="preserve"><value>Conectado</value></data>
   <data name="AddDevice.Copy" xml:space="preserve"><value>Copiar</value></data>
@@ -331,7 +331,7 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Error.InvitationNotFound" xml:space="preserve"><value>No se encontró la invitación.</value></data>
   <data name="Error.MissingFamilyScope" xml:space="preserve"><value>Falta el contexto familiar.</value></data>
   <data name="Error.MissingParent" xml:space="preserve"><value>Falta la identidad del padre o madre.</value></data>
-  <data name="Error.MobileInstallersSoon" xml:space="preserve"><value>Los instaladores para Linux y Android estarán disponibles próximamente.</value></data>
+  <data name="Error.MobileInstallersSoon" xml:space="preserve"><value>El instalador para Linux estará disponible próximamente.</value></data>
   <data name="Error.NeedsPermission" xml:space="preserve"><value>Esta acción requiere el permiso «{0}».</value></data>
   <data name="Error.NoInstaller" xml:space="preserve"><value>Aún no hay un instalador publicado.</value></data>
   <data name="Error.NoMsi" xml:space="preserve"><value>Aún no hay un MSI publicado.</value></data>
@@ -430,9 +430,9 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Identity.PasswordRequiresUpper" xml:space="preserve"><value>La contraseña debe incluir una letra mayúscula.</value></data>
   <data name="Identity.PasswordTooShort" xml:space="preserve"><value>La contraseña es demasiado corta.</value></data>
   <data name="Install.AdminHelp" xml:space="preserve"><value>¿Iniciaste sesión como administrador? El instalador preguntará qué cuenta de Windows proteger.</value></data>
-  <data name="Install.AndroidBody" xml:space="preserve"><value>Este enlace de instalación es para la computadora Windows de {0}. La aplicación para Android aún no está disponible.</value></data>
+  <data name="Install.AndroidBody" xml:space="preserve"><value>Este enlace de instalación es para la computadora Windows de {0}.</value></data>
   <data name="Install.AndroidHelp" xml:space="preserve"><value>Abre este enlace en la PC Windows del hijo con una cuenta de administrador.</value></data>
-  <data name="Install.AndroidSoon" xml:space="preserve"><value>Android próximamente</value></data>
+  <data name="Install.AndroidSoon" xml:space="preserve"><value>Abre este enlace en la PC</value></data>
   <data name="Install.CodeHelp" xml:space="preserve"><value>¿El instalador no incluyó el código?</value></data>
   <data name="Install.CodeHelpBody" xml:space="preserve"><value>Ejecuta el instalador y escribe el código de un solo uso que aparece en el panel de padres. También puedes descargar el instalador más reciente desde la página Descargas del panel.</value></data>
   <data name="Install.Connected" xml:space="preserve"><value>Conectado</value></data>
@@ -1770,4 +1770,18 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.FmPair" xml:space="preserve"><value>Vincular otro dispositivo</value></data>
   <data name="Devices.FmTimeLang" xml:space="preserve"><value>Zona horaria e idioma</value></data>
   <data name="Devices.FmAbout" xml:space="preserve"><value>Dispositivo de {0}. Todas las reglas de {0} aplican aquí, y la pantalla de bloqueo vuelve sola si alguien la cierra.</value></data>
+  <data name="Install.OnThisPhone" xml:space="preserve"><value>Instalar en este teléfono o tableta</value></data>
+  <data name="Install.ForChildPhone1" xml:space="preserve"><value>Esto instalará Parental OpControl en el teléfono o tableta de</value></data>
+  <data name="Install.ScanOnPhone" xml:space="preserve"><value>Escanea este código con el teléfono o tableta del menor para abrir el enlace ahí.</value></data>
+  <data name="Install.QrAlt" xml:space="preserve"><value>Código QR de este enlace de instalación</value></data>
+  <data name="Install.AndroidStep1" xml:space="preserve"><value>Descarga la aplicación e instálala.</value></data>
+  <data name="Install.DownloadApp" xml:space="preserve"><value>Descargar la aplicación</value></data>
+  <data name="Install.AndroidStep1Help" xml:space="preserve"><value>Si Android lo pide, permite instalar aplicaciones desde tu navegador.</value></data>
+  <data name="Install.AndroidStep2" xml:space="preserve"><value>Abre la aplicación y conéctala a tu familia.</value></data>
+  <data name="Install.ConnectPhone" xml:space="preserve"><value>Conectar este teléfono</value></data>
+  <data name="Install.NoAndroidApp" xml:space="preserve"><value>La aplicación para Android aún no está publicada en este servidor.</value></data>
+  <data name="Install.AndroidManual" xml:space="preserve"><value>¿El botón de conectar no funciona?</value></data>
+  <data name="Install.AndroidManualBody" xml:space="preserve"><value>Abre Parental OpControl en el teléfono y escribe la dirección del servidor y el código de un solo uso que aparecen abajo.</value></data>
+  <data name="Install.ServerLabel" xml:space="preserve"><value>Servidor:</value></data>
+  <data name="Install.CodeLabel" xml:space="preserve"><value>Código:</value></data>
 </root>

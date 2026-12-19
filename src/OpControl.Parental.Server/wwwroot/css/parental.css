@@ -1669,3 +1669,9 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 /* Field Manual: license line under the footer */
 .s-field .fm-legal { display: block; text-align: center; margin: 2px 0 14px; color: var(--muted); text-decoration: none; }
 .s-field .fm-legal:hover { color: var(--ink); text-decoration: underline; }
+
+/* Install link: Android steps and QR */
+.install-steps { list-style: none; counter-reset: istep; padding: 0; margin: 14px 0; display: grid; gap: 16px; text-align: left; }
+.install-steps li { counter-increment: istep; display: grid; gap: 8px; }
+.install-steps li > span:first-child::before { content: counter(istep) ". "; font-weight: 700; }
+.install-qr { display: block; margin: 12px auto; background: #fff; padding: 8px; border-radius: 6px; image-rendering: pixelated; }

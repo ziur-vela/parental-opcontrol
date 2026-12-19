@@ -23,6 +23,49 @@
         <p class="muted">@Model.Status.Error</p>
         <p class="muted small">@L["Install.LinkHelp1"] <strong>@L["Nav.AddDevice"]</strong>@L["Install.LinkHelp2"]</p>
     }
+    else if (Model.Platform == OpControl.Parental.Contracts.DevicePlatform.Android)
+    {
+        var androidExpiresUtc = DateTime.SpecifyKind(Model.Status.ExpiresUtc, DateTimeKind.Utc);
+        <div class="status-mark">📱</div>
+        <h1>@L["Install.OnThisPhone"]</h1>
+        <p class="muted">@L["Install.ForChildPhone1"] <strong>@Model.Status.ChildName</strong>@L["Install.ForChild2"]</p>
+        @if (!Model.IsPhone)
+        {
+            <p class="muted small">@L["Install.ScanOnPhone"]</p>
+            <img class="install-qr" src="/i/@Model.Token/qr.png" alt="@L["Install.QrAlt"]" width="220" height="220" />
+        }
+        else if (Model.HasApk)
+        {
+            <ol class="install-steps">
+                <li>
+                    <span>@L["Install.AndroidStep1"]</span>
+                    <a class="btn btn-primary btn-wide" href="/i/@Model.Token/download">@L["Install.DownloadApp"]</a>
+                    <span class="muted tiny">@L["Install.AndroidStep1Help"]</span>
+                </li>
+                <li>
+                    <span>@L["Install.AndroidStep2"]</span>
+                    @if (Model.ConnectUrl is not null)
+                    {
+                        <a class="btn btn-ghost btn-wide" href="@Model.ConnectUrl">@L["Install.ConnectPhone"]</a>
+                    }
+                </li>
+            </ol>
+        }
+        else
+        {
+            <div class="alert danger">@L["Install.NoAndroidApp"]</div>
+        }
+        <p class="muted tiny" id="install-expires" data-utc="@androidExpiresUtc.ToString("o")" data-template="@L["Install.Expires", "{0}"]">@L["Install.Expires", OpControl.Parental.Server.Services.Formats.CompactDateTime(androidExpiresUtc) + " UTC"]</p>
+        @if (Model.AndroidCode is not null)
+        {
+            <details class="install-fallback">
+                <summary>@L["Install.AndroidManual"]</summary>
+                <p class="muted small">@L["Install.AndroidManualBody"]</p>
+                <p class="small"><span class="muted">@L["Install.ServerLabel"]</span> <code>@Model.ServerUrl</code></p>
+                <p class="small"><span class="muted">@L["Install.CodeLabel"]</span> <code>@Model.AndroidCode</code></p>
+            </details>
+        }
+    }
     else if (Model.IsPhone)
     {
         <div class="status-mark">📱</div>
