@@ -63,4 +63,5 @@
     <string name="battery_body">Allow Parental OpControl to keep running in the background so Android does not pause the connection to save battery.</string>
     <string name="battery_allow">Allow</string>
     <string name="battery_not_now">Not now</string>
+    <string name="enroll_error_local_network">Your server is on this home network. Allow \"Nearby devices\" (local network) access so the app can reach it, then tap Connect again.</string>
 </resources>

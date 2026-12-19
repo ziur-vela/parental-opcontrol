@@ -32,7 +32,8 @@ enum class EnrollError {
     BadServer,
     InvalidCode,
     Unreachable,
-    Generic
+    Generic,
+    LocalNetworkDenied
 }
 
 sealed interface EnrollResult {

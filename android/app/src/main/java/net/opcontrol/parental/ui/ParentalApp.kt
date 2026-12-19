@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -61,6 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import net.opcontrol.parental.core.LocalNetwork
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import net.opcontrol.parental.BuildConfig
 import net.opcontrol.parental.R
 import net.opcontrol.parental.core.DailyLimitCalc
@@ -105,7 +109,14 @@ fun ParentalApp() {
         AppLanguage.localizedContext(baseContext, deviceState?.language, systemLanguage)
     }
 
-    CompositionLocalProvider(LocalContext provides localizedContext) {
+    // Capture the activity's result registry before swapping LocalContext for the localized one;
+    // otherwise rememberLauncherForActivityResult cannot find it and the app crashes.
+    val registryOwner = LocalActivityResultRegistryOwner.current
+
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        *(registryOwner?.let { arrayOf(LocalActivityResultRegistryOwner provides it) } ?: emptyArray())
+    ) {
         ParentalTheme {
             val current = enrollment
             if (current == null) {
@@ -132,6 +143,21 @@ private fun EnrollmentScreen(pendingLink: EnrollLink?) {
     var deviceName by rememberSaveable { mutableStateOf(defaultDeviceName) }
     var busy by remember { mutableStateOf(false) }
     var errorKind by remember { mutableStateOf<EnrollError?>(null) }
+
+    suspend fun runEnroll() {
+        busy = true
+        errorKind = null
+        when (val result = AppRepository.enroll(server, code, deviceName)) {
+            is EnrollResult.Success -> ConnectionService.start(context.applicationContext)
+            is EnrollResult.Error -> errorKind = result.error
+        }
+        busy = false
+    }
+
+    // Android 17+: a server on the home network (self-hosted) needs the local network permission.
+    val localNetworkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch { runEnroll() } else errorKind = EnrollError.LocalNetworkDenied
+    }
 
     LaunchedEffect(pendingLink) {
         val link = pendingLink ?: return@LaunchedEffect
@@ -206,11 +232,15 @@ private fun EnrollmentScreen(pendingLink: EnrollLink?) {
                 scope.launch {
                     busy = true
                     errorKind = null
-                    when (val result = AppRepository.enroll(server, code, deviceName)) {
-                        is EnrollResult.Success -> ConnectionService.start(context.applicationContext)
-                        is EnrollResult.Error -> errorKind = result.error
+                    val needsLocalPermission = Build.VERSION.SDK_INT >= LocalNetwork.FIRST_SDK &&
+                        context.checkSelfPermission(LocalNetwork.PERMISSION) != PackageManager.PERMISSION_GRANTED &&
+                        withContext(Dispatchers.IO) { LocalNetwork.serverNeedsPermission(server) }
+                    if (needsLocalPermission) {
+                        busy = false
+                        localNetworkLauncher.launch(LocalNetwork.PERMISSION)
+                        return@launch
                     }
-                    busy = false
+                    runEnroll()
                 }
             },
             enabled = !busy,
@@ -248,6 +278,7 @@ private fun enrollErrorMessage(kind: EnrollError): String = when (kind) {
     EnrollError.InvalidCode -> stringResourceCompat(R.string.enroll_error_invalid)
     EnrollError.Unreachable -> stringResourceCompat(R.string.enroll_error_unreachable)
     EnrollError.Generic -> stringResourceCompat(R.string.enroll_error_generic)
+    EnrollError.LocalNetworkDenied -> stringResourceCompat(R.string.enroll_error_local_network)
 }
 
 @Composable

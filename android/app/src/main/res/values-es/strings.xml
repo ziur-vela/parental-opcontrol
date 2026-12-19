@@ -63,4 +63,5 @@
     <string name="battery_body">Permite que Parental OpControl siga funcionando en segundo plano para que Android no pause la conexión al ahorrar batería.</string>
     <string name="battery_allow">Permitir</string>
     <string name="battery_not_now">Ahora no</string>
+    <string name="enroll_error_local_network">Tu servidor está en esta red de casa. Permite el acceso a \"Dispositivos cercanos\" (red local) para que la aplicación pueda comunicarse con él y vuelve a tocar Conectar.</string>
 </resources>
