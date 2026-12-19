@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Ziur / OpControl IT Solutions -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<resources>
+    <string name="app_name">Parental OpControl</string>
+
+    <string name="notification_channel_name">Conexión</string>
+    <string name="notification_title">Parental OpControl está activo</string>
+    <string name="notification_text">Este dispositivo está supervisado</string>
+
+    <string name="enroll_title">Conecta este dispositivo</string>
+    <string name="enroll_subtitle">Escribe la dirección del servidor y el código de un solo uso que te dio tu papá o mamá.</string>
+    <string name="server_label">Dirección del servidor</string>
+    <string name="code_label">Código de un solo uso</string>
+    <string name="device_name_label">Nombre del dispositivo</string>
+    <string name="connect_button">Conectar</string>
+    <string name="enroll_connecting">Conectando…</string>
+    <string name="enroll_error_fields">Escribe la dirección del servidor y el código.</string>
+    <string name="enroll_error_bad_server">Escribe una dirección de servidor válida que empiece con http:// o https://.</string>
+    <string name="enroll_error_invalid">Ese código no es válido o ya venció. Pide a tu papá o mamá un código nuevo.</string>
+    <string name="enroll_error_unreachable">No pudimos comunicarnos con el servidor. Revisa la dirección y tu conexión a internet.</string>
+    <string name="enroll_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
+
+    <string name="kid_greeting">¡Hola, %1$s!</string>
+    <string name="kid_greeting_plain">¡Hola!</string>
+    <string name="status_locked">Bloqueado</string>
+    <string name="status_unlocked">Desbloqueado</string>
+    <string name="status_online">En línea</string>
+    <string name="status_offline">Sin conexión</string>
+    <string name="status_connecting">Conectando</string>
+    <string name="locked_by_parent">Bloqueado por tu papá o mamá</string>
+    <string name="unlocked_until">Desbloqueado hasta las %1$s</string>
+    <string name="unlocked_until_countdown">Desbloqueado hasta las %1$s · quedan %2$s</string>
+    <string name="bonus_until">Tiempo extra hasta las %1$s</string>
+    <string name="bonus_until_countdown">Tiempo extra hasta las %1$s · quedan %2$s</string>
+    <string name="daily_limit_remaining_minutes">Quedan %1$d minutos hoy</string>
+    <string name="daily_limit_remaining_hours">Quedan %1$d h %2$d min hoy</string>
+    <string name="waiting_for_settings">Esperando la configuración de tu papá o mamá. Esta pantalla funciona sin conexión después de la primera sincronización.</string>
+    <string name="last_updated">Actualizado %1$s</string>
+    <string name="last_updated_never">Aún sin actualizar</string>
+
+    <string name="parent_area_button">Para papás</string>
+    <string name="parent_pin_title">PIN de papás</string>
+    <string name="parent_pin_prompt">Escribe el PIN de papás para continuar.</string>
+    <string name="pin_verify">Continuar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="back">Regresar</string>
+    <string name="pin_incorrect">PIN incorrecto.</string>
+    <string name="pin_no_pin">Todavía no se ha configurado un PIN de papás.</string>
+    <string name="pin_too_many">Demasiados intentos. Inténtalo de nuevo en %1$d s.</string>
+    <string name="pin_attempts_left">Quedan %1$d intentos</string>
+
+    <string name="parent_settings_title">Configuración de papás</string>
+    <string name="parent_settings_server">Servidor</string>
+    <string name="parent_settings_device">Nombre del dispositivo</string>
+    <string name="parent_settings_version">Versión de la app</string>
+    <string name="unenroll_button">Desvincular este dispositivo</string>
+    <string name="unenroll_confirm_title">¿Desvincular este dispositivo?</string>
+    <string name="unenroll_confirm_body">Esto borra la configuración de conexión de este dispositivo. Todavía no se envía nada al servidor.</string>
+    <string name="unenroll_confirm_action">Desvincular</string>
+
+    <string name="battery_title">Mantén la conexión activa</string>
+    <string name="battery_body">Permite que Parental OpControl siga funcionando en segundo plano para que Android no pause la conexión al ahorrar batería.</string>
+    <string name="battery_allow">Permitir</string>
+    <string name="battery_not_now">Ahora no</string>
+</resources>

@@ -1,0 +1,10 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.storage
+
+object DeviceHubMethods {
+    const val Heartbeat = "Heartbeat"
+    const val DeviceStateChanged = "DeviceStateChanged"
+    const val MessageReceived = "MessageReceived"
+}

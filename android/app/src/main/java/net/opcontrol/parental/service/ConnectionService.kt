@@ -1,0 +1,291 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import com.microsoft.signalr.HubConnection
+import com.microsoft.signalr.HubConnectionBuilder
+import com.microsoft.signalr.HubConnectionState
+import com.microsoft.signalr.TransportEnum
+import io.reactivex.rxjava3.core.Single
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import net.opcontrol.parental.BuildConfig
+import net.opcontrol.parental.MainActivity
+import net.opcontrol.parental.R
+import net.opcontrol.parental.core.ConnectionTiming
+import net.opcontrol.parental.core.HeartbeatWatchdog
+import net.opcontrol.parental.core.TimeUtils
+import net.opcontrol.parental.core.WatchdogAction
+import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.ConnectionState
+import net.opcontrol.parental.storage.DeviceHubMethods
+import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.ui.AppLanguage
+import java.time.Duration
+import java.time.Instant
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+
+class ConnectionService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var loopJob: Job? = null
+    private var watchdogJob: Job? = null
+    @Volatile private var activeHub: HubConnection? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        AppRepository.init(applicationContext)
+        createChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        AppRepository.init(applicationContext)
+        startForeground(NOTIFICATION_ID, buildNotification())
+        if (!AppRepository.isEnrolled()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (loopJob?.isActive != true) {
+            startLoops()
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        watchdogJob?.cancel()
+        loopJob?.cancel()
+        scope.cancel()
+        AppRepository.setConnection(ConnectionState.OFFLINE)
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startLoops() {
+        val watchdog = HeartbeatWatchdog(Instant.now())
+        loopJob = scope.launch { runConnectionLoop(watchdog) }
+        watchdogJob = scope.launch {
+            while (isActive) {
+                delay(ConnectionTiming.WatchdogInterval.toMillis())
+                when (watchdog.onWatchdogTick(Instant.now())) {
+                    WatchdogAction.FreshWindow ->
+                        Log.i(TAG, "Watchdog gap detected; giving the loop a fresh window")
+                    WatchdogAction.Stalled -> {
+                        Log.w(TAG, "Connection loop stalled; restarting the connection loop")
+                        try { activeHub?.close() } catch (_: Exception) {}
+                        loopJob?.cancel()
+                        loopJob = scope.launch { runConnectionLoop(watchdog) }
+                    }
+                    WatchdogAction.Continue -> Unit
+                }
+            }
+        }
+    }
+
+    private suspend fun runConnectionLoop(watchdog: HeartbeatWatchdog) {
+        var attempt = 0
+        while (currentCoroutineContext().isActive) {
+            if (!AppRepository.isEnrolled()) {
+                stopSelf()
+                return
+            }
+            AppRepository.setConnection(ConnectionState.CONNECTING)
+            val wasConnected = try {
+                runConnectionOnce(watchdog)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Log.w(TAG, "Connection attempt failed", ex)
+                false
+            }
+
+            if (wasConnected) {
+                attempt = 0
+                AppRepository.setConnection(ConnectionState.OFFLINE)
+            } else {
+                attempt++
+                AppRepository.setConnection(ConnectionState.OFFLINE)
+            }
+
+            val delayMs = if (wasConnected) {
+                ConnectionTiming.reconnectDelay(0).toMillis()
+            } else {
+                ConnectionTiming.reconnectDelay(attempt).toMillis()
+            }
+            if (delayMs > 0) delay(delayMs)
+        }
+    }
+
+    private suspend fun runConnectionOnce(watchdog: HeartbeatWatchdog): Boolean {
+        val enrollment = AppRepository.enrollment.value ?: return false
+        AppRepository.refreshCredentialIfDue()
+
+        val hub = HubConnectionBuilder.create("${enrollment.serverUrl}/hubs/device")
+            .withTransport(TransportEnum.WEBSOCKETS)
+            .withAccessTokenProvider(Single.fromCallable { AppRepository.currentCredential() ?: "" })
+            .withServerTimeout(60_000)
+            .withKeepAliveInterval(15_000)
+            .build()
+
+        hub.on(DeviceHubMethods.DeviceStateChanged, { state: DeviceStateDto ->
+            AppRepository.updateDeviceState(state)
+            updateNotification()
+        }, DeviceStateDto::class.java)
+        hub.on(DeviceHubMethods.MessageReceived, { message: Any? ->
+            Log.i(TAG, "MessageReceived: $message")
+        }, Any::class.java)
+        hub.onClosed { Log.i(TAG, "Hub connection closed") }
+        activeHub = hub
+
+        var connected = false
+        try {
+            hub.start()
+                .timeout(60, TimeUnit.SECONDS)
+                .blockingAwait()
+            connected = true
+            val now = Instant.now()
+            watchdog.onConnected(now)
+            AppRepository.setConnection(ConnectionState.ONLINE, now)
+            Log.i(TAG, "Connected to hub as device ${enrollment.deviceId}")
+        } catch (ex: Exception) {
+            if (ex is CancellationException) throw ex
+            Log.w(TAG, "Hub connection failed", ex)
+            closeHub(hub)
+            return false
+        }
+
+        try {
+            while (currentCoroutineContext().isActive) {
+                delay(ConnectionTiming.HeartbeatInterval.toMillis())
+                val tick = Instant.now()
+                watchdog.onLoopTick(tick)
+
+                if (hub.connectionState == HubConnectionState.CONNECTED) {
+                    try {
+                        hub.invoke(
+                            DeviceHubMethods.Heartbeat,
+                            Instant.now().toString(),
+                            TimeZone.getDefault().id,
+                            BuildConfig.VERSION_NAME
+                        )
+                            .timeout(ConnectionTiming.StepTimeout.seconds, TimeUnit.SECONDS)
+                            .blockingAwait()
+                        val beat = Instant.now()
+                        watchdog.onHeartbeatSuccess(beat)
+                        AppRepository.setConnection(ConnectionState.ONLINE, beat)
+                    } catch (ex: Exception) {
+                        if (ex is CancellationException) throw ex
+                        Log.w(TAG, "Heartbeat failed or timed out", ex)
+                    }
+                }
+
+                AppRepository.refreshCredentialIfDue()
+
+                if (hub.connectionState == HubConnectionState.DISCONNECTED) {
+                    Log.w(TAG, "Hub is disconnected; cycling connection")
+                    break
+                }
+
+                val now = Instant.now()
+                if (watchdog.isHeartbeatStale(now)) {
+                    Log.w(TAG, "No successful heartbeat for 2 minutes; cycling connection")
+                    break
+                }
+            }
+        } finally {
+            AppRepository.setConnection(ConnectionState.OFFLINE)
+            closeHub(hub)
+        }
+        return true
+    }
+
+    private fun closeHub(hub: HubConnection) {
+        if (activeHub === hub) activeHub = null
+        try {
+            hub.stop().timeout(10, TimeUnit.SECONDS).blockingAwait()
+        } catch (ex: Exception) {
+            Log.w(TAG, "Hub stop did not finish cleanly", ex)
+        }
+        try {
+            hub.close()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun createChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val localized = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            localized.getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        )
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun updateNotification() {
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(NOTIFICATION_ID, buildNotification())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val localized = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val contentIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingFlags)
+
+        val builder = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(localized.getString(R.string.notification_title))
+            .setContentText(localized.getString(R.string.notification_text))
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
+    }
+
+    companion object {
+        private const val TAG = "OpControlConnection"
+        private const val CHANNEL_ID = "opcontrol_connection"
+        private const val NOTIFICATION_ID = 1001
+
+        fun start(context: Context) {
+            val intent = Intent(context, ConnectionService::class.java)
+            context.startForegroundService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, ConnectionService::class.java))
+        }
+    }
+}

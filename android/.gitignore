@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+
+# Android build output
+dist/
+
+# Signing material and secrets
+*.jks
+*.keystore
+*.pfx
+secrets/
+android-release.env

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Ziur / OpControl IT Solutions -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<resources>
+    <string name="app_name">Parental OpControl</string>
+
+    <string name="notification_channel_name">Connection</string>
+    <string name="notification_title">Parental OpControl is active</string>
+    <string name="notification_text">This device is supervised</string>
+
+    <string name="enroll_title">Connect this device</string>
+    <string name="enroll_subtitle">Enter the server address and the one-time code from your parent.</string>
+    <string name="server_label">Server address</string>
+    <string name="code_label">One-time code</string>
+    <string name="device_name_label">Device name</string>
+    <string name="connect_button">Connect</string>
+    <string name="enroll_connecting">Connecting…</string>
+    <string name="enroll_error_fields">Enter the server address and the code.</string>
+    <string name="enroll_error_bad_server">Enter a valid server address starting with http:// or https://.</string>
+    <string name="enroll_error_invalid">That code is invalid or expired. Ask your parent for a new code.</string>
+    <string name="enroll_error_unreachable">We could not reach the server. Check the address and your internet connection.</string>
+    <string name="enroll_error_generic">Something went wrong. Please try again.</string>
+
+    <string name="kid_greeting">Hi, %1$s!</string>
+    <string name="kid_greeting_plain">Hi!</string>
+    <string name="status_locked">Locked</string>
+    <string name="status_unlocked">Unlocked</string>
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="locked_by_parent">Locked by a parent</string>
+    <string name="unlocked_until">Unlocked until %1$s</string>
+    <string name="unlocked_until_countdown">Unlocked until %1$s · %2$s left</string>
+    <string name="bonus_until">Bonus time until %1$s</string>
+    <string name="bonus_until_countdown">Bonus time until %1$s · %2$s left</string>
+    <string name="daily_limit_remaining_minutes">%1$d minutes left today</string>
+    <string name="daily_limit_remaining_hours">%1$d h %2$d min left today</string>
+    <string name="waiting_for_settings">Waiting for the settings from your parent. This screen works offline after the first sync.</string>
+    <string name="last_updated">Updated %1$s</string>
+    <string name="last_updated_never">Not updated yet</string>
+
+    <string name="parent_area_button">For parents</string>
+    <string name="parent_pin_title">Parent PIN</string>
+    <string name="parent_pin_prompt">Enter the parent PIN to continue.</string>
+    <string name="pin_verify">Continue</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="pin_incorrect">Incorrect PIN.</string>
+    <string name="pin_no_pin">No parent PIN has been set yet.</string>
+    <string name="pin_too_many">Too many attempts. Try again in %1$d s.</string>
+    <string name="pin_attempts_left">%1$d attempts left</string>
+
+    <string name="parent_settings_title">Parent settings</string>
+    <string name="parent_settings_server">Server</string>
+    <string name="parent_settings_device">Device name</string>
+    <string name="parent_settings_version">App version</string>
+    <string name="unenroll_button">Unenroll this device</string>
+    <string name="unenroll_confirm_title">Unenroll this device?</string>
+    <string name="unenroll_confirm_body">This removes the connection settings from this device. Nothing is sent to the server yet.</string>
+    <string name="unenroll_confirm_action">Unenroll</string>
+
+    <string name="battery_title">Keep the connection active</string>
+    <string name="battery_body">Allow Parental OpControl to keep running in the background so Android does not pause the connection to save battery.</string>
+    <string name="battery_allow">Allow</string>
+    <string name="battery_not_now">Not now</string>
+</resources>

@@ -1,0 +1,30 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.service.ConnectionService
+import net.opcontrol.parental.ui.ParentalApp
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppRepository.init(applicationContext)
+        AppRepository.handleDeepLink(intent?.dataString)
+        if (AppRepository.isEnrolled()) {
+            ConnectionService.start(applicationContext)
+        }
+        setContent { ParentalApp() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        AppRepository.handleDeepLink(intent.dataString)
+    }
+}
