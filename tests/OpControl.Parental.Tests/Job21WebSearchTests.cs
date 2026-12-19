@@ -22,6 +22,7 @@ using Xunit;
 
 namespace OpControl.Parental.Tests;
 
+[Collection(HeadlessUiCollection.Name)]
 public class Job21WebSearchTests
 {
     private static ParentalDbContext NewDb() =>

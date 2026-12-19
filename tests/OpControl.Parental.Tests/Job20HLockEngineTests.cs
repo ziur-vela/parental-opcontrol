@@ -14,6 +14,7 @@ using Xunit;
 
 namespace OpControl.Parental.Tests;
 
+[Collection(HeadlessUiCollection.Name)]
 public class Job20HLockEngineTests
 {
     private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;

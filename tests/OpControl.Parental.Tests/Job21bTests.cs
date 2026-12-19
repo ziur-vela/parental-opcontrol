@@ -8,6 +8,7 @@ using Xunit;
 
 namespace OpControl.Parental.Tests;
 
+[Collection(HeadlessUiCollection.Name)]
 public class Job21bTests
 {
     [Fact]
