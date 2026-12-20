@@ -239,8 +239,8 @@ else
 
     private static string OverrideIcon(string option) => option switch
     {
-        "dashboard-lock" or "pin-lock" => "▣",
-        "dashboard-unlock" or "pin-unlock-until-next" => "▢",
+        "dashboard-lock" or "pin-lock" or "device-lock" or "focus-start" => "▣",
+        "dashboard-unlock" or "pin-unlock-until-next" or "device-unlock" or "focus-end" or "device-lock-expired" => "▢",
         "schedule-start" or "schedule-end" or "schedule-added" or "schedule-toggled" or "schedule-removed" => "◷",
         "daily-limit-reached" or "screen-time-limit-set" or "screen-time-limit-disabled" => "◔",
         _ => "✦"
@@ -275,6 +275,11 @@ else
         "daily-limit-reached" => L["Home.StatusDailyLimit"],
         "item-bonus-site" => L["Activity.Option.SiteBonus"],
         "item-bonus-app" => L["Activity.Option.AppBonus"],
+        "device-lock" => L["Activity.Option.DeviceLock"],
+        "device-unlock" => L["Activity.Option.DeviceUnlock"],
+        "focus-start" => L["Activity.Option.FocusStart"],
+        "focus-end" => L["Activity.Option.FocusEnd"],
+        "device-lock-expired" => L["Activity.Option.DeviceLockExpired"],
         _ => option
     };
 
@@ -294,6 +299,29 @@ else
                 var name = CategoryText.Name(parts[0], parts[0]);
                 return L[parts[1] == "1" ? "Activity.CategoryBlocked" : "Activity.CategoryAllowed", name];
             }
+        }
+        if (e.Option is "pin-unlock-until-next" or "pin-bonus" && e.Detail is { } cleared
+            && cleared.StartsWith("device-lock-cleared|", StringComparison.Ordinal))
+        {
+            var clearedDevice = cleared["device-lock-cleared|".Length..].Split('|')[0];
+            return L["Activity.PinClearedDeviceLockDetail", clearedDevice];
+        }
+        if (e.Option is "device-lock" or "focus-start" && e.Detail is { } deviceLock)
+        {
+            var parts = deviceLock.Split('|');
+            var name = parts.Length > 0 ? parts[0] : "";
+            if (parts.Length > 1 && DateTime.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var lockUntil))
+                return L[e.Option == "focus-start" ? "Activity.FocusStartDetail" : "Activity.DeviceLockUntilDetail", name, FormatLocal(lockUntil)];
+            return L[e.Option == "focus-start" ? "Activity.FocusStartOpenDetail" : "Activity.DeviceLockOpenDetail", name];
+        }
+        if (e.Option is "device-unlock" or "focus-end") return L[e.Option == "focus-end" ? "Activity.FocusEndDetail" : "Activity.DeviceUnlockDetail", e.Detail ?? ""];
+        if (e.Option == "device-lock-expired" && e.Detail is { } expired)
+        {
+            var parts = expired.Split('|');
+            var name = parts.Length > 0 ? parts[0] : "";
+            var kind = parts.Length > 1 ? parts[1] : "device";
+            return L[kind == "focus" ? "Activity.FocusExpiredDetail" : "Activity.DeviceExpiredDetail", name];
         }
         if ((e.Option is "dashboard-unlock" or "pin-unlock-until-next") && e.Detail is { } unlock)
         {

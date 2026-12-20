@@ -162,7 +162,9 @@ public sealed record DeviceStateDto(
     BrowserPolicyDto? BrowserPolicy = null,
     DateTime? UnlockStartUtc = null,
     DateTime? BonusStartUtc = null,
-    bool ReduceMicrosoftBackground = false);
+    bool ReduceMicrosoftBackground = false,
+    DateTime? DeviceLockUntilUtc = null,
+    string? DeviceLockKind = null);
 
 public sealed record DailyLimitDto(
     bool Enabled,
@@ -362,7 +364,11 @@ public sealed record DeviceStatusDto(
     DateTime? LastSeenUtc,
     string? TimeZoneId,
     string? OsAccountName,
-    string? ClientVersion);
+    string? ClientVersion,
+    bool DeviceLockActive = false,
+    DateTime? DeviceLockUntilUtc = null,
+    string? DeviceLockKind = null,
+    Guid? DeviceLockSetByParentId = null);
 
 public sealed record EnrollRequest(
     string Code,

@@ -219,6 +219,7 @@ builder.Services.AddScoped<DeviceMetricsService>();
 builder.Services.AddScoped<DevicePowerService>();
 builder.Services.AddHostedService<DevicePowerSweeper>();
 builder.Services.AddHostedService<LockExpiryService>();
+builder.Services.AddHostedService<DeviceLockExpiryService>();
 builder.Services.AddHostedService<CategoryRefreshService>();
 builder.Services.AddHostedService<ScheduleTransitionService>();
 builder.Services.AddHostedService<UsageLimitService>();
@@ -597,6 +598,66 @@ app.MapPost("/api/children/{childId:guid}/bonus", async (Guid childId, BonusRequ
     await family.RequireAsync(ParentPermissions.LockUnlockBonus, ct);
     var state = await locks.ApplyAsync(family.FamilyId, childId, family.ParentId, LockAction.Bonus, request.Minutes, ct);
     return Results.Ok(state);
+}).RequireAuthorization();
+
+app.MapPost("/api/devices/{deviceId:guid}/lock", async (Guid deviceId, DeviceLockRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, LockService locks, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.LockUnlockBonus, ct);
+    try
+    {
+        var state = await locks.LockDeviceAsync(family.FamilyId, deviceId, family.ParentId, request.Minutes, request.UntilUtc, ct);
+        return Results.Ok(state);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization();
+
+app.MapPost("/api/devices/{deviceId:guid}/unlock", async (Guid deviceId, HttpContext context, IAntiforgery antiforgery, FamilyScope family, LockService locks, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.LockUnlockBonus, ct);
+    try
+    {
+        var state = await locks.UnlockDeviceAsync(family.FamilyId, deviceId, family.ParentId, ct);
+        return Results.Ok(state);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization();
+
+app.MapPost("/api/children/{childId:guid}/focus", async (Guid childId, FocusRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, LockService locks, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.LockUnlockBonus, ct);
+    try
+    {
+        var count = await locks.StartFocusAsync(family.FamilyId, childId, family.ParentId, request.Minutes, request.UntilUtc, ct);
+        return Results.Ok(new { ok = true, devices = count });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization();
+
+app.MapPost("/api/children/{childId:guid}/focus/end", async (Guid childId, HttpContext context, IAntiforgery antiforgery, FamilyScope family, LockService locks, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.LockUnlockBonus, ct);
+    try
+    {
+        var count = await locks.EndFocusAsync(family.FamilyId, childId, family.ParentId, ct);
+        return Results.Ok(new { ok = true, devices = count });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
 }).RequireAuthorization();
 
 app.MapPost("/api/children/{childId:guid}/pin", async (Guid childId, PinRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, LockService locks, CancellationToken ct) =>
@@ -1676,6 +1737,8 @@ static LunaTokenContext? LunaFromClaims(ClaimsPrincipal user)
 }
 
 public sealed record BonusRequest(int Minutes);
+public sealed record DeviceLockRequest(int? Minutes = null, DateTime? UntilUtc = null);
+public sealed record FocusRequest(int? Minutes = null, DateTime? UntilUtc = null);
 public sealed record WebsiteRuleRequest(string Domain, bool Blocked, RuleMode Mode, Guid? ScheduleId);
 public sealed record AppRuleRequest(string Identity, string DisplayName, string? Publisher, bool Blocked, RuleMode Mode, Guid? ScheduleId);
 public sealed record CategoryToggleRequest(bool Enabled);

@@ -42,6 +42,8 @@ else
         : IsOutdatedCurrent(device) ? L["Devices.UpdateAvailable"].Value : L["Devices.UpdateUpToDate"].Value;
     var automaticZone = _reportedZoneDisplay.GetValueOrDefault(device.DeviceId) ?? TimeZoneResolver.DisplayName(device.TimeZoneId);
     var phone = device.Platform == DevicePlatform.Android;
+    var lockActive = IsDeviceLockActive(device);
+    var lockFocus = string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
     var option = 0;
 
     <div class="fm-split dv">
@@ -271,6 +273,29 @@ else
                         <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Sleep)"><span class="power-ico">☾</span> @L["Devices.Sleep"]</button>
                         <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)"><span class="power-ico">⏻</span> @L["Devices.PowerOff"]</button>
                     </div>
+                    <div class="device-lock">
+                        <div class="device-lock-head">
+                            <span class="eyebrow">@L["Devices.LockSection"]</span>
+                            <span class="device-lock-status @(lockActive ? "locked" : "")">@DeviceLockStatus(device)</span>
+                        </div>
+                        @if (_canLock)
+                        {
+                            <div class="device-lock-actions">
+                                <span class="muted tiny">@L["Devices.LockDevice"]</span>
+                                <button type="button" class="btn btn-ghost" disabled="@_lockBusy" @onclick="() => LockDeviceAsync(device, 30)">@L["Devices.LockMinutes30"]</button>
+                                <button type="button" class="btn btn-ghost" disabled="@_lockBusy" @onclick="() => LockDeviceAsync(device, 60)">@L["Devices.Lock1h"]</button>
+                                <button type="button" class="btn btn-ghost" disabled="@_lockBusy" @onclick="() => LockDeviceAsync(device, 120)">@L["Devices.Lock2h"]</button>
+                                <input type="time" aria-label="@L["Devices.LockTimeLabel"]" value="@_deviceLockTime" @onchange="e => _deviceLockTime = e.Value?.ToString() ?? string.Empty" />
+                                <button type="button" class="btn btn-ghost" disabled="@_lockBusy" @onclick="() => LockDeviceUntilTimeAsync(device)">@L["Devices.LockUntilTime"]</button>
+                                <button type="button" class="btn btn-primary" disabled="@_lockBusy" @onclick="() => LockDeviceAsync(device, null)">@L["Devices.LockUntilUnlocked"]</button>
+                                <button type="button" class="btn btn-ghost" disabled="@_lockBusy" @onclick="() => UnlockDeviceAsync(device)">@L["Devices.UnlockDevice"]</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="muted tiny">@L["Home.NoLockPermission"]</div>
+                        }
+                    </div>
                     @if (power is not null && !pending)
                     {
                         <div class="power-result @PowerTone(power.Status)">
@@ -408,6 +433,10 @@ else
         catch (Exception ex) { _error = ex.Message; }
     }
     private bool _isOwner;
+    private bool _canLock;
+    private bool _lockBusy;
+    private string _deviceLockTime = "";
+    private Dictionary<Guid, string> _parentNames = [];
     private bool _canMessage;
     private sealed record NoticeSettings(bool Screen, bool Camera, bool Light);
     private static readonly IReadOnlyList<TimeZoneInfo> TimeZones = TimeZoneInfo.GetSystemTimeZones();
@@ -490,6 +519,8 @@ else
         var auth = await AuthState.GetAuthenticationStateAsync();
         Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId);
         _isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
+        _canLock = _isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var lockPermissions)
+            && (lockPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.LockUnlockBonus) != 0);
         _canMessage = _isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var messagePermissions)
             && (messagePermissions & (int)OpControl.Parental.Contracts.ParentPermissions.Messaging) != 0);
         Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
@@ -497,9 +528,10 @@ else
         Events.DeviceStatusChanged += OnStatus;
         Events.DeviceMetricsChanged += OnMetrics;
         Events.PowerChanged += OnPower;
+        Events.DeviceLockChanged += OnLockChanged;
         _ticker = new Timer(_ =>
         {
-            if (_hasPendingPower) _ = InvokeAsync(StateHasChanged);
+            if (_hasPendingPower || _devices.Any(IsDeviceLockActive)) _ = InvokeAsync(StateHasChanged);
         }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         await RefreshAsync();
         await MetricsFocus.EnterAsync(_devices.Select(d => d.DeviceId));
@@ -510,6 +542,8 @@ else
     private void OnMetrics(Guid deviceId) => _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
 
     private void OnPower(Guid deviceId) => _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+
+    private void OnLockChanged(Guid childId) => _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
 
     private async Task RefreshAsync()
     {
@@ -522,7 +556,11 @@ else
             .GroupBy(a => a.DeviceId)
             .Select(g => new { DeviceId = g.Key, Account = g.Select(a => a.OsAccountName).FirstOrDefault() })
             .ToDictionaryAsync(x => x.DeviceId, x => x.Account);
-        _devices = devices.Select(d => new DeviceStatusDto(d.Id, d.ChildId, d.Name, d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId, accounts.GetValueOrDefault(d.Id), d.ClientVersion)).ToList();
+        _devices = devices.Select(d => new DeviceStatusDto(d.Id, d.ChildId, d.Name, d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId, accounts.GetValueOrDefault(d.Id), d.ClientVersion,
+            d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId)).ToList();
+        _parentNames = await db.Users.AsNoTracking()
+            .Where(u => u.FamilyId == _familyId)
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName);
         _updateStatuses = devices.ToDictionary(d => d.Id, d => d.UpdateStatus is null ? null : $"{d.UpdateStatus} {d.UpdateTargetVersion}".Trim());
         _noticeSettings = devices.ToDictionary(d => d.Id, d => new NoticeSettings(d.ScreenNoticeEnabled, d.CameraNoticeEnabled, d.HasCameraLightOrShutter));
         _deviceLanguages = devices.ToDictionary(d => d.Id, d => d.ClientLanguage);
@@ -729,11 +767,84 @@ else
         catch (Exception ex) { _error = ex.Message; }
     }
 
+    private static bool IsDeviceLockActive(DeviceStatusDto device) =>
+        device.DeviceLockActive && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc > DateTime.UtcNow);
+
+    private string LockParentName(DeviceStatusDto device) =>
+        device.DeviceLockSetByParentId is { } parentId && _parentNames.TryGetValue(parentId, out var name)
+            ? name
+            : L["Home.AParent"].Value;
+
+    private string DeviceLockStatus(DeviceStatusDto device)
+    {
+        if (!IsDeviceLockActive(device)) return L["Devices.LockStatusUnlocked"].Value;
+        var by = LockParentName(device);
+        var focus = string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
+        if (device.DeviceLockUntilUtc is { } until)
+        {
+            var local = DashboardTime.Convert(until, device.TimeZoneId).ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+            return L[focus ? "Devices.LockStatusFocusByUntil" : "Devices.LockStatusLockedByUntil", by, local].Value;
+        }
+        return L[focus ? "Devices.LockStatusFocusBy" : "Devices.LockStatusLockedBy", by].Value;
+    }
+
+    private async Task LockDeviceAsync(DeviceStatusDto device, int? minutes, DateTime? untilUtc = null)
+    {
+        _lockBusy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            await locks.LockDeviceAsync(_familyId, device.DeviceId, _parentId, minutes, untilUtc);
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _lockBusy = false; }
+    }
+
+    private async Task LockDeviceUntilTimeAsync(DeviceStatusDto device)
+    {
+        if (!TimeSpan.TryParse(_deviceLockTime, System.Globalization.CultureInfo.InvariantCulture, out var localTime))
+        {
+            _error = L["Error.LockTimePast"].Value;
+            return;
+        }
+        var tz = TimeZoneResolver.Resolve(device.TimeZoneId);
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        var local = DateTime.SpecifyKind(nowLocal.Date.Add(localTime), DateTimeKind.Unspecified);
+        DateTime untilUtc;
+        try { untilUtc = TimeZoneInfo.ConvertTimeToUtc(local, tz); }
+        catch { _error = L["Error.LockTimePast"].Value; return; }
+        if (untilUtc <= DateTime.UtcNow)
+        {
+            _error = L["Error.LockTimePast"].Value;
+            return;
+        }
+        await LockDeviceAsync(device, null, untilUtc);
+    }
+
+    private async Task UnlockDeviceAsync(DeviceStatusDto device)
+    {
+        _lockBusy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            await locks.UnlockDeviceAsync(_familyId, device.DeviceId, _parentId);
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _lockBusy = false; }
+    }
+
     public async ValueTask DisposeAsync()
     {
         Events.DeviceStatusChanged -= OnStatus;
         Events.DeviceMetricsChanged -= OnMetrics;
         Events.PowerChanged -= OnPower;
+        Events.DeviceLockChanged -= OnLockChanged;
         _ticker?.Dispose();
         await MetricsFocus.LeaveAsync(_devices.Select(d => d.DeviceId));
     }

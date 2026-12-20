@@ -117,8 +117,10 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.UpdateTargetVersion).HasMaxLength(40);
             e.Property(x => x.UpdateStatus).HasMaxLength(40);
             e.Property(x => x.MetricsBatteryState).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.DeviceLockKind).HasMaxLength(16);
             e.HasIndex(x => x.FamilyId);
             e.HasIndex(x => new { x.FamilyId, x.ChildId });
+            e.HasIndex(x => new { x.DeviceLockActive, x.DeviceLockUntilUtc });
             e.HasIndex(x => x.CredentialHash).IsUnique();
             e.HasOne(x => x.Child).WithMany(x => x.Devices).HasForeignKey(x => x.ChildId).OnDelete(DeleteBehavior.Cascade);
         });

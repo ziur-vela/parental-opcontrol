@@ -16,6 +16,7 @@ public sealed class DashboardEventBus
     public event Action<Contracts.ChildMessageDto>? MessageChanged;
     public event Action<Guid>? DeviceMetricsChanged;
     public event Action<Guid>? PowerChanged;
+    public event Action<Guid>? DeviceLockChanged;
     public event Action? LunaChanged;
 
     public void PublishDeviceStatus(DeviceStatusDto status) => DeviceStatusChanged?.Invoke(status);
@@ -24,6 +25,7 @@ public sealed class DashboardEventBus
     public void PublishMessage(Contracts.ChildMessageDto message) => MessageChanged?.Invoke(message);
     public void PublishDeviceMetrics(Guid deviceId) => DeviceMetricsChanged?.Invoke(deviceId);
     public void PublishPowerChanged(Guid deviceId) => PowerChanged?.Invoke(deviceId);
+    public void PublishDeviceLockChanged(Guid childId) => DeviceLockChanged?.Invoke(childId);
     public void PublishLunaChanged() => LunaChanged?.Invoke();
 }
 
@@ -186,7 +188,8 @@ public sealed class DevicePresenceService
             .Where(a => a.DeviceId == deviceId)
             .Select(a => a.OsAccountName)
             .FirstOrDefaultAsync();
-        return new DeviceStatusDto(device.Id, device.ChildId, device.Name, device.Platform, online, device.LastSeenUtc, device.TimeZoneId, account, device.ClientVersion);
+        return new DeviceStatusDto(device.Id, device.ChildId, device.Name, device.Platform, online, device.LastSeenUtc, device.TimeZoneId, account, device.ClientVersion,
+            device.DeviceLockActive, device.DeviceLockUntilUtc, device.DeviceLockKind, device.DeviceLockSetByParentId);
     }
 
     private async Task UpdateLastSeenAsync(Guid deviceId, DateTime utc)

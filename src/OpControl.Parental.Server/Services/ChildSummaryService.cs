@@ -16,11 +16,13 @@ public sealed class ChildSummaryService
 {
     private static readonly HashSet<string> LockedOptions = new(StringComparer.Ordinal)
     {
-        "dashboard-lock", "pin-lock", "schedule-start", "daily-limit-reached"
+        "dashboard-lock", "pin-lock", "schedule-start", "daily-limit-reached",
+        "device-lock", "focus-start"
     };
     private static readonly HashSet<string> UnlockedOptions = new(StringComparer.Ordinal)
     {
-        "dashboard-unlock", "pin-unlock-until-next", "schedule-end"
+        "dashboard-unlock", "pin-unlock-until-next", "schedule-end",
+        "device-unlock", "focus-end", "device-lock-expired"
     };
     private static readonly HashSet<string> BonusOptions = new(StringComparer.Ordinal)
     {

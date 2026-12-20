@@ -144,6 +144,7 @@ public sealed class UpdateService
             .Where(a => a.DeviceId == deviceId)
             .Select(a => a.OsAccountName)
             .FirstOrDefaultAsync(ct);
-        return new DeviceStatusDto(device.Id, device.ChildId, device.Name, device.Platform, online, device.LastSeenUtc, device.TimeZoneId, account, device.ClientVersion);
+        return new DeviceStatusDto(device.Id, device.ChildId, device.Name, device.Platform, online, device.LastSeenUtc, device.TimeZoneId, account, device.ClientVersion,
+            device.DeviceLockActive, device.DeviceLockUntilUtc, device.DeviceLockKind, device.DeviceLockSetByParentId);
     }
 }

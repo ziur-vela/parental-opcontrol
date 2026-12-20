@@ -843,6 +843,22 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<DateTime?>("CredentialIssuedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("DeviceLockActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DeviceLockKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("DeviceLockSetByParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeviceLockSetUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeviceLockUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("EnrolledUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -958,6 +974,8 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("FamilyId");
+
+                    b.HasIndex("DeviceLockActive", "DeviceLockUntilUtc");
 
                     b.HasIndex("FamilyId", "ChildId");
 

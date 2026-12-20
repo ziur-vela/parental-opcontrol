@@ -16,6 +16,12 @@ public enum LockAction
     Bonus
 }
 
+public static class DeviceLockKinds
+{
+    public const string Device = "device";
+    public const string Focus = "focus";
+}
+
 public sealed class LockService
 {
     private readonly ParentalDbContext _db;
@@ -67,8 +73,24 @@ public sealed class LockService
     public async Task<DeviceStateDto> GetDeviceStateForDeviceAsync(Device device, CancellationToken ct = default)
     {
         var state = await GetDeviceStateAsync(device.FamilyId, device.ChildId, device.ClientLanguage, ct);
-        return state with { ReduceMicrosoftBackground = device.ReduceMicrosoftBackgroundConnections };
+        var deviceLocked = IsDeviceLockActive(device, DateTime.UtcNow);
+        return state with
+        {
+            ManualLock = state.ManualLock || deviceLocked,
+            ReduceMicrosoftBackground = device.ReduceMicrosoftBackgroundConnections,
+            DeviceLockUntilUtc = deviceLocked ? device.DeviceLockUntilUtc : null,
+            DeviceLockKind = deviceLocked ? NormalizeDeviceLockKind(device.DeviceLockKind) : null
+        };
     }
+
+    public static bool IsDeviceLockActive(Device device, DateTime nowUtc) =>
+        device.DeviceLockActive
+        && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc.Value > nowUtc);
+
+    private static string NormalizeDeviceLockKind(string? kind) =>
+        string.Equals(kind, DeviceLockKinds.Focus, StringComparison.OrdinalIgnoreCase)
+            ? DeviceLockKinds.Focus
+            : DeviceLockKinds.Device;
 
     public async Task<DeviceStateDto> GetDeviceStateAsync(Guid familyId, Guid childId, string? deviceLanguage, CancellationToken ct = default)
     {
@@ -203,6 +225,37 @@ public sealed class LockService
             _ => null
         } ?? throw new InvalidOperationException(AppText.Get("Error.UnknownOverride"));
 
+        if (IsDeviceLockActive(device, now))
+        {
+            ClearDeviceLock(device);
+            _db.OverrideEvents.Add(new OverrideEvent
+            {
+                FamilyId = device.FamilyId,
+                ChildId = device.ChildId,
+                DeviceId = device.Id,
+                Option = option,
+                Minutes = request.Option == "bonus" ? Math.Clamp(request.Minutes ?? 15, 1, 1440) : null,
+                CreatedUtc = now,
+                Detail = $"device-lock-cleared|{device.Name}"
+            });
+            await _db.SaveChangesAsync(ct);
+
+            await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "pin-override",
+                option == "pin-bonus"
+                    ? new AlertContent("Alert.PinOverride.BonusTitle", "Alert.PinOverride.BonusDetail",
+                        device.Name, (request.Minutes ?? 15).ToString())
+                    : new AlertContent("Alert.PinOverride.UnlockTitle", "Alert.PinOverride.UnlockDetail", device.Name),
+                TimeSpan.FromMinutes(1), ct);
+
+            var clearedDto = BuildDto(state, schedules, zone, now, daily);
+            _events.PublishLockState(clearedDto);
+            await PublishDeviceStateAsync(device.FamilyId, device.ChildId, ct);
+            _events.PublishDeviceLockChanged(device.ChildId);
+            _logger.LogInformation("Device PIN override {Option} cleared device lock on {DeviceId} for child {ChildId}",
+                option, device.Id, device.ChildId);
+            return clearedDto;
+        }
+
         if (request.Option == "unlock-until-next")
         {
             state.ManualLock = false;
@@ -255,6 +308,190 @@ public sealed class LockService
             option, device.ChildId, dto.UnlockUntilUtc, dto.IsLocked, dto.Reason);
         return dto;
     }
+
+    public async Task<DeviceStateDto> LockDeviceAsync(Guid familyId, Guid deviceId, Guid? parentId, int? minutes, DateTime? untilUtc, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var until = ResolveDeviceLockUntil(minutes, untilUtc, now);
+        var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFound"));
+        ApplyDeviceLock(device, DeviceLockKinds.Device, until, parentId, now);
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = device.ChildId,
+            DeviceId = device.Id,
+            CreatedByParentId = parentId,
+            Option = "device-lock",
+            Detail = $"{device.Name}|{FormatAuditUntil(until)}",
+            CreatedUtc = now
+        });
+        await _db.SaveChangesAsync(ct);
+        await PublishDeviceStateAsync(familyId, device.ChildId, ct);
+        _events.PublishDeviceLockChanged(device.ChildId);
+        _logger.LogInformation("Device lock applied to {DeviceId} for child {ChildId} until {Until} by {ParentId}",
+            device.Id, device.ChildId, until, parentId);
+        return await GetDeviceStateForDeviceAsync(device, ct);
+    }
+
+    public async Task<DeviceStateDto> UnlockDeviceAsync(Guid familyId, Guid deviceId, Guid? parentId, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFound"));
+        ClearDeviceLock(device);
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = device.ChildId,
+            DeviceId = device.Id,
+            CreatedByParentId = parentId,
+            Option = "device-unlock",
+            Detail = device.Name,
+            CreatedUtc = now
+        });
+        await _db.SaveChangesAsync(ct);
+        await PublishDeviceStateAsync(familyId, device.ChildId, ct);
+        _events.PublishDeviceLockChanged(device.ChildId);
+        _logger.LogInformation("Device lock cleared on {DeviceId} for child {ChildId} by {ParentId}",
+            device.Id, device.ChildId, parentId);
+        return await GetDeviceStateForDeviceAsync(device, ct);
+    }
+
+    public async Task<int> StartFocusAsync(Guid familyId, Guid childId, Guid? parentId, int? minutes, DateTime? untilUtc, CancellationToken ct = default)
+    {
+        await EnsureChildAsync(familyId, childId, ct);
+        var now = DateTime.UtcNow;
+        var until = ResolveDeviceLockUntil(minutes, untilUtc, now);
+        var devices = await _db.Devices
+            .Where(d => d.FamilyId == familyId && d.ChildId == childId && !d.IsRevoked && d.Platform == DevicePlatform.Android)
+            .OrderBy(d => d.Name)
+            .ToListAsync(ct);
+        if (devices.Count == 0)
+            throw new InvalidOperationException(AppText.Get("Error.NoAndroidDevices"));
+
+        foreach (var device in devices)
+            ApplyDeviceLock(device, DeviceLockKinds.Focus, until, parentId, now);
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = childId,
+            CreatedByParentId = parentId,
+            Option = "focus-start",
+            Detail = $"{string.Join(", ", devices.Select(d => d.Name))}|{FormatAuditUntil(until)}",
+            CreatedUtc = now
+        });
+        await _db.SaveChangesAsync(ct);
+        await PublishDeviceStateAsync(familyId, childId, ct);
+        _events.PublishDeviceLockChanged(childId);
+        _logger.LogInformation("Focus mode started for child {ChildId} on {Count} Android devices until {Until} by {ParentId}",
+            childId, devices.Count, until, parentId);
+        return devices.Count;
+    }
+
+    public async Task<int> EndFocusAsync(Guid familyId, Guid childId, Guid? parentId, CancellationToken ct = default)
+    {
+        await EnsureChildAsync(familyId, childId, ct);
+        var now = DateTime.UtcNow;
+        var devices = await _db.Devices
+            .Where(d => d.FamilyId == familyId && d.ChildId == childId && !d.IsRevoked
+                && d.DeviceLockActive && d.DeviceLockKind == DeviceLockKinds.Focus)
+            .OrderBy(d => d.Name)
+            .ToListAsync(ct);
+        foreach (var device in devices)
+            ClearDeviceLock(device);
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = childId,
+            CreatedByParentId = parentId,
+            Option = "focus-end",
+            Detail = string.Join(", ", devices.Select(d => d.Name)),
+            CreatedUtc = now
+        });
+        await _db.SaveChangesAsync(ct);
+        await PublishDeviceStateAsync(familyId, childId, ct);
+        _events.PublishDeviceLockChanged(childId);
+        _logger.LogInformation("Focus mode ended for child {ChildId} on {Count} devices by {ParentId}",
+            childId, devices.Count, parentId);
+        return devices.Count;
+    }
+
+    public async Task<int> ExpireDeviceLocksAsync(DateTime nowUtc, CancellationToken ct = default)
+    {
+        var due = await _db.Devices
+            .Where(d => d.DeviceLockActive && d.DeviceLockUntilUtc != null && d.DeviceLockUntilUtc <= nowUtc)
+            .ToListAsync(ct);
+        if (due.Count == 0) return 0;
+        foreach (var device in due)
+        {
+            var kind = NormalizeDeviceLockKind(device.DeviceLockKind);
+            ClearDeviceLock(device);
+            _db.OverrideEvents.Add(new OverrideEvent
+            {
+                FamilyId = device.FamilyId,
+                ChildId = device.ChildId,
+                DeviceId = device.Id,
+                Option = "device-lock-expired",
+                Detail = $"{device.Name}|{kind}",
+                CreatedUtc = nowUtc
+            });
+        }
+        await _db.SaveChangesAsync(ct);
+        foreach (var group in due.GroupBy(d => new { d.FamilyId, d.ChildId }))
+        {
+            await PublishDeviceStateAsync(group.Key.FamilyId, group.Key.ChildId, ct);
+            _events.PublishDeviceLockChanged(group.Key.ChildId);
+        }
+        _logger.LogInformation("Expired {Count} device lock(s)", due.Count);
+        return due.Count;
+    }
+
+    private static DateTime? ResolveDeviceLockUntil(int? minutes, DateTime? untilUtc, DateTime nowUtc)
+    {
+        if (minutes is not null && untilUtc is not null)
+            throw new InvalidOperationException(AppText.Get("Error.LockDurationOneOption"));
+        if (minutes is { } value)
+        {
+            if (value < 1 || value > 1440)
+                throw new InvalidOperationException(AppText.Get("Error.LockMinutesRange"));
+            return nowUtc.AddMinutes(value);
+        }
+        if (untilUtc is { } requested)
+        {
+            var until = requested.Kind switch
+            {
+                DateTimeKind.Utc => requested,
+                DateTimeKind.Local => requested.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(requested, DateTimeKind.Utc)
+            };
+            if (until <= nowUtc)
+                throw new InvalidOperationException(AppText.Get("Error.LockUntilFuture"));
+            return until;
+        }
+        return null;
+    }
+
+    private static void ApplyDeviceLock(Device device, string kind, DateTime? untilUtc, Guid? parentId, DateTime nowUtc)
+    {
+        device.DeviceLockActive = true;
+        device.DeviceLockUntilUtc = untilUtc;
+        device.DeviceLockKind = kind;
+        device.DeviceLockSetByParentId = parentId;
+        device.DeviceLockSetUtc = nowUtc;
+    }
+
+    private static void ClearDeviceLock(Device device)
+    {
+        device.DeviceLockActive = false;
+        device.DeviceLockUntilUtc = null;
+        device.DeviceLockKind = null;
+        device.DeviceLockSetByParentId = null;
+        device.DeviceLockSetUtc = null;
+    }
+
+    private static string FormatAuditUntil(DateTime? until) =>
+        until is { } value ? value.ToString("o") : "";
 
     public async Task SetPinAsync(Guid familyId, Guid childId, string pin, CancellationToken ct = default)
     {

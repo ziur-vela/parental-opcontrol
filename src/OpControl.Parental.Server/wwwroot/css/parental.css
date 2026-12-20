@@ -1675,3 +1675,17 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 .install-steps li { counter-increment: istep; display: grid; gap: 8px; }
 .install-steps li > span:first-child::before { content: counter(istep) ". "; font-weight: 700; }
 .install-qr { display: block; margin: 12px auto; background: #fff; padding: 8px; border-radius: 6px; image-rendering: pixelated; }
+
+/* Per-device lock and focus mode controls */
+.device-lock { border-top: 1px dashed var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.device-lock-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.device-lock-status { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.device-lock-status.locked { color: var(--danger); }
+.device-lock-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.device-lock-actions input[type="time"], .focus-controls input[type="time"] { min-height: 36px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); padding: 4px 8px; font-family: var(--mono); }
+.focus-controls { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.focus-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.lock-badge { flex: none; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); white-space: nowrap; }
+.lock-badge.focus { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.s-field .lock-badge { border-width: 2px; }
+.s-field .device-lock-actions input[type="time"], .s-field .focus-controls input[type="time"] { border-width: 2px; border-radius: 0; }

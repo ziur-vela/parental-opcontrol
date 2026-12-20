@@ -56,6 +56,10 @@ else
                 <a class="fm-row @(device.Online ? "" : "dim")" href="/devices" title="@PlatformName(device.Platform) · @LastSeen(device.LastSeenUtc)">
                     <span class="fm-row-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="@(phone ? "M7 2h10v20H7zM11 18h2" : "M5 5h14v10H5zM2 19h20")" /></svg></span>
                     <span class="fm-row-name">@device.Name</span>
+                    @if (IsDeviceLockActive(device))
+                    {
+                        <span class="lock-badge @(IsFocusLock(device) ? "focus" : "")" title="@DeviceLockBadgeTitle(device)">@DeviceLockBadge(device)</span>
+                    }
                     <span class="status-dot @(device.Online ? "online" : "offline")"></span>
                 </a>
             }
@@ -115,11 +119,32 @@ else
                     @if (_canLock)
                     {
                         <div class="button-row">
-                            <button class="btn btn-primary" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Lock)">@L["Home.LockNow"]</button>
-                            <button class="btn btn-accent" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Bonus, 15)">@L["Home.Bonus15"]</button>
-                            <button class="btn btn-accent" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Bonus, 30)">@L["Home.Bonus30"]</button>
-                            <button class="btn btn-ghost" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Unlock)">@L["Common.Unlock"]</button>
+                            <button class="btn btn-primary" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Lock)">@L["Home.LockAll"]</button>
+                            <button class="btn btn-accent" disabled="@_busy" title="@L["Home.BonusAllTitle"].Value" @onclick="() => ApplyAsync(LockAction.Bonus, 15)">@L["Home.Bonus15"]</button>
+                            <button class="btn btn-accent" disabled="@_busy" title="@L["Home.BonusAllTitle"].Value" @onclick="() => ApplyAsync(LockAction.Bonus, 30)">@L["Home.Bonus30"]</button>
+                            <button class="btn btn-ghost" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Unlock)">@L["Home.UnlockAll"]</button>
                             <a class="btn btn-ghost" href="/screen-time">@L["Home.OpenProfile"]</a>
+                        </div>
+                        <div class="focus-controls">
+                            <div class="focus-head">
+                                <span class="eyebrow">@L["Home.FocusMode"]</span>
+                                @if (FocusActive)
+                                {
+                                    <span class="pill-soft">@FocusStatusText</span>
+                                }
+                            </div>
+                            <div class="button-row">
+                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartFocusAsync(30)">@L["Home.Focus30"]</button>
+                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartFocusAsync(60)">@L["Home.Focus1h"]</button>
+                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartFocusAsync(120)">@L["Home.Focus2h"]</button>
+                                <input type="time" aria-label="@L["Home.PickTime"]" value="@_focusTime" @onchange="e => _focusTime = e.Value?.ToString() ?? string.Empty" />
+                                <button class="btn btn-ghost" disabled="@_busy" @onclick="StartFocusUntilTimeAsync">@L["Home.FocusUntil"]</button>
+                                <button class="btn btn-primary" disabled="@_busy" @onclick="() => StartFocusAsync(null)">@L["Home.FocusUntilUnlocked"]</button>
+                                @if (FocusActive)
+                                {
+                                    <button class="btn btn-ghost" disabled="@_busy" @onclick="EndFocusAsync">@L["Home.EndFocus"]</button>
+                                }
+                            </div>
                         </div>
                         <div class="muted tiny">@(_hasPin ? L["Home.PinIsSet"] : L["Home.PinNotSet"]) <a href="/pin">@(_hasPin ? L["Home.ChangePin"] : L["Home.SetPin"])</a></div>
                     }
@@ -231,6 +256,7 @@ else
     private bool _canView;
     private bool _canMessage;
     private bool _busy;
+    private string _focusTime = "";
     private bool _hasPin;
     private int _usedTodaySeconds;
     private int _limitMinutes;
@@ -265,6 +291,7 @@ else
 
         Events.DeviceStatusChanged += OnDeviceStatus;
         Events.LockStateChanged += OnLockState;
+        Events.DeviceLockChanged += OnDeviceLockChanged;
         _timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
         await RefreshAsync();
         _loading = false;
@@ -274,6 +301,9 @@ else
         _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
 
     private void OnLockState(LockStateDto state) =>
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+
+    private void OnDeviceLockChanged(Guid childId) =>
         _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
 
     private async Task TickAsync()
@@ -371,7 +401,8 @@ else
         _devices = devices.Select(d => new DeviceStatusDto(
             d.Id, d.ChildId, d.Name, d.Platform,
             Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId,
-            accounts.GetValueOrDefault(d.Id), d.ClientVersion)).ToList();
+            accounts.GetValueOrDefault(d.Id), d.ClientVersion,
+            d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId)).ToList();
     }
 
     private void BuildScheduleSegments(TimeZoneInfo tz, DateTime nowUtc)
@@ -418,6 +449,112 @@ else
         {
             _busy = false;
         }
+    }
+
+    private async Task StartFocusAsync(int? minutes, DateTime? untilUtc = null)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            var parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : (Guid?)null;
+            await locks.StartFocusAsync(_familyId, _childId, parentId, minutes, untilUtc);
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task StartFocusUntilTimeAsync()
+    {
+        if (!TimeSpan.TryParse(_focusTime, System.Globalization.CultureInfo.InvariantCulture, out var localTime))
+        {
+            _error = L["Error.LockTimePast"].Value;
+            return;
+        }
+        var tz = Resolver(_timeZoneId);
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        var local = DateTime.SpecifyKind(nowLocal.Date.Add(localTime), DateTimeKind.Unspecified);
+        DateTime untilUtc;
+        try { untilUtc = TimeZoneInfo.ConvertTimeToUtc(local, tz); }
+        catch { _error = L["Error.LockTimePast"].Value; return; }
+        if (untilUtc <= DateTime.UtcNow)
+        {
+            _error = L["Error.LockTimePast"].Value;
+            return;
+        }
+        await StartFocusAsync(null, untilUtc);
+    }
+
+    private async Task EndFocusAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            var parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : (Guid?)null;
+            await locks.EndFocusAsync(_familyId, _childId, parentId);
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static TimeZoneInfo Resolver(string id) => TimeZoneResolver.Resolve(id);
+
+    private static bool IsDeviceLockActive(DeviceStatusDto device) =>
+        device.DeviceLockActive && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc > DateTime.UtcNow);
+
+    private static bool IsFocusLock(DeviceStatusDto device) =>
+        IsDeviceLockActive(device) && string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
+
+    private bool FocusActive => _devices.Any(IsFocusLock);
+
+    private string FocusStatusText
+    {
+        get
+        {
+            var active = _devices.Where(IsFocusLock).ToList();
+            if (active.Count == 0 || active.Any(d => d.DeviceLockUntilUtc is null))
+                return L["Home.FocusActive"];
+            var until = active.Max(d => d.DeviceLockUntilUtc!.Value);
+            return L["Home.FocusActiveUntil", FormatTimeLocal(until)];
+        }
+    }
+
+    private string DeviceLockBadge(DeviceStatusDto device)
+    {
+        if (device.DeviceLockUntilUtc is not { } until) return L["Home.LockBadgeLocked"];
+        var remaining = until - DateTime.UtcNow;
+        if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
+        var left = Formats.Duration((int)remaining.TotalSeconds);
+        return L[IsFocusLock(device) ? "Home.LockBadgeFocusLeft" : "Home.LockBadgeLeft", left];
+    }
+
+    private string DeviceLockBadgeTitle(DeviceStatusDto device)
+    {
+        var by = string.IsNullOrWhiteSpace(_parentName) ? L["Home.AParent"].Value : _parentName!;
+        return device.DeviceLockUntilUtc is { } until
+            ? L["Devices.LockStatusLockedByUntil", by, FormatTimeLocal(until)].Value
+            : L["Devices.LockStatusLockedBy", by].Value;
     }
 
     private string Greeting => DateTime.Now.Hour switch
@@ -550,6 +687,7 @@ else
     {
         Events.DeviceStatusChanged -= OnDeviceStatus;
         Events.LockStateChanged -= OnLockState;
+        Events.DeviceLockChanged -= OnDeviceLockChanged;
         _timer?.Dispose();
         return ValueTask.CompletedTask;
     }

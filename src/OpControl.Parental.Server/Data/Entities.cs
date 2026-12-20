@@ -71,6 +71,11 @@ public class Device
     public bool NotifyOnline { get; set; }
     public bool ReduceMicrosoftBackgroundConnections { get; set; }
     public bool HasCameraLightOrShutter { get; set; }
+    public bool DeviceLockActive { get; set; }
+    public DateTime? DeviceLockUntilUtc { get; set; }
+    public Guid? DeviceLockSetByParentId { get; set; }
+    public DateTime? DeviceLockSetUtc { get; set; }
+    public string? DeviceLockKind { get; set; }
     public string? ClientLanguage { get; set; }
     public string? PreviousClientVersion { get; set; }
     public DateTime? UpdateRequestedUtc { get; set; }

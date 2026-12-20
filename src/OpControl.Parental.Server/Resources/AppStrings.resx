@@ -233,13 +233,9 @@
   <data name="Common.VisitCountPlural" xml:space="preserve"><value>{0} visits</value></data>
   <data name="Common.Yes" xml:space="preserve"><value>Yes</value></data>
   <data name="Consent.Text" xml:space="preserve"><value>CAMERA SUPERVISION ACKNOWLEDGEMENT (v1)
-
 I confirm that I am the parent or legal guardian of the child associated with this device, or that I have the family owner's express permission to view this camera.
-
 I will use this camera view only for lawful parental supervision of that child. I will not use it to monitor any other person, and I will not use it in any place where a person has a reasonable expectation of privacy, including bedrooms, bathrooms, changing areas or similar private spaces. I will not record, share, publish or use the feed for harassment, stalking, intimidation or any unlawful purpose.
-
 I understand that camera access is logged with my account, device and time, and that misuse can result in loss of access and legal action. I will comply with all applicable privacy, consent and monitoring laws in my jurisdiction. This notice is not legal advice; I am responsible for confirming that my use is lawful.
-
 By selecting "I agree", I confirm that I have read and accept these conditions.</value></data>
   <data name="Day.Fri" xml:space="preserve"><value>Fri</value></data>
   <data name="Day.Mon" xml:space="preserve"><value>Mon</value></data>
@@ -278,21 +274,15 @@ By selecting "I agree", I confirm that I have read and accept these conditions.<
   <data name="Email.DigestIntroOne" xml:space="preserve"><value>{0} alert for your family:</value></data>
   <data name="Email.DigestSubject" xml:space="preserve"><value>Parental OpControl daily digest</value></data>
   <data name="Email.InviteCoParentBody" xml:space="preserve"><value>Hello,
-
 You have been invited to join {0} as a co-parent on Parental OpControl.
-
 Open this one-time link within 72 hours:
 {1}
-
 If you were not expecting this, ignore this email.</value></data>
   <data name="Email.InviteCoParentSubject" xml:space="preserve"><value>You have been invited as a co-parent on Parental OpControl</value></data>
   <data name="Email.InviteNewFamilyBody" xml:space="preserve"><value>Hello,
-
 You have been invited to create a family on Parental OpControl.
-
 Open this one-time link within 7 days:
 {0}
-
 If you were not expecting this, ignore this email.</value></data>
   <data name="Email.InviteNewFamilySubject" xml:space="preserve"><value>Invitation to create your family on Parental OpControl</value></data>
   <data name="Email.SmtpNotConfigured" xml:space="preserve"><value>Server SMTP is not configured.</value></data>
@@ -374,7 +364,7 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Home.GoodEvening" xml:space="preserve"><value>Good evening</value></data>
   <data name="Home.GoodMorning" xml:space="preserve"><value>Good morning</value></data>
   <data name="Home.LimitReachedUntilMidnight" xml:space="preserve"><value>Daily limit reached — device locked until midnight.</value></data>
-  <data name="Home.LockNow" xml:space="preserve"><value>Lock now</value></data>
+  <data name="Home.LockNow" xml:space="preserve"><value>Lock all devices</value></data>
   <data name="Home.MissingFamilyScope" xml:space="preserve"><value>Family scope is missing from the session.</value></data>
   <data name="Home.NextLock" xml:space="preserve"><value>Next lock</value></data>
   <data name="Home.NextSchedule" xml:space="preserve"><value>Next schedule</value></data>
@@ -1784,4 +1774,54 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Install.AndroidManualBody" xml:space="preserve"><value>Open Parental OpControl on the phone and enter the server address and one-time code below.</value></data>
   <data name="Install.ServerLabel" xml:space="preserve"><value>Server:</value></data>
   <data name="Install.CodeLabel" xml:space="preserve"><value>Code:</value></data>
+  <data name="Activity.Option.DeviceLock" xml:space="preserve"><value>Device locked</value></data>
+  <data name="Activity.Option.DeviceUnlock" xml:space="preserve"><value>Device unlocked</value></data>
+  <data name="Activity.Option.FocusStart" xml:space="preserve"><value>Focus mode started</value></data>
+  <data name="Activity.Option.FocusEnd" xml:space="preserve"><value>Focus mode ended</value></data>
+  <data name="Activity.Option.DeviceLockExpired" xml:space="preserve"><value>Device lock expired</value></data>
+  <data name="Activity.DeviceLockUntilDetail" xml:space="preserve"><value>{0} · until {1}</value></data>
+  <data name="Activity.DeviceLockOpenDetail" xml:space="preserve"><value>{0} · until unlocked</value></data>
+  <data name="Activity.FocusStartDetail" xml:space="preserve"><value>{0} · until {1}</value></data>
+  <data name="Activity.FocusStartOpenDetail" xml:space="preserve"><value>{0} · until unlocked</value></data>
+  <data name="Activity.DeviceUnlockDetail" xml:space="preserve"><value>Device: {0}</value></data>
+  <data name="Activity.FocusEndDetail" xml:space="preserve"><value>Devices: {0}</value></data>
+  <data name="Activity.FocusExpiredDetail" xml:space="preserve"><value>{0} · focus mode</value></data>
+  <data name="Activity.DeviceExpiredDetail" xml:space="preserve"><value>{0} · device lock</value></data>
+  <data name="Activity.PinClearedDeviceLockDetail" xml:space="preserve"><value>Device lock cleared on {0}</value></data>
+  <data name="Devices.LockSection" xml:space="preserve"><value>Device lock</value></data>
+  <data name="Devices.LockDevice" xml:space="preserve"><value>Lock this device</value></data>
+  <data name="Devices.UnlockDevice" xml:space="preserve"><value>Unlock this device</value></data>
+  <data name="Devices.LockStatusUnlocked" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="Devices.LockStatusLockedBy" xml:space="preserve"><value>Locked by {0}</value></data>
+  <data name="Devices.LockStatusLockedByUntil" xml:space="preserve"><value>Locked by {0} until {1}</value></data>
+  <data name="Devices.LockStatusFocusBy" xml:space="preserve"><value>Focus mode by {0}</value></data>
+  <data name="Devices.LockStatusFocusByUntil" xml:space="preserve"><value>Focus mode by {0} until {1}</value></data>
+  <data name="Devices.LockUntilUnlocked" xml:space="preserve"><value>Until unlocked</value></data>
+  <data name="Devices.LockUntilTime" xml:space="preserve"><value>Until time</value></data>
+  <data name="Devices.LockTimeLabel" xml:space="preserve"><value>Time today</value></data>
+  <data name="Devices.LockTimeApply" xml:space="preserve"><value>Set</value></data>
+  <data name="Devices.LockMinutes30" xml:space="preserve"><value>30 min</value></data>
+  <data name="Devices.Lock1h" xml:space="preserve"><value>1 h</value></data>
+  <data name="Devices.Lock2h" xml:space="preserve"><value>2 h</value></data>
+  <data name="Home.LockAll" xml:space="preserve"><value>Lock all devices</value></data>
+  <data name="Home.UnlockAll" xml:space="preserve"><value>Unlock all devices</value></data>
+  <data name="Home.FocusMode" xml:space="preserve"><value>Focus mode</value></data>
+  <data name="Home.Focus30" xml:space="preserve"><value>30 min</value></data>
+  <data name="Home.Focus1h" xml:space="preserve"><value>1 h</value></data>
+  <data name="Home.Focus2h" xml:space="preserve"><value>2 h</value></data>
+  <data name="Home.FocusUntil" xml:space="preserve"><value>Until time</value></data>
+  <data name="Home.FocusUntilUnlocked" xml:space="preserve"><value>Until unlocked</value></data>
+  <data name="Home.EndFocus" xml:space="preserve"><value>End focus</value></data>
+  <data name="Home.FocusActive" xml:space="preserve"><value>Focus mode active</value></data>
+  <data name="Home.FocusActiveUntil" xml:space="preserve"><value>Focus mode until {0}</value></data>
+  <data name="Home.LockBadgeLeft" xml:space="preserve"><value>{0} left</value></data>
+  <data name="Home.LockBadgeLocked" xml:space="preserve"><value>Locked</value></data>
+  <data name="Home.LockBadgeFocusLeft" xml:space="preserve"><value>Focus · {0} left</value></data>
+  <data name="Home.BonusAllTitle" xml:space="preserve"><value>Bonus time for all devices</value></data>
+  <data name="Home.PickTime" xml:space="preserve"><value>Today at</value></data>
+  <data name="Error.LockDurationOneOption" xml:space="preserve"><value>Choose either minutes or a time, not both.</value></data>
+  <data name="Error.LockMinutesRange" xml:space="preserve"><value>Minutes must be between 1 and 1440.</value></data>
+  <data name="Error.LockUntilFuture" xml:space="preserve"><value>Choose a time in the future.</value></data>
+  <data name="Error.NoAndroidDevices" xml:space="preserve"><value>This child has no Android devices.</value></data>
+  <data name="Error.LockTimePast" xml:space="preserve"><value>Pick a time later today.</value></data>
 </root>
