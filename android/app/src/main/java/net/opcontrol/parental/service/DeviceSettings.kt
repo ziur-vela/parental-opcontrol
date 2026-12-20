@@ -1,0 +1,67 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.service
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+
+object DeviceSettings {
+    fun openAccessibility(context: Context) {
+        start(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    fun openUsageAccess(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            intent.data = Uri.parse("package:${context.packageName}")
+            start(context, intent)
+        } catch (_: Exception) {
+            start(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+    }
+
+    fun openNotificationSettings(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            start(context, intent)
+        } catch (_: Exception) {
+            openAppInfo(context)
+        }
+    }
+
+    fun openAppInfo(context: Context) {
+        start(
+            context,
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
+    }
+
+    fun requestIgnoreBatteryOptimizations(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            start(context, intent)
+        } catch (_: Exception) {
+            try {
+                start(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun start(context: Context, intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+}

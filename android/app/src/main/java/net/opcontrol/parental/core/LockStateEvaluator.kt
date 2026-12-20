@@ -6,51 +6,34 @@ package net.opcontrol.parental.core
 import net.opcontrol.parental.storage.DailyLimitDto
 import net.opcontrol.parental.storage.DeviceStateDto
 import java.time.Instant
+import java.time.ZoneId
 
-sealed interface LockEvaluation {
-    data class Locked(val manual: Boolean) : LockEvaluation
-    data class Bonus(val untilUtc: Instant, val bonusMinutes: Int?) : LockEvaluation
-    data class UnlockedUntil(val untilUtc: Instant) : LockEvaluation
-    data object Free : LockEvaluation
-}
-
-/**
- * Full schedule and daily-limit evaluation arrives in the next job. The UI depends
- * only on this interface so the real evaluator can replace the skeleton later.
- */
+/** The lock state UI depends on this interface; the real engine is LockEngine/LockRuntime. */
 interface LockStateEvaluator {
-    fun evaluate(state: DeviceStateDto, nowUtc: Instant): LockEvaluation
+    fun evaluate(state: DeviceStateDto, nowUtc: Instant): LockEngineResult
 }
 
-class SkeletonLockStateEvaluator : LockStateEvaluator {
-    override fun evaluate(state: DeviceStateDto, nowUtc: Instant): LockEvaluation {
-        if (state.manualLock == true) return LockEvaluation.Locked(manual = true)
-
-        val bonusUntil = TimeUtils.parseServerInstant(state.bonusUntilUtc)
-        if (bonusUntil != null && bonusUntil.isAfter(nowUtc)) {
-            return LockEvaluation.Bonus(bonusUntil, state.bonusMinutes)
-        }
-
-        val unlockUntil = TimeUtils.parseServerInstant(state.unlockUntilUtc)
-        if (unlockUntil != null && unlockUntil.isAfter(nowUtc)) {
-            return LockEvaluation.UnlockedUntil(unlockUntil)
-        }
-
-        return LockEvaluation.Free
-    }
+class EngineLockStateEvaluator(
+    private val zoneProvider: () -> ZoneId = { ZoneId.systemDefault() }
+) : LockStateEvaluator {
+    override fun evaluate(state: DeviceStateDto, nowUtc: Instant): LockEngineResult =
+        LockEngine.evaluate(
+            LockEngineInput(
+                state.manualLock == true,
+                TimeUtils.parseServerInstant(state.unlockStartUtc),
+                TimeUtils.parseServerInstant(state.unlockUntilUtc),
+                TimeUtils.parseServerInstant(state.bonusStartUtc),
+                TimeUtils.parseServerInstant(state.bonusUntilUtc),
+                state.bonusMinutes,
+                state.schedules.orEmpty(),
+                state.dailyLimit,
+                nowUtc,
+                zoneProvider()
+            )
+        )
 }
 
 object DailyLimitCalc {
-    fun remainingSeconds(limit: DailyLimitDto?, nowUtc: Instant): Int? {
-        if (limit?.enabled != true) return null
-        val todayMinutes = limit.todayMinutes ?: return null
-        if (todayMinutes <= 0) return null
-        val total = todayMinutes * 60
-        val dayStart = TimeUtils.parseServerInstant(limit.dayStartUtc)
-        val dayEnd = TimeUtils.parseServerInstant(limit.dayEndUtc)
-        if (dayEnd != null && !nowUtc.isBefore(dayEnd)) return total
-        if (dayStart != null && nowUtc.isBefore(dayStart)) return total
-        val used = limit.usedTodaySeconds ?: 0
-        return (total - used).coerceAtLeast(0)
-    }
+    fun remainingSeconds(limit: DailyLimitDto?, nowUtc: Instant): Int? =
+        LockRules.dailyLimitRemainingSeconds(limit, nowUtc)
 }

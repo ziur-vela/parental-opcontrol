@@ -4,12 +4,8 @@
 package net.opcontrol.parental.ui
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,7 +30,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,19 +54,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import net.opcontrol.parental.core.LocalNetwork
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import net.opcontrol.parental.BuildConfig
 import net.opcontrol.parental.R
-import net.opcontrol.parental.core.DailyLimitCalc
 import net.opcontrol.parental.core.EnrollLink
-import net.opcontrol.parental.core.LockEvaluation
+import net.opcontrol.parental.core.LocalNetwork
+import net.opcontrol.parental.core.LockEngineReason
+import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockEngineTimeKind
+import net.opcontrol.parental.core.LockOverrideKind
 import net.opcontrol.parental.core.PinHasher
-import net.opcontrol.parental.core.SkeletonLockStateEvaluator
 import net.opcontrol.parental.core.TimeUtils
+import net.opcontrol.parental.service.ConnectionService
+import net.opcontrol.parental.service.DevicePermissions
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.ConnectionUiState
@@ -81,7 +78,6 @@ import net.opcontrol.parental.storage.EnrollError
 import net.opcontrol.parental.storage.EnrollResult
 import net.opcontrol.parental.storage.LocalEnrollment
 import net.opcontrol.parental.storage.PinLockoutStore
-import net.opcontrol.parental.service.ConnectionService
 import net.opcontrol.parental.ui.theme.NightBackground
 import net.opcontrol.parental.ui.theme.NightGold
 import net.opcontrol.parental.ui.theme.NightGreen
@@ -89,6 +85,7 @@ import net.opcontrol.parental.ui.theme.NightMuted
 import net.opcontrol.parental.ui.theme.NightPrimary
 import net.opcontrol.parental.ui.theme.NightRed
 import net.opcontrol.parental.ui.theme.NightSurface
+import net.opcontrol.parental.ui.theme.NightSurfaceVariant
 import net.opcontrol.parental.ui.theme.NightText
 import net.opcontrol.parental.ui.theme.ParentalTheme
 import java.time.Duration
@@ -96,12 +93,16 @@ import java.time.Instant
 import java.util.Date
 import java.util.Locale
 
+private enum class PinAction { PARENT_AREA, OPEN_SETUP }
+
 @Composable
 fun ParentalApp() {
     val enrollment by AppRepository.enrollment.collectAsState()
     val deviceState by AppRepository.deviceState.collectAsState()
+    val lockResult by AppRepository.lockResult.collectAsState()
     val connection by AppRepository.connection.collectAsState()
     val pendingLink by AppRepository.pendingEnrollLink.collectAsState()
+    val setupCompleted by AppRepository.setupCompleted.collectAsState()
 
     val baseContext = LocalContext.current
     val systemLanguage = LocalConfiguration.current.locales[0].language
@@ -119,10 +120,22 @@ fun ParentalApp() {
     ) {
         ParentalTheme {
             val current = enrollment
-            if (current == null) {
-                EnrollmentScreen(pendingLink = pendingLink)
-            } else {
-                KidStatusScreen(enrollment = current, deviceState = deviceState, connection = connection)
+            when {
+                current == null -> EnrollmentScreen(pendingLink = pendingLink)
+                !setupCompleted -> SetupChecklistScreen(
+                    firstRun = true,
+                    onDone = {
+                        AppRepository.completeSetup(
+                            DevicePermissions.isAccessibilityEnabled(baseContext.applicationContext)
+                        )
+                    }
+                )
+                else -> KidStatusScreen(
+                    enrollment = current,
+                    deviceState = deviceState,
+                    lockResult = lockResult,
+                    connection = connection
+                )
             }
         }
     }
@@ -291,19 +304,19 @@ private fun stringResourceCompat(id: Int, vararg args: Any): String {
 private fun KidStatusScreen(
     enrollment: LocalEnrollment,
     deviceState: DeviceStateDto?,
+    lockResult: LockEngineResult?,
     connection: ConnectionUiState
 ) {
     val context = LocalContext.current
     val lockout = remember { PinLockoutStore(context) }
-    val evaluator = remember { SkeletonLockStateEvaluator() }
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
-    val locale = LocalConfiguration.current.locales[0]
 
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
             now = Instant.now()
+            AppRepository.tickLock(now)
         }
     }
 
@@ -320,54 +333,33 @@ private fun KidStatusScreen(
         }
     }
 
-    var showBatteryDialog by rememberSaveable { mutableStateOf(false) }
+    var pinAction by remember { mutableStateOf<PinAction?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
+    var setupStatus by remember { mutableStateOf(DevicePermissions.status(context)) }
     LaunchedEffect(Unit) {
-        if (!AppRepository.batteryPromptDone() && !isIgnoringBattery(context)) {
-            showBatteryDialog = true
+        while (true) {
+            setupStatus = DevicePermissions.status(context)
+            delay(1000)
         }
     }
-    if (showBatteryDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showBatteryDialog = false
-                AppRepository.setBatteryPromptDone()
-            },
-            title = { Text(stringResourceCompat(R.string.battery_title)) },
-            text = { Text(stringResourceCompat(R.string.battery_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBatteryDialog = false
-                    AppRepository.setBatteryPromptDone()
-                    requestIgnoreBatteryOptimizations(context)
-                }) {
-                    Text(stringResourceCompat(R.string.battery_allow))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showBatteryDialog = false
-                    AppRepository.setBatteryPromptDone()
-                }) {
-                    Text(stringResourceCompat(R.string.battery_not_now))
-                }
-            }
-        )
-    }
-
-    var showPinDialog by rememberSaveable { mutableStateOf(false) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-
-    val evaluation = deviceState?.let { evaluator.evaluate(it, now) }
-    val locked = evaluation is LockEvaluation.Locked
 
     fun formatTime(instant: Instant): String = timeFormat.format(Date.from(instant))
 
+    if (showSetup) {
+        SetupChecklistScreen(firstRun = false, onDone = { showSetup = false })
+        return
+    }
     if (showSettings) {
         ParentSettingsScreen(
             enrollment = enrollment,
             pinHash = deviceState?.overridePinHash,
             lockout = lockout,
             onBack = { showSettings = false },
+            onOpenSetup = {
+                showSettings = false
+                showSetup = true
+            },
             onUnenroll = {
                 ConnectionService.stop(context.applicationContext)
                 AppRepository.unenroll()
@@ -403,7 +395,7 @@ private fun KidStatusScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = { showPinDialog = true }) {
+                TextButton(onClick = { pinAction = PinAction.PARENT_AREA }) {
                     Text(
                         text = stringResourceCompat(R.string.parent_area_button),
                         color = NightPrimary
@@ -419,75 +411,94 @@ private fun KidStatusScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(22.dp)) {
-                    when (evaluation) {
-                        null -> Text(
-                            text = stringResourceCompat(R.string.waiting_for_settings),
-                            color = NightMuted,
-                            fontSize = 17.sp
+                    val result = lockResult
+                    if (result == null) {
+                        if (deviceState == null) {
+                            Text(
+                                text = stringResourceCompat(R.string.waiting_for_settings),
+                                color = NightMuted,
+                                fontSize = 17.sp
+                            )
+                        } else {
+                            Text(
+                                text = stringResourceCompat(R.string.status_unlocked),
+                                color = NightGreen,
+                                fontSize = 40.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else if (result.isLocked) {
+                        Text(
+                            text = stringResourceCompat(R.string.status_locked),
+                            color = NightRed,
+                            fontSize = 40.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        is LockEvaluation.Locked -> {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = lockedReasonText(result),
+                            color = NightText,
+                            fontSize = 18.sp
+                        )
+                        if (result.endsUtc != null) {
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = stringResourceCompat(R.string.status_locked),
-                                color = NightRed,
-                                fontSize = 40.sp,
-                                fontWeight = FontWeight.Bold
+                                text = stringResourceCompat(R.string.lock_unlocks, formatTime(result.endsUtc)),
+                                color = NightMuted,
+                                fontSize = 16.sp
                             )
-                            Spacer(Modifier.height(8.dp))
+                        } else if (result.reason == LockEngineReason.DAILY_LIMIT) {
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = if (evaluation.manual) {
-                                    stringResourceCompat(R.string.locked_by_parent)
-                                } else {
-                                    stringResourceCompat(R.string.locked_by_parent)
-                                },
-                                color = NightText,
-                                fontSize = 18.sp
-                            )
-                        }
-                        is LockEvaluation.Bonus -> {
-                            val remaining = Duration.between(now, evaluation.untilUtc).seconds.coerceAtLeast(0)
-                            Text(
-                                text = stringResourceCompat(R.string.status_unlocked),
-                                color = NightGreen,
-                                fontSize = 40.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = stringResourceCompat(
-                                    R.string.bonus_until_countdown,
-                                    formatTime(evaluation.untilUtc),
-                                    TimeUtils.formatCountdown(remaining)
-                                ),
-                                color = NightText,
-                                fontSize = 18.sp
+                                text = stringResourceCompat(R.string.lock_resets_midnight),
+                                color = NightMuted,
+                                fontSize = 16.sp
                             )
                         }
-                        is LockEvaluation.UnlockedUntil -> {
-                            val remaining = Duration.between(now, evaluation.untilUtc).seconds.coerceAtLeast(0)
-                            Text(
-                                text = stringResourceCompat(R.string.status_unlocked),
-                                color = NightGreen,
-                                fontSize = 40.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = stringResourceCompat(
-                                    R.string.unlocked_until_countdown,
-                                    formatTime(evaluation.untilUtc),
-                                    TimeUtils.formatCountdown(remaining)
-                                ),
-                                color = NightText,
-                                fontSize = 18.sp
-                            )
-                        }
-                        is LockEvaluation.Free -> {
-                            Text(
-                                text = stringResourceCompat(R.string.status_unlocked),
-                                color = NightGreen,
-                                fontSize = 40.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                    } else {
+                        Text(
+                            text = stringResourceCompat(R.string.status_unlocked),
+                            color = NightGreen,
+                            fontSize = 40.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val overrideEnd = result.activeOverrideEndUtc ?: result.unlockedUntilUtc
+                        when {
+                            result.activeOverride == LockOverrideKind.BONUS && overrideEnd != null -> {
+                                val remaining = Duration.between(now, overrideEnd).seconds.coerceAtLeast(0)
+                                Text(
+                                    text = stringResourceCompat(
+                                        R.string.bonus_until_countdown,
+                                        formatTime(overrideEnd),
+                                        TimeUtils.formatCountdown(remaining)
+                                    ),
+                                    color = NightText,
+                                    fontSize = 18.sp
+                                )
+                            }
+                            result.activeOverride == LockOverrideKind.UNLOCK && overrideEnd != null -> {
+                                val remaining = Duration.between(now, overrideEnd).seconds.coerceAtLeast(0)
+                                Text(
+                                    text = stringResourceCompat(
+                                        R.string.unlocked_until_countdown,
+                                        formatTime(overrideEnd),
+                                        TimeUtils.formatCountdown(remaining)
+                                    ),
+                                    color = NightText,
+                                    fontSize = 18.sp
+                                )
+                            }
+                            result.timeUntilLockSeconds != null && result.timeUntilLockSeconds > 0 -> {
+                                Text(
+                                    text = stringResourceCompat(
+                                        R.string.kid_locks_in,
+                                        TimeUtils.formatCountdown(result.timeUntilLockSeconds.toLong())
+                                    ),
+                                    color = NightText,
+                                    fontSize = 18.sp
+                                )
+                            }
                         }
                     }
 
@@ -515,8 +526,8 @@ private fun KidStatusScreen(
                 }
             }
 
-            val remainingSeconds = DailyLimitCalc.remainingSeconds(deviceState?.dailyLimit, now)
-            if (remainingSeconds != null) {
+            val remainingSeconds = lockResult?.limitRemainingSeconds
+            if (remainingSeconds != null && remainingSeconds > 0) {
                 Spacer(Modifier.height(16.dp))
                 val minutes = (remainingSeconds + 59) / 60
                 val limitText = if (minutes >= 60) {
@@ -539,6 +550,40 @@ private fun KidStatusScreen(
                 }
             }
 
+            if (!setupStatus.allDone) {
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = NightSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = stringResourceCompat(R.string.setup_required_title),
+                            color = NightGold,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = missingSetupText(setupStatus),
+                            color = NightText,
+                            fontSize = 14.sp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { pinAction = PinAction.OPEN_SETUP },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NightSurface,
+                                contentColor = NightGold
+                            )
+                        ) {
+                            Text(stringResourceCompat(R.string.setup_open_button))
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(18.dp))
             val updated = TimeUtils.parseServerInstant(deviceState?.serverUtc)
             Text(
@@ -552,20 +597,57 @@ private fun KidStatusScreen(
             )
         }
 
-        if (showPinDialog) {
+        pinAction?.let { action ->
+            val title = if (action == PinAction.OPEN_SETUP) {
+                stringResourceCompat(R.string.setup_title)
+            } else {
+                stringResourceCompat(R.string.parent_pin_title)
+            }
             PinDialog(
-                title = stringResourceCompat(R.string.parent_pin_title),
+                title = title,
                 prompt = stringResourceCompat(R.string.parent_pin_prompt),
                 pinHash = deviceState?.overridePinHash,
                 lockout = lockout,
-                onDismiss = { showPinDialog = false },
+                onDismiss = { pinAction = null },
                 onVerified = {
-                    showPinDialog = false
-                    showSettings = true
+                    pinAction = null
+                    when (action) {
+                        PinAction.PARENT_AREA -> showSettings = true
+                        PinAction.OPEN_SETUP -> showSetup = true
+                    }
                 }
             )
         }
     }
+}
+
+@Composable
+private fun lockedReasonText(result: LockEngineResult): String {
+    val context = LocalContext.current
+    return when (result.reason) {
+        LockEngineReason.SCHEDULE -> context.getString(
+            R.string.lock_reason_schedule,
+            result.scheduleName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.lock_a_schedule)
+        )
+        LockEngineReason.DAILY_LIMIT -> context.getString(R.string.lock_reason_daily_limit)
+        LockEngineReason.LOCK_NOW -> context.getString(
+            R.string.lock_reason_manual,
+            AppRepository.deviceState.value?.parentDisplayName?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.lock_a_parent)
+        )
+        LockEngineReason.NONE -> context.getString(R.string.lock_reason_locked)
+    }
+}
+
+@Composable
+private fun missingSetupText(status: DevicePermissions.SetupStatus): String {
+    val context = LocalContext.current
+    val missing = mutableListOf<String>()
+    if (!status.accessibility) missing.add(context.getString(R.string.setup_accessibility_title))
+    if (!status.usageAccess) missing.add(context.getString(R.string.setup_usage_title))
+    if (!status.notifications) missing.add(context.getString(R.string.setup_notifications_title))
+    if (!status.batteryUnrestricted) missing.add(context.getString(R.string.setup_battery_title))
+    return context.getString(R.string.setup_required_body, missing.joinToString(", "))
 }
 
 @Composable
@@ -574,6 +656,7 @@ private fun ParentSettingsScreen(
     pinHash: String?,
     lockout: PinLockoutStore,
     onBack: () -> Unit,
+    onOpenSetup: () -> Unit,
     onUnenroll: () -> Unit
 ) {
     var askForPin by rememberSaveable { mutableStateOf(false) }
@@ -621,7 +704,25 @@ private fun ParentSettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = onOpenSetup,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NightSurfaceVariant,
+                contentColor = NightPrimary
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            Text(
+                text = stringResourceCompat(R.string.setup_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
         Button(
             onClick = { askForPin = true },
             colors = ButtonDefaults.buttonColors(
@@ -735,31 +836,4 @@ private fun PinDialog(
             }
         }
     )
-}
-
-private fun isIgnoringBattery(context: android.content.Context): Boolean {
-    return try {
-        val pm = context.getSystemService(PowerManager::class.java)
-        pm.isIgnoringBatteryOptimizations(context.packageName)
-    } catch (_: Exception) {
-        true
-    }
-}
-
-private fun requestIgnoreBatteryOptimizations(context: android.content.Context) {
-    try {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        try {
-            val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(fallback)
-        } catch (_: Exception) {
-        }
-    }
 }

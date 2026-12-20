@@ -22,6 +22,16 @@ class MainActivity : ComponentActivity() {
         setContent { ParentalApp() }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppRepository.setMainActivityVisible(true)
+    }
+
+    override fun onStop() {
+        AppRepository.setMainActivityVisible(false)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

@@ -33,15 +33,22 @@ import net.opcontrol.parental.MainActivity
 import net.opcontrol.parental.R
 import net.opcontrol.parental.core.ConnectionTiming
 import net.opcontrol.parental.core.HeartbeatWatchdog
+import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockEngineTimeKind
+import net.opcontrol.parental.core.LockTimerPolicy
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.core.WatchdogAction
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
 import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.storage.TamperEventDto
+import net.opcontrol.parental.sync.DeviceSyncManager
+import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
@@ -49,7 +56,13 @@ class ConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loopJob: Job? = null
     private var watchdogJob: Job? = null
+    private var tickerJob: Job? = null
+    private var sampler: UsageSampler? = null
     @Volatile private var activeHub: HubConnection? = null
+    private var warningDay: LocalDate? = null
+    private val warnedThresholds = mutableSetOf<Int>()
+    private var lastTamperCheck: Instant = Instant.EPOCH
+    private var lastSyncKick: Instant = Instant.EPOCH
 
     override fun onCreate() {
         super.onCreate()
@@ -67,15 +80,98 @@ class ConnectionService : Service() {
         if (loopJob?.isActive != true) {
             startLoops()
         }
+        if (sampler == null) {
+            sampler = UsageSampler(applicationContext).also { it.start() }
+        }
+        if (tickerJob?.isActive != true) {
+            tickerJob = scope.launch { runTicker() }
+        }
+        DeviceSyncManager.kick()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        sampler?.stop()
+        sampler = null
+        tickerJob?.cancel()
         watchdogJob?.cancel()
         loopJob?.cancel()
         scope.cancel()
         AppRepository.setConnection(ConnectionState.OFFLINE)
         super.onDestroy()
+    }
+
+    private suspend fun runTicker() {
+        while (currentCoroutineContext().isActive) {
+            val now = Instant.now()
+            val result = AppRepository.tickLock(now)
+            checkWarnings(result)
+            if (Duration.between(lastTamperCheck, now).seconds >= 5) {
+                lastTamperCheck = now
+                checkAccessibilityTamper(now)
+            }
+            if (Duration.between(lastSyncKick, now).seconds >= 15) {
+                lastSyncKick = now
+                DeviceSyncManager.kick()
+            }
+            delay(1000)
+        }
+    }
+
+    private fun checkWarnings(result: LockEngineResult?) {
+        val today = LocalDate.now()
+        if (today != warningDay) {
+            warningDay = today
+            warnedThresholds.clear()
+        }
+        if (result == null || !result.hasPill) return
+        val seconds = result.timeUntilLockSeconds ?: return
+        if (seconds <= 0) return
+        val daily = result.timeUntilLockKind == LockEngineTimeKind.DAILY_LIMIT
+        val ctx = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+        for (minutes in LockTimerPolicy.WARNING_MINUTES) {
+            if (!LockTimerPolicy.isWarningDue(seconds, minutes)) continue
+            if (!warnedThresholds.add(minutes)) continue
+            val message = if (daily) {
+                ctx.getString(
+                    if (minutes == 1) R.string.lock_warning_minutes_one else R.string.lock_warning_minutes_many,
+                    minutes
+                )
+            } else {
+                ctx.getString(
+                    if (minutes == 1) R.string.lock_warning_lock_one else R.string.lock_warning_lock_many,
+                    minutes
+                )
+            }
+            try {
+                val launchIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                val contentIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingFlags)
+                val notification = Notification.Builder(this, WARNING_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(ctx.getString(R.string.app_name))
+                    .setContentText(message)
+                    .setAutoCancel(true)
+                    .setContentIntent(contentIntent)
+                    .build()
+                getSystemService(NotificationManager::class.java).notify(WARNING_NOTIFICATION_ID, notification)
+            } catch (_: Exception) {
+            }
+            break
+        }
+    }
+
+    private fun checkAccessibilityTamper(now: Instant) {
+        val enabled = DevicePermissions.isAccessibilityEnabled(applicationContext)
+        if (!AppRepository.setupCompleted()) return
+        if (enabled) {
+            if (!AppRepository.isAccessibilityArmed()) AppRepository.setAccessibilityArmed(true)
+        } else if (AppRepository.isAccessibilityArmed()) {
+            AppRepository.setAccessibilityArmed(false)
+            AppRepository.enqueueTamper(TamperEventDto("accessibility-disabled", null, now.toString()))
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -241,6 +337,12 @@ class ConnectionService : Service() {
             NotificationManager.IMPORTANCE_LOW
         )
         manager.createNotificationChannel(channel)
+        val warningChannel = NotificationChannel(
+            WARNING_CHANNEL_ID,
+            localized.getString(R.string.warning_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
+        manager.createNotificationChannel(warningChannel)
     }
 
     private fun updateNotification() {
@@ -277,7 +379,9 @@ class ConnectionService : Service() {
     companion object {
         private const val TAG = "OpControlConnection"
         private const val CHANNEL_ID = "opcontrol_connection"
+        private const val WARNING_CHANNEL_ID = "opcontrol_alerts"
         private const val NOTIFICATION_ID = 1001
+        private const val WARNING_NOTIFICATION_ID = 1002
 
         fun start(context: Context) {
             val intent = Intent(context, ConnectionService::class.java)

@@ -1,0 +1,231 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.ui
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import net.opcontrol.parental.R
+import net.opcontrol.parental.service.DevicePermissions
+import net.opcontrol.parental.service.DeviceSettings
+import net.opcontrol.parental.ui.theme.NightBackground
+import net.opcontrol.parental.ui.theme.NightGold
+import net.opcontrol.parental.ui.theme.NightGreen
+import net.opcontrol.parental.ui.theme.NightMuted
+import net.opcontrol.parental.ui.theme.NightPrimary
+import net.opcontrol.parental.ui.theme.NightSurface
+import net.opcontrol.parental.ui.theme.NightSurfaceVariant
+import net.opcontrol.parental.ui.theme.NightText
+
+@Composable
+fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf(DevicePermissions.status(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            status = DevicePermissions.status(context)
+            delay(600)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NightBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp)
+    ) {
+        if (!firstRun) {
+            TextButton(onClick = onDone) {
+                Text(context.getString(R.string.back), color = NightPrimary)
+            }
+        } else {
+            Spacer(Modifier.height(12.dp))
+        }
+        Text(
+            text = context.getString(R.string.setup_title),
+            color = NightText,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = context.getString(R.string.setup_subtitle),
+            color = NightMuted,
+            fontSize = 15.sp
+        )
+        Spacer(Modifier.height(20.dp))
+
+        SetupItem(
+            title = context.getString(R.string.setup_accessibility_title),
+            body = context.getString(R.string.setup_accessibility_body),
+            done = status.accessibility,
+            buttonText = context.getString(R.string.setup_open_accessibility),
+            onOpen = { DeviceSettings.openAccessibility(context) }
+        )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = NightSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = context.getString(R.string.setup_restricted_title),
+                        color = NightGold,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = context.getString(R.string.setup_restricted_body),
+                        color = NightText,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { DeviceSettings.openAppInfo(context) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NightSurface,
+                            contentColor = NightGold
+                        )
+                    ) {
+                        Text(context.getString(R.string.setup_open_app_info))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        SetupItem(
+            title = context.getString(R.string.setup_usage_title),
+            body = context.getString(R.string.setup_usage_body),
+            done = status.usageAccess,
+            buttonText = context.getString(R.string.setup_open_usage),
+            onOpen = { DeviceSettings.openUsageAccess(context) }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_notifications_title),
+            body = context.getString(R.string.setup_notifications_body),
+            done = status.notifications,
+            buttonText = context.getString(R.string.setup_open_notifications),
+            onOpen = { DeviceSettings.openNotificationSettings(context) }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_battery_title),
+            body = context.getString(R.string.battery_body),
+            done = status.batteryUnrestricted,
+            buttonText = context.getString(R.string.battery_allow),
+            onOpen = { DeviceSettings.requestIgnoreBatteryOptimizations(context) }
+        )
+
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onDone,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NightPrimary,
+                contentColor = NightBackground
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            Text(
+                text = context.getString(
+                    if (firstRun) R.string.setup_continue else R.string.back
+                ),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SetupItem(
+    title: String,
+    body: String,
+    done: Boolean,
+    buttonText: String,
+    onOpen: () -> Unit
+) {
+    val context = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = NightSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    color = NightText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (done) {
+                    Text(
+                        text = "✓ " + context.getString(R.string.setup_done),
+                        color = NightGreen,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Spacer(Modifier.size(1.dp))
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(text = body, color = NightMuted, fontSize = 14.sp)
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onOpen,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NightSurfaceVariant,
+                    contentColor = NightPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(buttonText)
+            }
+        }
+    }
+}

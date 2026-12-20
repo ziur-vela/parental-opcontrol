@@ -4,16 +4,23 @@
 package net.opcontrol.parental.storage
 
 import android.content.Context
+import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import net.opcontrol.parental.core.CredentialRefreshPolicy
 import net.opcontrol.parental.core.DeepLinkParser
 import net.opcontrol.parental.core.EnrollLink
+import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockRuntime
 import net.opcontrol.parental.core.ServerUrl
 import net.opcontrol.parental.core.TimeUtils
+import net.opcontrol.parental.sync.DeviceSyncManager
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
 
 enum class ConnectionState {
@@ -45,7 +52,11 @@ object AppRepository {
     private lateinit var appContext: Context
     private var store: SecureStore? = null
     private var cache: StateCache? = null
+    private var queues: DeviceQueues? = null
     private var initialized = false
+    private val gson = Gson()
+    private val refreshMutex = Mutex()
+    private val lockRuntime = LockRuntime()
 
     private val _enrollment = MutableStateFlow<LocalEnrollment?>(null)
     val enrollment: StateFlow<LocalEnrollment?> = _enrollment
@@ -56,8 +67,25 @@ object AppRepository {
     private val _connection = MutableStateFlow(ConnectionUiState())
     val connection: StateFlow<ConnectionUiState> = _connection
 
+    private val _lockResult = MutableStateFlow<LockEngineResult?>(null)
+    val lockResult: StateFlow<LockEngineResult?> = _lockResult
+
     private val _pendingEnrollLink = MutableStateFlow<EnrollLink?>(null)
     val pendingEnrollLink: StateFlow<EnrollLink?> = _pendingEnrollLink
+
+    private val _setupCompleted = MutableStateFlow(false)
+    val setupCompleted: StateFlow<Boolean> = _setupCompleted
+
+    @Volatile
+    var mainActivityVisible: Boolean = false
+        private set
+    private val _mainActivityVisibleFlow = MutableStateFlow(false)
+    val mainActivityVisibleFlow: StateFlow<Boolean> = _mainActivityVisibleFlow
+
+    fun setMainActivityVisible(visible: Boolean) {
+        mainActivityVisible = visible
+        _mainActivityVisibleFlow.value = visible
+    }
 
     fun init(context: Context) {
         if (initialized) return
@@ -66,8 +94,16 @@ object AppRepository {
             appContext = context.applicationContext
             store = SecureStore(appContext)
             cache = StateCache(appContext)
+            queues = DeviceQueues(appContext)
             _enrollment.value = store?.loadEnrollment()
-            _deviceState.value = cache?.load()
+            val cached = cache?.load()
+            _deviceState.value = cached
+            if (cached != null) {
+                lockRuntime.initialize(cached)
+                _lockResult.value = lockRuntime.compute(Instant.now())
+            }
+            val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            _setupCompleted.value = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
             initialized = true
         }
     }
@@ -87,15 +123,30 @@ object AppRepository {
 
     fun updateDeviceState(state: DeviceStateDto) {
         if (!isEnrolled()) return
-        _deviceState.value = state
-        cache?.save(state)
-        val childName = state.childName?.trim()
+        val before = lockRuntime.deviceState()
+        lockRuntime.applyServerState(state)
+        var effective = state
+        val pending = pendingOverrideRequests()
+        if (pending.isNotEmpty()) {
+            val last = pending.last()
+            if (!serverReflectsOverride(state, before, last)) {
+                var replayed: DeviceStateDto? = null
+                for (request in pending) {
+                    replayed = lockRuntime.applyLocalOverride(request.option, request.minutes, Instant.now())
+                }
+                if (replayed != null) effective = replayed
+            }
+        }
+        _deviceState.value = effective
+        cache?.save(effective)
+        val childName = effective.childName?.trim()
         val current = _enrollment.value
         if (!childName.isNullOrEmpty() && current != null && current.childName != childName) {
             val updated = current.copy(childName = childName)
             store?.saveEnrollment(updated)
             _enrollment.value = updated
         }
+        _lockResult.value = lockRuntime.compute(Instant.now())
     }
 
     fun setConnection(state: ConnectionState, heartbeatUtc: Instant? = null) {
@@ -104,6 +155,118 @@ object AppRepository {
             state = state,
             lastHeartbeatUtc = heartbeatUtc ?: previous.lastHeartbeatUtc
         )
+    }
+
+    fun tickLock(nowUtc: Instant = Instant.now()): LockEngineResult? {
+        if (!isEnrolled()) return null
+        val result = lockRuntime.compute(nowUtc)
+        _lockResult.value = result
+        return result
+    }
+
+    fun currentLockResult(nowUtc: Instant = Instant.now()): LockEngineResult? =
+        if (!isEnrolled()) null else lockRuntime.compute(nowUtc)
+
+    fun addLocalUsage(
+        id: String,
+        identity: String,
+        seconds: Int,
+        alwaysAllowed: Boolean,
+        countsTowardLimit: Boolean
+    ) {
+        if (!isEnrolled()) return
+        lockRuntime.addLocalUsage(id, identity, seconds, alwaysAllowed, countsTowardLimit)
+    }
+
+    fun applyLockOverride(option: String, minutes: Int?, nowUtc: Instant = Instant.now()): LockEngineResult? {
+        if (!isEnrolled()) return null
+        val updated = lockRuntime.applyLocalOverride(option, minutes, nowUtc) ?: return null
+        _deviceState.value = updated
+        cache?.save(updated)
+        queues?.override?.append(DeviceOverrideRequest(option, minutes, nowUtc.toString()))
+        val result = lockRuntime.compute(nowUtc)
+        _lockResult.value = result
+        DeviceSyncManager.kick()
+        return result
+    }
+
+    private fun persistentStateReflects(server: DeviceStateDto, before: DeviceStateDto?, request: DeviceOverrideRequest): Boolean {
+        if (before == null) return false
+        val tolerance = Duration.ofSeconds(5)
+        return when (request.option) {
+            "unlock-until-next" -> {
+                val serverStart = TimeUtils.parseServerInstant(server.unlockStartUtc)
+                val serverUntil = TimeUtils.parseServerInstant(server.unlockUntilUtc)
+                val localStart = TimeUtils.parseServerInstant(before.unlockStartUtc)
+                val localUntil = TimeUtils.parseServerInstant(before.unlockUntilUtc)
+                serverStart != null && serverUntil != null && localStart != null && localUntil != null &&
+                    Duration.between(serverStart, localStart).abs() <= tolerance &&
+                    Duration.between(serverUntil, localUntil).abs() <= tolerance
+            }
+            "bonus" -> {
+                val serverStart = TimeUtils.parseServerInstant(server.bonusStartUtc)
+                val serverUntil = TimeUtils.parseServerInstant(server.bonusUntilUtc)
+                val localStart = TimeUtils.parseServerInstant(before.bonusStartUtc)
+                val localUntil = TimeUtils.parseServerInstant(before.bonusUntilUtc)
+                serverStart != null && serverUntil != null && localStart != null && localUntil != null &&
+                    Duration.between(serverStart, localStart).abs() <= tolerance &&
+                    Duration.between(serverUntil, localUntil).abs() <= tolerance
+            }
+            else -> true
+        }
+    }
+
+    private fun serverReflectsOverride(server: DeviceStateDto, before: DeviceStateDto?, last: DeviceOverrideRequest): Boolean =
+        persistentStateReflects(server, before, last)
+
+    private fun pendingOverrideRequests(): List<DeviceOverrideRequest> {
+        val lines = queues?.override?.readLines(200).orEmpty()
+        val result = mutableListOf<DeviceOverrideRequest>()
+        for (line in lines) {
+            try {
+                gson.fromJson(line, DeviceOverrideRequest::class.java)?.let { result.add(it) }
+            } catch (_: Exception) {
+            }
+        }
+        return result
+    }
+
+    fun readOverrideLines(max: Int = 500): List<String> = queues?.override?.readLines(max).orEmpty()
+    fun removeOverrideLines(count: Int) { queues?.override?.removeFirst(count) }
+    fun readUsageLines(max: Int = 2000): List<String> = queues?.usage?.readLines(max).orEmpty()
+    fun removeUsageLines(count: Int) { queues?.usage?.removeFirst(count) }
+    fun readTamperLines(max: Int = 500): List<String> = queues?.tamper?.readLines(max).orEmpty()
+    fun removeTamperLines(count: Int) { queues?.tamper?.removeFirst(count) }
+
+    fun appendUsageInterval(interval: UsageIntervalDto) {
+        if (!isEnrolled()) return
+        queues?.usage?.append(interval)
+    }
+
+    fun enqueueTamper(event: TamperEventDto) {
+        if (!isEnrolled()) return
+        queues?.tamper?.append(event)
+        DeviceSyncManager.kick()
+    }
+
+    fun setupCompleted(): Boolean = _setupCompleted.value
+
+    fun completeSetup(accessibilityEnabled: Boolean) {
+        _setupCompleted.value = true
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SETUP_COMPLETED, true)
+            .putBoolean(KEY_ACCESSIBILITY_ARMED, accessibilityEnabled)
+            .apply()
+    }
+
+    fun isAccessibilityArmed(): Boolean =
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ACCESSIBILITY_ARMED, false)
+
+    fun setAccessibilityArmed(armed: Boolean) {
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ACCESSIBILITY_ARMED, armed)
+            .apply()
     }
 
     suspend fun enroll(serverInput: String, codeInput: String, deviceNameInput: String): EnrollResult =
@@ -159,38 +322,57 @@ object AppRepository {
             }
         }
 
-    suspend fun refreshCredentialIfDue(): Boolean = withContext(Dispatchers.IO) {
-        val current = _enrollment.value ?: return@withContext false
-        val expires = TimeUtils.parseServerInstant(current.credentialExpiresUtc)
-        val lastRefresh = TimeUtils.parseServerInstant(current.lastRefreshUtc)
-        if (!CredentialRefreshPolicy.shouldRefresh(expires, lastRefresh, Instant.now())) return@withContext false
+    suspend fun refreshCredentialIfDue(): Boolean = refreshCredentialInternal(force = false)
 
-        val refreshed = try {
-            EnrollmentApi.refresh(current.serverUrl, current.credential)
-        } catch (_: Exception) {
-            null
+    suspend fun forceRefreshCredential(): Boolean = refreshCredentialInternal(force = true)
+
+    private suspend fun refreshCredentialInternal(force: Boolean): Boolean = withContext(Dispatchers.IO) {
+        refreshMutex.withLock {
+            val current = _enrollment.value ?: return@withLock false
+            if (!force) {
+                val expires = TimeUtils.parseServerInstant(current.credentialExpiresUtc)
+                val lastRefresh = TimeUtils.parseServerInstant(current.lastRefreshUtc)
+                if (!CredentialRefreshPolicy.shouldRefresh(expires, lastRefresh, Instant.now())) {
+                    return@withLock false
+                }
+            }
+
+            val refreshed = try {
+                EnrollmentApi.refresh(current.serverUrl, current.credential)
+            } catch (_: Exception) {
+                null
+            }
+            val credential = refreshed?.credential
+            val expiresUtc = refreshed?.credentialExpiresUtc
+            if (credential.isNullOrBlank() || expiresUtc.isNullOrBlank()) return@withLock false
+
+            val updated = current.copy(
+                credential = credential,
+                credentialExpiresUtc = expiresUtc,
+                lastRefreshUtc = Instant.now().toString()
+            )
+            store?.saveEnrollment(updated)
+            _enrollment.value = updated
+            true
         }
-        val credential = refreshed?.credential
-        val expiresUtc = refreshed?.credentialExpiresUtc
-        if (credential.isNullOrBlank() || expiresUtc.isNullOrBlank()) return@withContext false
-
-        val updated = current.copy(
-            credential = credential,
-            credentialExpiresUtc = expiresUtc,
-            lastRefreshUtc = Instant.now().toString()
-        )
-        store?.saveEnrollment(updated)
-        _enrollment.value = updated
-        true
     }
 
     fun unenroll() {
         store?.clearEnrollment()
         cache?.clear()
+        queues?.clearAll()
+        lockRuntime.clear()
         _enrollment.value = null
         _deviceState.value = null
+        _lockResult.value = null
         _pendingEnrollLink.value = null
         _connection.value = ConnectionUiState()
+        _setupCompleted.value = false
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_SETUP_COMPLETED)
+            .remove(KEY_ACCESSIBILITY_ARMED)
+            .apply()
+        appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     fun batteryPromptDone(): Boolean =
@@ -202,4 +384,6 @@ object AppRepository {
     }
 
     private const val APP_PREFS = "opcontrol_prefs"
+    private const val KEY_SETUP_COMPLETED = "setup_completed"
+    private const val KEY_ACCESSIBILITY_ARMED = "accessibility_armed"
 }

@@ -1,0 +1,210 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.core
+
+import net.opcontrol.parental.storage.AppDailyUsageDto
+import net.opcontrol.parental.storage.DailyLimitDto
+import net.opcontrol.parental.storage.DeviceStateDto
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+
+/** Port of PolicyRules helpers used on the device for always-allowed apps. */
+object PolicyRules {
+    fun isAppAlwaysAllowed(state: DeviceStateDto?, identity: String): Boolean {
+        val normalized = identity.trim().lowercase(Locale.ROOT)
+        if (normalized.isEmpty()) return false
+        return state?.appRules.orEmpty().any { rule ->
+            rule.alwaysAllowed == true && matchesApp(rule.appIdentity, normalized)
+        }
+    }
+
+    fun matchesApp(ruleIdentity: String?, identity: String): Boolean {
+        val rule = ruleIdentity?.trim()?.lowercase(Locale.ROOT) ?: return false
+        if (rule.startsWith("path:")) return false
+        return identity.trim().equals(rule, ignoreCase = true)
+    }
+}
+
+/**
+ * Local port of the Windows LockRuntime: merges local active usage into the server
+ * state, applies local overrides immediately, and evaluates the shared lock engine.
+ */
+class LockRuntime(
+    private val nowProvider: () -> Instant = { Instant.now() },
+    private val zoneProvider: () -> ZoneId = { ZoneId.systemDefault() }
+) {
+    private var state: DeviceStateDto? = null
+    private var serverUsedSeconds: Int = 0
+    private var localActiveSeconds: Int = 0
+    private val appliedUsageIds = HashSet<String>()
+    private val localAppSeconds = LinkedHashMap<String, Pair<String, Int>>()
+
+    @Synchronized
+    fun initialize(state: DeviceStateDto) {
+        this.state = state
+        serverUsedSeconds = state.dailyLimit?.usedTodaySeconds ?: 0
+        localActiveSeconds = 0
+        appliedUsageIds.clear()
+        localAppSeconds.clear()
+    }
+
+    @Synchronized
+    fun applyServerState(state: DeviceStateDto) {
+        val previous = this.state?.dailyLimit
+        val next = state.dailyLimit
+        val sameDay = previous != null && next != null && previous.dayStartUtc == next.dayStartUtc
+        val localUsed = serverUsedSeconds + localActiveSeconds
+        val serverUsed = next?.usedTodaySeconds ?: 0
+        localActiveSeconds = if (sameDay) (localUsed - serverUsed).coerceAtLeast(0) else 0
+        serverUsedSeconds = serverUsed
+        if (!sameDay) appliedUsageIds.clear()
+        this.state = state
+        localAppSeconds.clear()
+    }
+
+    @Synchronized
+    fun deviceState(): DeviceStateDto? = state
+
+    @Synchronized
+    fun clear() {
+        state = null
+        serverUsedSeconds = 0
+        localActiveSeconds = 0
+        appliedUsageIds.clear()
+        localAppSeconds.clear()
+    }
+
+    @Synchronized
+    fun applyLocalOverride(option: String, minutes: Int?, nowUtc: Instant = nowProvider()): DeviceStateDto? {
+        val current = state ?: return null
+        val updated = when (option) {
+            "unlock-until-next" -> {
+                val until = LockRules.nextLockCycleUtc(
+                    current.schedules.orEmpty(), zoneProvider(), nowUtc, current.dailyLimit
+                )
+                current.copy(
+                    manualLock = false,
+                    unlockStartUtc = nowUtc.toString(),
+                    unlockUntilUtc = until.toString(),
+                    bonusStartUtc = null,
+                    bonusUntilUtc = null,
+                    bonusMinutes = null
+                )
+            }
+            "bonus" -> {
+                val bonusMinutes = (minutes ?: 15).coerceIn(1, 1440)
+                val (start, end) = LockEngine.extendBonus(
+                    TimeUtils.parseServerInstant(current.bonusStartUtc),
+                    TimeUtils.parseServerInstant(current.bonusUntilUtc),
+                    nowUtc,
+                    bonusMinutes
+                )
+                current.copy(
+                    manualLock = false,
+                    unlockStartUtc = null,
+                    unlockUntilUtc = null,
+                    bonusStartUtc = start.toString(),
+                    bonusUntilUtc = end.toString(),
+                    bonusMinutes = bonusMinutes
+                )
+            }
+            else -> return current
+        }
+        state = updated
+        return updated
+    }
+
+    @Synchronized
+    fun addLocalUsage(
+        id: String,
+        identity: String,
+        seconds: Int,
+        alwaysAllowed: Boolean,
+        countsTowardLimit: Boolean
+    ) {
+        if (seconds <= 0) return
+        if (id.isNotEmpty() && !appliedUsageIds.add(id)) return
+        if (countsTowardLimit) localActiveSeconds += seconds
+        if (identity.isNotBlank()) {
+            val key = identity.trim().lowercase(Locale.ROOT)
+            val existing = localAppSeconds[key]
+            localAppSeconds[key] = (existing?.first ?: identity) to ((existing?.second ?: 0) + seconds)
+        } else if (alwaysAllowed) {
+            // no-op: only keeps parity with the Windows runtime shape
+        }
+    }
+
+    @Synchronized
+    fun compute(nowUtc: Instant = nowProvider()): LockEngineResult? {
+        val current = state ?: return null
+        val adjusted = adjustedStateLocked(nowUtc)
+        return LockEngine.evaluate(
+            LockEngineInput(
+                adjusted.manualLock == true,
+                TimeUtils.parseServerInstant(adjusted.unlockStartUtc),
+                TimeUtils.parseServerInstant(adjusted.unlockUntilUtc),
+                TimeUtils.parseServerInstant(adjusted.bonusStartUtc),
+                TimeUtils.parseServerInstant(adjusted.bonusUntilUtc),
+                adjusted.bonusMinutes,
+                adjusted.schedules.orEmpty(),
+                adjusted.dailyLimit,
+                nowUtc,
+                zoneProvider()
+            )
+        )
+    }
+
+    private fun adjustedStateLocked(nowUtc: Instant): DeviceStateDto {
+        val original = state!!
+        var baseState = original
+        var daily: DailyLimitDto? = original.dailyLimit
+        while (daily != null) {
+            val dayEnd = TimeUtils.parseServerInstant(daily.dayEndUtc) ?: break
+            if (nowUtc.isBefore(dayEnd)) break
+            val tomorrow = daily.tomorrowMinutes ?: daily.todayMinutes
+            daily = daily.copy(
+                todayMinutes = tomorrow,
+                tomorrowMinutes = tomorrow,
+                usedTodaySeconds = 0,
+                dayStartUtc = dayEnd.toString(),
+                dayEndUtc = dayEnd.plusSeconds(86_400).toString()
+            )
+            baseState = baseState.copy(dailyLimit = daily, appUsage = emptyList())
+            serverUsedSeconds = 0
+            localActiveSeconds = 0
+            appliedUsageIds.clear()
+            localAppSeconds.clear()
+        }
+        if (baseState !== original) state = baseState
+        if (daily != null) {
+            val used = maxOf(serverUsedSeconds + localActiveSeconds, (daily.usedTodaySeconds ?: 0).coerceAtLeast(0))
+            daily = daily.copy(usedTodaySeconds = used)
+        }
+
+        val usage = (baseState.appUsage ?: emptyList()).toMutableList()
+        for ((key, pair) in localAppSeconds) {
+            val (identity, seconds) = pair
+            val index = usage.indexOfFirst { (it.identity ?: "").trim().equals(key, ignoreCase = true) }
+            if (index >= 0) {
+                val existing = usage[index]
+                usage[index] = existing.copy(usedTodaySeconds = (existing.usedTodaySeconds ?: 0) + seconds)
+            } else {
+                val rule = baseState.appRules.orEmpty().firstOrNull {
+                    PolicyRules.matchesApp(it.appIdentity, identity)
+                }
+                usage.add(
+                    AppDailyUsageDto(
+                        identity = identity,
+                        usedTodaySeconds = seconds,
+                        limitMinutes = rule?.dailyLimitMinutes,
+                        alwaysAllowed = rule?.alwaysAllowed == true
+                    )
+                )
+            }
+        }
+
+        return baseState.copy(dailyLimit = daily, appUsage = usage)
+    }
+}

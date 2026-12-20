@@ -4,9 +4,6 @@
 package net.opcontrol.parental
 
 import net.opcontrol.parental.core.CredentialRefreshPolicy
-import net.opcontrol.parental.core.DailyLimitCalc
-import net.opcontrol.parental.core.LockEvaluation
-import net.opcontrol.parental.core.SkeletonLockStateEvaluator
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.storage.DailyLimitDto
 import net.opcontrol.parental.storage.DeviceStateDto
@@ -20,57 +17,6 @@ import java.time.Instant
 
 class CoreLogicTest {
     private val now = Instant.parse("2026-12-19T12:00:00Z")
-
-    @Test
-    fun manualLockWins() {
-        val state = DeviceStateDto(
-            manualLock = true,
-            bonusUntilUtc = now.plusSeconds(600).toString()
-        )
-        val result = SkeletonLockStateEvaluator().evaluate(state, now)
-        assertEquals(LockEvaluation.Locked(manual = true), result)
-    }
-
-    @Test
-    fun activeBonusAndUnlockUseCountdownTargets() {
-        val bonusUntil = now.plusSeconds(300)
-        val bonus = SkeletonLockStateEvaluator().evaluate(
-            DeviceStateDto(bonusUntilUtc = bonusUntil.toString(), bonusMinutes = 15),
-            now
-        )
-        assertEquals(LockEvaluation.Bonus(bonusUntil, 15), bonus)
-
-        val unlockUntil = now.plusSeconds(120)
-        val unlock = SkeletonLockStateEvaluator().evaluate(
-            DeviceStateDto(unlockUntilUtc = unlockUntil.toString()),
-            now
-        )
-        assertEquals(LockEvaluation.UnlockedUntil(unlockUntil), unlock)
-    }
-
-    @Test
-    fun expiredBonusFallsBackToFree() {
-        val result = SkeletonLockStateEvaluator().evaluate(
-            DeviceStateDto(bonusUntilUtc = now.minusSeconds(1).toString()),
-            now
-        )
-        assertEquals(LockEvaluation.Free, result)
-    }
-
-    @Test
-    fun dailyLimitRemainingMatchesServerRules() {
-        val limit = DailyLimitDto(
-            enabled = true,
-            todayMinutes = 60,
-            usedTodaySeconds = 1500,
-            dayStartUtc = now.minusSeconds(3600).toString(),
-            dayEndUtc = now.plusSeconds(3600).toString()
-        )
-        assertEquals(2100, DailyLimitCalc.remainingSeconds(limit, now))
-        assertEquals(3600, DailyLimitCalc.remainingSeconds(limit, now.plusSeconds(7200)))
-        assertNull(DailyLimitCalc.remainingSeconds(limit.copy(enabled = false), now))
-        assertNull(DailyLimitCalc.remainingSeconds(null, now))
-    }
 
     @Test
     fun credentialRefreshPolicy() {
