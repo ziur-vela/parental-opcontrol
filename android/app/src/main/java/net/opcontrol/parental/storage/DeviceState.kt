@@ -41,6 +41,39 @@ data class AppDailyUsageDto(
     val alwaysAllowed: Boolean? = null
 )
 
+data class WebsiteRuleDto(
+    val id: String? = null,
+    val domain: String? = null,
+    val isBlocked: Boolean? = null,
+    val mode: Int? = null,
+    val scheduleId: String? = null,
+    val updatedUtc: String? = null
+)
+
+data class ItemBonusDto(
+    val ruleType: String? = null,
+    val identity: String? = null,
+    val untilUtc: String? = null,
+    val minutes: Int? = null
+)
+
+data class CategoryToggleDto(
+    val key: String? = null,
+    val name: String? = null,
+    val enabled: Boolean? = null,
+    val version: Int? = null
+)
+
+data class CategoryDeltaDto(
+    val key: String? = null,
+    val name: String? = null,
+    val version: Int? = null,
+    val previousVersion: Int? = null,
+    val added: List<String>? = null,
+    val removed: List<String>? = null,
+    val reset: Boolean? = null
+)
+
 data class DeviceStateDto(
     val childId: String? = null,
     val childName: String? = null,
@@ -53,10 +86,10 @@ data class DeviceStateDto(
     val bonusMinutes: Int? = null,
     val overridePinHash: String? = null,
     val schedules: List<ScheduleDto>? = null,
-    val websiteRules: List<Any?>? = null,
+    val websiteRules: List<WebsiteRuleDto>? = null,
     val appRules: List<AppRuleDto>? = null,
-    val itemBonuses: List<Any?>? = null,
-    val categories: List<Any?>? = null,
+    val itemBonuses: List<ItemBonusDto>? = null,
+    val categories: List<CategoryToggleDto>? = null,
     val serverUtc: String? = null,
     val appUsage: List<AppDailyUsageDto>? = null,
     val dailyLimit: DailyLimitDto? = null,
@@ -118,4 +151,28 @@ data class DeviceOverrideRequest(
     val option: String,
     val minutes: Int? = null,
     val appliedUtc: String? = null
+)
+
+data class VisitEventDto(
+    val domain: String,
+    val visitedUtc: String,
+    val blocked: Boolean,
+    val blockReason: String? = null,
+    val lookups: Int = 1,
+    val host: String? = null
+)
+
+data class VisitBatchRequest(
+    val visits: List<VisitEventDto>
+)
+
+data class BlockEventDto(
+    val ruleType: String,
+    val identity: String,
+    val displayName: String,
+    val occurredUtc: String
+)
+
+data class BlockEventRequest(
+    val events: List<BlockEventDto>
 )

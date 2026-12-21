@@ -3,7 +3,11 @@
 
 package net.opcontrol.parental.ui
 
+import android.app.Activity
+import android.net.VpnService
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,6 +42,7 @@ import kotlinx.coroutines.delay
 import net.opcontrol.parental.R
 import net.opcontrol.parental.service.DevicePermissions
 import net.opcontrol.parental.service.DeviceSettings
+import net.opcontrol.parental.service.DnsVpnService
 import net.opcontrol.parental.ui.theme.NightBackground
 import net.opcontrol.parental.ui.theme.NightGold
 import net.opcontrol.parental.ui.theme.NightGreen
@@ -51,6 +56,13 @@ import net.opcontrol.parental.ui.theme.NightText
 fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(DevicePermissions.status(context)) }
+    val vpnConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            DnsVpnService.start(context.applicationContext)
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             status = DevicePermissions.status(context)
@@ -148,6 +160,44 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             done = status.batteryUnrestricted,
             buttonText = context.getString(R.string.battery_allow),
             onOpen = { DeviceSettings.requestIgnoreBatteryOptimizations(context) }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_vpn_title),
+            body = context.getString(R.string.setup_vpn_body),
+            done = status.vpnActive && status.vpnConsent,
+            buttonText = context.getString(R.string.setup_open_vpn),
+            onOpen = {
+                val appContext = context.applicationContext
+                val prepare = try {
+                    VpnService.prepare(appContext)
+                } catch (_: Exception) {
+                    null
+                }
+                if (prepare != null) {
+                    try {
+                        vpnConsentLauncher.launch(prepare)
+                    } catch (_: Exception) {
+                    }
+                } else {
+                    DnsVpnService.start(appContext)
+                }
+            }
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            SetupItem(
+                title = context.getString(R.string.setup_private_dns_title),
+                body = context.getString(R.string.setup_private_dns_body),
+                done = status.privateDnsOk,
+                buttonText = context.getString(R.string.setup_open_private_dns),
+                onOpen = { DeviceSettings.openPrivateDnsSettings(context) }
+            )
+        }
+        SetupItem(
+            title = context.getString(R.string.setup_always_on_title),
+            body = context.getString(R.string.setup_always_on_body),
+            done = status.alwaysOnVpn,
+            buttonText = context.getString(R.string.setup_open_always_on),
+            onOpen = { DeviceSettings.openVpnSettings(context) }
         )
 
         Spacer(Modifier.height(20.dp))

@@ -86,6 +86,7 @@ class ConnectionService : Service() {
         if (tickerJob?.isActive != true) {
             tickerJob = scope.launch { runTicker() }
         }
+        DnsVpnService.ensureStarted(applicationContext)
         DeviceSyncManager.kick()
         return START_STICKY
     }
@@ -109,9 +110,11 @@ class ConnectionService : Service() {
             if (Duration.between(lastTamperCheck, now).seconds >= 5) {
                 lastTamperCheck = now
                 checkAccessibilityTamper(now)
+                checkPrivateDnsTamper(now)
             }
             if (Duration.between(lastSyncKick, now).seconds >= 15) {
                 lastSyncKick = now
+                DnsVpnService.ensureStarted(applicationContext)
                 DeviceSyncManager.kick()
             }
             delay(1000)
@@ -171,6 +174,29 @@ class ConnectionService : Service() {
         } else if (AppRepository.isAccessibilityArmed()) {
             AppRepository.setAccessibilityArmed(false)
             AppRepository.enqueueTamper(TamperEventDto("accessibility-disabled", null, now.toString()))
+        }
+    }
+
+    private fun checkPrivateDnsTamper(now: Instant) {
+        if (!AppRepository.setupCompleted()) return
+        val previous = AppRepository.lastPrivateDnsHostname()
+        val mode = DevicePermissions.privateDnsMode(applicationContext)
+        if (mode == "off") {
+            if (previous.isNotEmpty()) AppRepository.setLastPrivateDnsHostname("")
+            return
+        }
+        val status = DevicePermissions.privateDnsStatus(applicationContext)
+        if (!status.active) return
+        val hostname = status.serverName?.takeIf { it.isNotBlank() }
+        if (hostname.isNullOrBlank()) {
+            if (previous.isNotEmpty()) AppRepository.setLastPrivateDnsHostname("")
+            return
+        }
+        if (hostname != previous) {
+            AppRepository.setLastPrivateDnsHostname(hostname)
+            AppRepository.enqueueTamper(
+                TamperEventDto("dns-settings-changed", "private-dns:$hostname", now.toString())
+            )
         }
     }
 
@@ -351,6 +377,7 @@ class ConnectionService : Service() {
             manager.notify(NOTIFICATION_ID, buildNotification())
         } catch (_: Exception) {
         }
+        DnsVpnService.refreshNotification()
     }
 
     private fun buildNotification(): Notification {

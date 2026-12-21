@@ -112,8 +112,23 @@
     <string name="setup_required_title">Setup needs attention</string>
     <string name="setup_restricted_body">If Android will not let you turn on Accessibility, open App info, tap the three-dot menu and choose Allow restricted settings. Then return and try again.</string>
     <string name="setup_restricted_title">Android 13 and newer: Restricted settings</string>
-    <string name="setup_subtitle">Four steps to make the lock screen and screen time work. Each button opens the exact settings screen.</string>
+    <string name="setup_subtitle">These steps make the lock screen, screen time and website filter work. Each button opens the exact settings screen.</string>
     <string name="setup_title">Finish setup</string>
     <string name="setup_usage_body">Counts screen time per app. If it is off, screen time is counted device-wide.</string>
     <string name="setup_usage_title">Usage access</string>
+    <string name="setup_vpn_title">Website filter (VPN)</string>
+    <string name="setup_vpn_body">Allow the one-time VPN connection so the app can filter website names on this device.</string>
+    <string name="setup_open_vpn">Turn on website filter</string>
+    <string name="setup_private_dns_title">Private DNS</string>
+    <string name="setup_private_dns_body">Set Private DNS to Off or Automatic so the website filter can see DNS requests.</string>
+    <string name="setup_open_private_dns">Open Private DNS settings</string>
+    <string name="setup_always_on_title">Always-on VPN</string>
+    <string name="setup_always_on_body">Turn on Always-on VPN for Parental OpControl and Block connections without VPN so the filter cannot be turned off.</string>
+    <string name="setup_open_always_on">Open VPN settings</string>
+    <string name="vpn_channel_name">Website filter</string>
+    <string name="vpn_notification_title">Website filter is active</string>
+    <string name="vpn_notification_text">Blocking websites according to family rules</string>
+    <string name="website_blocked">Website blocked: %1$s</string>
+    <string name="website_filter_active">Websites: filter active</string>
+    <string name="website_filter_inactive">Websites: filter off</string>
 </resources>

@@ -8,12 +8,76 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.VpnService
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import net.opcontrol.parental.storage.AppRepository
 
 object DevicePermissions {
+    data class PrivateDnsStatus(val active: Boolean, val serverName: String?)
+
+    fun privateDnsStatus(context: Context): PrivateDnsStatus {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return PrivateDnsStatus(false, null)
+        return try {
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+                ?: return PrivateDnsStatus(false, null)
+            var active = false
+            var serverName: String? = null
+            for (network in manager.allNetworks) {
+                val capabilities = manager.getNetworkCapabilities(network)
+                if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) continue
+                val properties = manager.getLinkProperties(network) ?: continue
+                if (properties.isPrivateDnsActive) {
+                    active = true
+                    val name = properties.privateDnsServerName
+                    if (!name.isNullOrBlank()) serverName = name
+                }
+            }
+            PrivateDnsStatus(active, serverName)
+        } catch (_: Exception) {
+            PrivateDnsStatus(false, null)
+        }
+    }
+
+    fun privateDnsMode(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return try {
+            Settings.Global.getString(
+                context.applicationContext.contentResolver,
+                "private_dns_mode"
+            )?.lowercase()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isPrivateDnsHostname(context: Context): Boolean {
+        val status = privateDnsStatus(context)
+        return status.active && !status.serverName.isNullOrBlank()
+    }
+
+    fun hasVpnConsent(context: Context): Boolean {
+        return try {
+            VpnService.prepare(context.applicationContext) == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isAlwaysOnVpnEnabled(context: Context): Boolean {
+        return try {
+            val resolver = context.applicationContext.contentResolver
+            val app = Settings.Secure.getString(resolver, "always_on_vpn_app")
+            val lockdown = Settings.Secure.getString(resolver, "always_on_vpn_lockdown")
+            app == context.packageName && (lockdown == "1" || lockdown.equals("true", ignoreCase = true))
+        } catch (_: Exception) {
+            false
+        }
+    }
     fun isAccessibilityEnabled(context: Context): Boolean {
         val expected = ComponentName(context, LockAccessibilityService::class.java).flattenToString()
         val expectedShort = ComponentName(context, LockAccessibilityService::class.java).flattenToShortString()
@@ -64,21 +128,41 @@ object DevicePermissions {
         val accessibility: Boolean,
         val usageAccess: Boolean,
         val notifications: Boolean,
-        val batteryUnrestricted: Boolean
+        val batteryUnrestricted: Boolean,
+        val vpnActive: Boolean,
+        val vpnConsent: Boolean,
+        val privateDnsOk: Boolean,
+        val privateDnsHostname: String?,
+        val alwaysOnVpn: Boolean
     ) {
-        val allDone: Boolean get() = accessibility && usageAccess && notifications && batteryUnrestricted
+        val allDone: Boolean
+            get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
+                vpnActive && privateDnsOk && alwaysOnVpn
         val missingRequired: List<String> get() = buildList {
             if (!accessibility) add("accessibility")
             if (!usageAccess) add("usage")
             if (!notifications) add("notifications")
             if (!batteryUnrestricted) add("battery")
+            if (!vpnActive) add("vpn")
+            if (!privateDnsOk) add("privateDns")
+            if (!alwaysOnVpn) add("alwaysOnVpn")
         }
     }
 
-    fun status(context: Context): SetupStatus = SetupStatus(
-        accessibility = isAccessibilityEnabled(context),
-        usageAccess = hasUsageAccess(context),
-        notifications = hasNotificationPermission(context),
-        batteryUnrestricted = isIgnoringBatteryOptimizations(context)
-    )
+    fun status(context: Context): SetupStatus {
+        val privateDns = privateDnsStatus(context)
+        val privateDnsOk = !(privateDns.active && !privateDns.serverName.isNullOrBlank())
+        val vpnConsent = hasVpnConsent(context)
+        return SetupStatus(
+            accessibility = isAccessibilityEnabled(context),
+            usageAccess = hasUsageAccess(context),
+            notifications = hasNotificationPermission(context),
+            batteryUnrestricted = isIgnoringBatteryOptimizations(context),
+            vpnActive = AppRepository.vpnActive.value,
+            vpnConsent = vpnConsent,
+            privateDnsOk = privateDnsOk,
+            privateDnsHostname = privateDns.serverName,
+            alwaysOnVpn = isAlwaysOnVpnEnabled(context)
+        )
+    }
 }

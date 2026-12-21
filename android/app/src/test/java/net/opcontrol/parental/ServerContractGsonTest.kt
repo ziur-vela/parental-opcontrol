@@ -70,6 +70,46 @@ class ServerContractGsonTest {
     }
 
     @Test
+    fun website_rules_item_bonuses_and_categories_map_into_typed_dtos() {
+        val json = """
+            {
+              "childId": "11111111-1111-1111-1111-111111111111",
+              "childName": "Emma",
+              "manualLock": false,
+              "schedules": [],
+              "websiteRules": [
+                {"id":"55555555-5555-5555-5555-555555555555","domain":"youtube.com","isBlocked":true,"mode":1,"scheduleId":"22222222-2222-2222-2222-222222222222","updatedUtc":"2026-10-19T00:00:00Z"},
+                {"id":"66666666-6666-6666-6666-666666666666","domain":"classroom.google.com","isBlocked":false,"mode":0,"scheduleId":null,"updatedUtc":"2026-10-19T00:00:00Z"}
+              ],
+              "appRules": [],
+              "itemBonuses": [
+                {"ruleType":"site","identity":"youtube.com","untilUtc":"2026-10-19T15:00:00Z","minutes":15}
+              ],
+              "categories": [
+                {"key":"adult","name":"Adult","enabled":true,"version":7}
+              ],
+              "serverUtc": "2026-10-19T14:00:00Z"
+            }
+        """.trimIndent()
+        val state = gson.fromJson(json, DeviceStateDto::class.java)
+        assertNotNull(state)
+        val rule = state.websiteRules!!.first()
+        assertEquals("youtube.com", rule.domain)
+        assertEquals(true, rule.isBlocked)
+        assertEquals(1, rule.mode)
+        assertEquals("22222222-2222-2222-2222-222222222222", rule.scheduleId)
+        assertFalse(state.websiteRules!![1].isBlocked == true)
+        val bonus = state.itemBonuses!!.single()
+        assertEquals("site", bonus.ruleType)
+        assertEquals("youtube.com", bonus.identity)
+        assertEquals(15, bonus.minutes)
+        val category = state.categories!!.single()
+        assertEquals("adult", category.key)
+        assertEquals(true, category.enabled)
+        assertEquals(7, category.version)
+    }
+
+    @Test
     fun request_dtos_serialize_camel_case_for_device_endpoints() {
         val usage = gson.toJson(
             UsageIntervalDto(
@@ -90,5 +130,28 @@ class ServerContractGsonTest {
         assertTrue(override.contains("\"option\":\"bonus\""))
         assertTrue(override.contains("\"minutes\":30"))
         assertTrue(override.contains("\"appliedUtc\":\"2026-10-19T14:00:00Z\""))
+
+        val visit = gson.toJson(
+            net.opcontrol.parental.storage.VisitEventDto(
+                domain = "youtube.com",
+                visitedUtc = "2026-10-19T14:00:00Z",
+                blocked = true,
+                blockReason = "rule:always",
+                lookups = 1,
+                host = "www.youtube.com"
+            )
+        )
+        assertTrue(visit.contains("\"domain\":\"youtube.com\""))
+        assertTrue(visit.contains("\"visitedUtc\":\"2026-10-19T14:00:00Z\""))
+        assertTrue(visit.contains("\"blocked\":true"))
+        assertTrue(visit.contains("\"blockReason\":\"rule:always\""))
+        assertTrue(visit.contains("\"host\":\"www.youtube.com\""))
+
+        val event = gson.toJson(
+            net.opcontrol.parental.storage.BlockEventDto("site", "youtube.com", "www.youtube.com", "2026-10-19T14:00:00Z")
+        )
+        assertTrue(event.contains("\"ruleType\":\"site\""))
+        assertTrue(event.contains("\"identity\":\"youtube.com\""))
+        assertTrue(event.contains("\"displayName\":\"www.youtube.com\""))
     }
 }

@@ -106,7 +106,9 @@ public sealed class LockService
         var dailyLimit = await _usage.BuildDailyLimitAsync(familyId, childId, tz, now, ct);
         var appUsage = await _usage.AppUsageTodayAsync(familyId, childId, tz, now, ct);
         var limitSettings = await _usage.EnsureLimitAsync(familyId, childId, ct);
-        var language = AppCulture.Normalize(deviceLanguage ?? await FamilyLanguageAsync(familyId, ct));
+        var language = string.IsNullOrWhiteSpace(deviceLanguage)
+            ? await FamilyLanguageAsync(familyId, ct)
+            : AppCulture.Normalize(deviceLanguage);
         var childLuna = await _db.ChildLunaSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.FamilyId == familyId && s.ChildId == childId, ct);
         var familyLuna = await _db.LunaFamilySettings.AsNoTracking()

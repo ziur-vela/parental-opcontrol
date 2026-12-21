@@ -13,11 +13,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.opcontrol.parental.core.CredentialRefreshPolicy
 import net.opcontrol.parental.core.DeepLinkParser
+import net.opcontrol.parental.core.DomainUtil
 import net.opcontrol.parental.core.EnrollLink
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockRuntime
 import net.opcontrol.parental.core.ServerUrl
 import net.opcontrol.parental.core.TimeUtils
+import net.opcontrol.parental.sync.CategoryCache
 import net.opcontrol.parental.sync.DeviceSyncManager
 import java.io.IOException
 import java.time.Duration
@@ -76,6 +78,9 @@ object AppRepository {
     private val _setupCompleted = MutableStateFlow(false)
     val setupCompleted: StateFlow<Boolean> = _setupCompleted
 
+    private val _vpnActive = MutableStateFlow(false)
+    val vpnActive: StateFlow<Boolean> = _vpnActive
+
     @Volatile
     var mainActivityVisible: Boolean = false
         private set
@@ -92,15 +97,22 @@ object AppRepository {
         synchronized(this) {
             if (initialized) return
             appContext = context.applicationContext
+            runCatching {
+                appContext.assets.open("public_suffix_list.dat").bufferedReader().use {
+                    DomainUtil.loadSuffixList(it)
+                }
+            }
             store = SecureStore(appContext)
             cache = StateCache(appContext)
             queues = DeviceQueues(appContext)
+            CategoryCache.init(appContext)
             _enrollment.value = store?.loadEnrollment()
             val cached = cache?.load()
             _deviceState.value = cached
             if (cached != null) {
                 lockRuntime.initialize(cached)
                 _lockResult.value = lockRuntime.compute(Instant.now())
+                CategoryCache.requestUpdate(cached.categories.orEmpty())
             }
             val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
             _setupCompleted.value = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
@@ -139,6 +151,7 @@ object AppRepository {
         }
         _deviceState.value = effective
         cache?.save(effective)
+        CategoryCache.requestUpdate(effective.categories.orEmpty())
         val childName = effective.childName?.trim()
         val current = _enrollment.value
         if (!childName.isNullOrEmpty() && current != null && current.childName != childName) {
@@ -237,10 +250,48 @@ object AppRepository {
     fun removeUsageLines(count: Int) { queues?.usage?.removeFirst(count) }
     fun readTamperLines(max: Int = 500): List<String> = queues?.tamper?.readLines(max).orEmpty()
     fun removeTamperLines(count: Int) { queues?.tamper?.removeFirst(count) }
+    fun readVisitLines(max: Int = 2000): List<String> = queues?.visits?.readLines(max).orEmpty()
+    fun removeVisitLines(count: Int) { queues?.visits?.removeFirst(count) }
+    fun readBlockEventLines(max: Int = 500): List<String> = queues?.blockEvents?.readLines(max).orEmpty()
+    fun removeBlockEventLines(count: Int) { queues?.blockEvents?.removeFirst(count) }
 
     fun appendUsageInterval(interval: UsageIntervalDto) {
         if (!isEnrolled()) return
         queues?.usage?.append(interval)
+    }
+
+    fun appendVisit(event: VisitEventDto) {
+        if (!isEnrolled()) return
+        queues?.visits?.append(event)
+    }
+
+    fun appendBlockEvent(event: BlockEventDto) {
+        if (!isEnrolled()) return
+        queues?.blockEvents?.append(event)
+    }
+
+    fun setVpnActive(active: Boolean) {
+        _vpnActive.value = active
+    }
+
+    fun isVpnArmed(): Boolean =
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_VPN_ARMED, false)
+
+    fun setVpnArmed(armed: Boolean) {
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_VPN_ARMED, armed)
+            .apply()
+    }
+
+    fun lastPrivateDnsHostname(): String =
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PRIVATE_DNS_HOST, "") ?: ""
+
+    fun setLastPrivateDnsHostname(hostname: String) {
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PRIVATE_DNS_HOST, hostname)
+            .apply()
     }
 
     fun enqueueTamper(event: TamperEventDto) {
@@ -368,9 +419,12 @@ object AppRepository {
         _pendingEnrollLink.value = null
         _connection.value = ConnectionUiState()
         _setupCompleted.value = false
+        _vpnActive.value = false
         appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_SETUP_COMPLETED)
             .remove(KEY_ACCESSIBILITY_ARMED)
+            .remove(KEY_VPN_ARMED)
+            .remove(KEY_PRIVATE_DNS_HOST)
             .apply()
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
@@ -386,4 +440,6 @@ object AppRepository {
     private const val APP_PREFS = "opcontrol_prefs"
     private const val KEY_SETUP_COMPLETED = "setup_completed"
     private const val KEY_ACCESSIBILITY_ARMED = "accessibility_armed"
+    private const val KEY_VPN_ARMED = "vpn_armed"
+    private const val KEY_PRIVATE_DNS_HOST = "last_private_dns_hostname"
 }

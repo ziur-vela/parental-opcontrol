@@ -5,34 +5,23 @@ package net.opcontrol.parental.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import net.opcontrol.parental.core.LanguageResolution
 import java.util.Locale
 
 object AppLanguage {
-    fun effective(serverLanguage: String?): String {
-        if (!serverLanguage.isNullOrBlank()) {
-            return if (serverLanguage.trim().lowercase(Locale.ROOT).startsWith("es")) "es" else "en"
-        }
-        return if (Locale.getDefault().language.equals("es", ignoreCase = true)) "es" else "en"
-    }
+    fun normalize(serverLanguage: String?): String = LanguageResolution.normalize(serverLanguage)
+
+    fun effective(serverLanguage: String?): String = LanguageResolution.effective(serverLanguage)
 
     fun localeFor(language: String): Locale =
         if (language == "es") Locale.forLanguageTag("es-MX") else Locale.ENGLISH
 
-    fun localizedContext(context: Context, serverLanguage: String?): Context {
-        val language = effective(serverLanguage)
-        val config = Configuration(context.resources.configuration)
-        config.setLocale(localeFor(language))
-        return context.createConfigurationContext(config)
-    }
+    fun localeForLanguage(serverLanguage: String?): Locale =
+        if (normalize(serverLanguage) == LanguageResolution.SPANISH) Locale.forLanguageTag("es-MX") else Locale.ENGLISH
 
-    fun localizedContext(context: Context, serverLanguage: String?, systemDefaultLanguage: String): Context {
-        val language = if (!serverLanguage.isNullOrBlank()) {
-            if (serverLanguage.trim().lowercase(Locale.ROOT).startsWith("es")) "es" else "en"
-        } else {
-            if (systemDefaultLanguage.equals("es", ignoreCase = true)) "es" else "en"
-        }
+    fun localizedContext(context: Context, serverLanguage: String?): Context {
         val config = Configuration(context.resources.configuration)
-        config.setLocale(localeFor(language))
+        config.setLocale(localeForLanguage(serverLanguage))
         return context.createConfigurationContext(config)
     }
 }

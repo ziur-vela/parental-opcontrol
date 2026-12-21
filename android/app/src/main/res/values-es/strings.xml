@@ -112,8 +112,23 @@
     <string name="setup_required_title">La configuración necesita atención</string>
     <string name="setup_restricted_body">Si Android no te deja activar Accesibilidad, abre Info de la app, toca el menú de tres puntos y elige Permitir ajustes restringidos. Después regresa e inténtalo de nuevo.</string>
     <string name="setup_restricted_title">Android 13 y versiones nuevas: ajustes restringidos</string>
-    <string name="setup_subtitle">Cuatro pasos para que funcionen la pantalla de bloqueo y el tiempo en pantalla. Cada botón abre la pantalla exacta de ajustes.</string>
+    <string name="setup_subtitle">Estos pasos hacen que funcionen la pantalla de bloqueo, el tiempo en pantalla y el filtro de sitios web. Cada botón abre la pantalla exacta de ajustes.</string>
     <string name="setup_title">Terminar configuración</string>
     <string name="setup_usage_body">Cuenta el tiempo en pantalla por aplicación. Si está apagado, el tiempo se cuenta para todo el dispositivo.</string>
     <string name="setup_usage_title">Acceso al uso</string>
+    <string name="setup_vpn_title">Filtro de sitios web (VPN)</string>
+    <string name="setup_vpn_body">Permite la conexión VPN de una sola vez para que la app pueda filtrar los nombres de sitios web en este dispositivo.</string>
+    <string name="setup_open_vpn">Activar filtro de sitios web</string>
+    <string name="setup_private_dns_title">DNS privado</string>
+    <string name="setup_private_dns_body">Elige Desactivado o Automático en DNS privado para que el filtro de sitios web pueda ver las consultas DNS.</string>
+    <string name="setup_open_private_dns">Abrir ajustes de DNS privado</string>
+    <string name="setup_always_on_title">VPN siempre activa</string>
+    <string name="setup_always_on_body">Activa VPN siempre activa para Parental OpControl y Bloquea conexiones sin VPN para que el filtro no se pueda apagar.</string>
+    <string name="setup_open_always_on">Abrir ajustes de VPN</string>
+    <string name="vpn_channel_name">Filtro de sitios web</string>
+    <string name="vpn_notification_title">El filtro de sitios web está activo</string>
+    <string name="vpn_notification_text">Bloquea sitios web según las reglas de la familia</string>
+    <string name="website_blocked">Sitio web bloqueado: %1$s</string>
+    <string name="website_filter_active">Sitios web: filtro activo</string>
+    <string name="website_filter_inactive">Sitios web: filtro apagado</string>
 </resources>

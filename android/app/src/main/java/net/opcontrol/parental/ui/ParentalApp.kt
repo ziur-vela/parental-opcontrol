@@ -70,6 +70,7 @@ import net.opcontrol.parental.core.PinHasher
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.service.ConnectionService
 import net.opcontrol.parental.service.DevicePermissions
+import net.opcontrol.parental.service.DnsVpnService
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.ConnectionUiState
@@ -103,11 +104,11 @@ fun ParentalApp() {
     val connection by AppRepository.connection.collectAsState()
     val pendingLink by AppRepository.pendingEnrollLink.collectAsState()
     val setupCompleted by AppRepository.setupCompleted.collectAsState()
+    val vpnActive by AppRepository.vpnActive.collectAsState()
 
     val baseContext = LocalContext.current
-    val systemLanguage = LocalConfiguration.current.locales[0].language
-    val localizedContext = remember(baseContext, deviceState?.language, systemLanguage) {
-        AppLanguage.localizedContext(baseContext, deviceState?.language, systemLanguage)
+    val localizedContext = remember(baseContext, deviceState?.language) {
+        AppLanguage.localizedContext(baseContext, deviceState?.language)
     }
 
     // Capture the activity's result registry before swapping LocalContext for the localized one;
@@ -134,7 +135,8 @@ fun ParentalApp() {
                     enrollment = current,
                     deviceState = deviceState,
                     lockResult = lockResult,
-                    connection = connection
+                    connection = connection,
+                    vpnActive = vpnActive
                 )
             }
         }
@@ -305,7 +307,8 @@ private fun KidStatusScreen(
     enrollment: LocalEnrollment,
     deviceState: DeviceStateDto?,
     lockResult: LockEngineResult?,
-    connection: ConnectionUiState
+    connection: ConnectionUiState,
+    vpnActive: Boolean
 ) {
     val context = LocalContext.current
     val lockout = remember { PinLockoutStore(context) }
@@ -361,6 +364,7 @@ private fun KidStatusScreen(
                 showSetup = true
             },
             onUnenroll = {
+                DnsVpnService.stop(context.applicationContext)
                 ConnectionService.stop(context.applicationContext)
                 AppRepository.unenroll()
                 showSettings = false
@@ -523,6 +527,16 @@ private fun KidStatusScreen(
                         Spacer(Modifier.size(8.dp))
                         Text(text = connectionLabel, color = connectionColor, fontSize = 16.sp)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (vpnActive) {
+                            stringResourceCompat(R.string.website_filter_active)
+                        } else {
+                            stringResourceCompat(R.string.website_filter_inactive)
+                        },
+                        color = if (vpnActive) NightGreen else NightMuted,
+                        fontSize = 14.sp
+                    )
                 }
             }
 
@@ -647,6 +661,9 @@ private fun missingSetupText(status: DevicePermissions.SetupStatus): String {
     if (!status.usageAccess) missing.add(context.getString(R.string.setup_usage_title))
     if (!status.notifications) missing.add(context.getString(R.string.setup_notifications_title))
     if (!status.batteryUnrestricted) missing.add(context.getString(R.string.setup_battery_title))
+    if (!status.vpnActive) missing.add(context.getString(R.string.setup_vpn_title))
+    if (!status.privateDnsOk) missing.add(context.getString(R.string.setup_private_dns_title))
+    if (!status.alwaysOnVpn) missing.add(context.getString(R.string.setup_always_on_title))
     return context.getString(R.string.setup_required_body, missing.joinToString(", "))
 }
 

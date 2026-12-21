@@ -62,6 +62,9 @@ class LockOverlayController(private val service: Context) {
             return
         }
         ensureRoot()
+        val language = AppRepository.deviceState.value?.language ?: ""
+        val languageChanged = language != lastLanguage
+        lastLanguage = language
         if (!attached) {
             mode = Mode.LOCKED
             input = ""
@@ -71,14 +74,15 @@ class LockOverlayController(private val service: Context) {
             rebuild(result)
         } else if (foregroundPackage != lastPackage || forceReattach) {
             reattach()
+            if (languageChanged) {
+                lockedViews = null
+                rebuild(result)
+            }
+        } else if (languageChanged) {
+            lockedViews = null
+            rebuild(result)
         }
         lastPackage = foregroundPackage
-        val language = AppRepository.deviceState.value?.language ?: ""
-        if (language != lastLanguage) {
-            lastLanguage = language
-            lockedViews = null
-            if (mode == Mode.LOCKED) rebuild(result)
-        }
         if (mode == Mode.LOCKED) {
             updateLocked(result)
         }
@@ -96,6 +100,7 @@ class LockOverlayController(private val service: Context) {
         input = ""
         error = null
         lastPackage = null
+        lastLanguage = null
         lockedViews = null
     }
 

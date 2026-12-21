@@ -15,11 +15,15 @@ import net.opcontrol.parental.core.PolicyRules
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.net.DeviceApi
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.BlockEventDto
+import net.opcontrol.parental.storage.BlockEventRequest
 import net.opcontrol.parental.storage.DeviceOverrideRequest
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.storage.TamperEventRequest
 import net.opcontrol.parental.storage.UsageBatchRequest
 import net.opcontrol.parental.storage.UsageIntervalDto
+import net.opcontrol.parental.storage.VisitBatchRequest
+import net.opcontrol.parental.storage.VisitEventDto
 
 object DeviceSyncManager {
     private const val TAG = "OpControlSync"
@@ -47,6 +51,16 @@ object DeviceSyncManager {
                 syncTamper()
             } catch (ex: Exception) {
                 Log.w(TAG, "Tamper sync failed", ex)
+            }
+            try {
+                syncVisits()
+            } catch (ex: Exception) {
+                Log.w(TAG, "Visit sync failed", ex)
+            }
+            try {
+                syncBlockEvents()
+            } catch (ex: Exception) {
+                Log.w(TAG, "Block event sync failed", ex)
             }
         }
     }
@@ -130,6 +144,48 @@ object DeviceSyncManager {
             AppRepository.removeUsageLines(lines.size)
         } else if (malformed > 0) {
             // Keep valid lines; malformed lines are discarded with the batch removal later.
+        }
+    }
+
+    private suspend fun syncVisits() {
+        val lines = AppRepository.readVisitLines(2000)
+        if (lines.isEmpty()) return
+        val visits = mutableListOf<VisitEventDto>()
+        for (line in lines) {
+            val visit = try {
+                gson.fromJson(line, VisitEventDto::class.java)
+            } catch (_: Exception) {
+                null
+            }
+            if (visit != null && visit.domain.isNotBlank()) visits.add(visit)
+        }
+        if (visits.isEmpty()) {
+            AppRepository.removeVisitLines(lines.size)
+            return
+        }
+        if (post("api/device/visits", VisitBatchRequest(visits))) {
+            AppRepository.removeVisitLines(lines.size)
+        }
+    }
+
+    private suspend fun syncBlockEvents() {
+        val lines = AppRepository.readBlockEventLines(500)
+        if (lines.isEmpty()) return
+        val events = mutableListOf<BlockEventDto>()
+        for (line in lines) {
+            val event = try {
+                gson.fromJson(line, BlockEventDto::class.java)
+            } catch (_: Exception) {
+                null
+            }
+            if (event != null && event.identity.isNotBlank()) events.add(event)
+        }
+        if (events.isEmpty()) {
+            AppRepository.removeBlockEventLines(lines.size)
+            return
+        }
+        if (post("api/device/block-events", BlockEventRequest(events))) {
+            AppRepository.removeBlockEventLines(lines.size)
         }
     }
 

@@ -6,6 +6,7 @@ package net.opcontrol.parental.service
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 
 object DeviceSettings {
@@ -41,6 +42,26 @@ object DeviceSettings {
                 Uri.parse("package:${context.packageName}")
             )
         )
+    }
+
+    fun openVpnSettings(context: Context) {
+        try {
+            start(context, Intent(Settings.ACTION_VPN_SETTINGS))
+        } catch (_: Exception) {
+            start(context, Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    fun openPrivateDnsSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            start(context, Intent(Settings.ACTION_SETTINGS))
+            return
+        }
+        try {
+            start(context, Intent("android.settings.PRIVATE_DNS_SETTINGS"))
+        } catch (_: Exception) {
+            start(context, Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     fun requestIgnoreBatteryOptimizations(context: Context) {
