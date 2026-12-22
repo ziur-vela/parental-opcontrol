@@ -205,6 +205,26 @@ else
                 </p>
             </section>
 
+            @if (_child.Enabled && _child.SetupValid)
+            {
+                <section class="card">
+                    <div class="card-title-row"><h2>@L["Luna.Child.Assistant"]</h2></div>
+                    <div class="luna-switch-row">
+                        <button type="button" class="toggle @(_assistantEnabled ? "on" : "")"
+                                disabled="@_busy"
+                                aria-pressed="@_assistantEnabled"
+                                title="@L["Luna.Child.Assistant"].Value"
+                                @onclick="ToggleAssistantAsync">
+                            <span></span>
+                        </button>
+                        <div class="luna-switch-main">
+                            <b>@(_assistantEnabled ? L["Luna.Child.AssistantOn"] : L["Luna.Child.AssistantOff"])</b>
+                            <span class="muted small">@L["Luna.Child.AssistantDetail", _childName]</span>
+                        </div>
+                    </div>
+                </section>
+            }
+
             <section class="card">
                 <div class="card-title-row"><h2>@L["Luna.Child.DailyLimit"]</h2></div>
                 <div class="inline-add">
@@ -358,6 +378,7 @@ else
     private bool _webSearchEnabled;
     private bool _webSearchAvailable = true;
     private bool _gamesEnabled = true;
+    private bool _assistantEnabled;
     private int _gamesPlayed;
     private int _gamesWins;
     private int _gamesMinutes;
@@ -423,6 +444,7 @@ else
             _webSearchEnabled = _child.WebSearchEnabled;
             _webSearchAvailable = _child.WebSearchAvailable;
             _gamesEnabled = _child.GamesEnabled;
+            _assistantEnabled = _child.AssistantEnabled;
             _gamesPlayed = _child.GamesThisWeek?.Played ?? 0;
             _gamesWins = _child.GamesThisWeek?.Wins ?? 0;
             _gamesMinutes = _child.GamesThisWeek?.Minutes ?? 0;
@@ -512,6 +534,12 @@ else
         await SaveChildAsync(_child.Enabled, false, L["Luna.Child.GamesSaved"].Value);
     }
 
+    private async Task ToggleAssistantAsync()
+    {
+        _assistantEnabled = !_assistantEnabled;
+        await SaveChildAsync(_child.Enabled, false, L["Luna.Child.AssistantSaved"].Value);
+    }
+
     private async Task SaveChildAsync(bool enabled, bool acknowledged, string? notice)
     {
         _busy = true;
@@ -522,7 +550,7 @@ else
             using var scope = Scopes.CreateScope();
             var parent = scope.ServiceProvider.GetRequiredService<LunaParentService>();
             _child = await parent.SaveChildAsync(_familyId, _parentId, _childId,
-                new ChildLunaRequest(enabled, _dailyLimit, _extraInstructions, acknowledged, _webSearchEnabled, _gamesEnabled));
+                new ChildLunaRequest(enabled, _dailyLimit, _extraInstructions, acknowledged, _webSearchEnabled, _gamesEnabled, _assistantEnabled));
             _notice = notice;
             Events.PublishLunaChanged();
             await ReloadAsync();

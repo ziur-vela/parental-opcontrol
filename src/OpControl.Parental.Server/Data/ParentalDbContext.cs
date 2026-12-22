@@ -553,6 +553,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.HasKey(x => x.ChildId);
             e.Property(x => x.ExtraInstructions).HasMaxLength(1000);
             e.Property(x => x.Theme).HasMaxLength(8).IsRequired();
+            e.Property(x => x.AssistantEnabled).HasDefaultValue(false);
             e.HasIndex(x => x.FamilyId);
             e.HasIndex(x => x.Enabled);
         });

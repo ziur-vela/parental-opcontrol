@@ -174,7 +174,8 @@ public sealed record DeviceStateDto(
     DateTime? DevicePinBonusUntilUtc = null,
     int? DevicePinBonusMinutes = null,
     bool ForceStopBlockedApps = true,
-    string TimerPillOnPhones = "on");
+    string TimerPillOnPhones = "on",
+    bool LunaAssistantEnabled = false);
 
 public sealed record DailyLimitDto(
     bool Enabled,

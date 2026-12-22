@@ -14,8 +14,8 @@ Luna follows the same rules as Windows: it only opens when the parents turned Lu
 
 Do this in the child's Android user profile after Parental OpControl is enrolled and setup is finished.
 
-1. Dashboard > Devices > open the child's Android phone > Child features / AI:
-   - Turn **Luna** on for the child and make sure the family Luna setup test passed.
+1. Dashboard > Luna AI > open the child > turn **Luna** on for the child and make sure the family Luna setup test passed.
+   - Turn on **Luna as the phone's assistant (Android)** (default off). When it is off, the child's Android devices do not offer Luna as the digital assistant and the phone keeps its normal assistant.
 2. On the phone, open Parental OpControl > **For parents** > enter the PIN > **Open setup**.
    - The optional item **Use Luna as the assistant** appears only when Luna is on for the child.
    - Tap **Open digital assistant settings**.
@@ -27,10 +27,14 @@ Do this in the child's Android user profile after Parental OpControl is enrolled
 
 Español (pasos en el teléfono):
 
-1. Panel de padres > Dispositivos > teléfono Android del niño > activar **Luna** para el niño.
+1. Panel de padres > Luna AI > abrir al niño > activar **Luna** para el niño y activar **Luna como asistente del teléfono (Android)** (apagado por defecto).
 2. En el teléfono: Parental OpControl > **Para padres** > PIN > **Abrir configuración** > **Usar a Luna como asistente** > **Abrir ajustes del asistente digital**.
 3. Elige **Aplicación de asistente digital predeterminada** = **Parental OpControl**.
 4. Si el teléfono lo permite: Ajustes > Sistema > Gestos > Mantener presionado el botón de encendido > **Asistente digital**.
+
+## Turning the assistant toggle off
+
+When the parent turns **Luna as the phone's assistant (Android)** off (or turns Luna itself off), the app disables its assistant entry components with `DONT_KILL_APP`: the `ACTION_ASSIST` activity and the `LunaVoiceInteractionService` / session / recognition services. The app then no longer appears in the Digital assistant app list. If Parental OpControl was the default assistant, Android's package-change role check removes it from `android.app.role.ASSISTANT` and falls back to the ROM's default assistant if one is configured, otherwise to **None**. The parent may need to pick the assistant again in Settings > Apps > Default apps > Digital assistant app. The pill moon face and My OpControl Luna button still open Luna whenever Luna is enabled for the child.
 
 ## Over ADB (for technicians)
 

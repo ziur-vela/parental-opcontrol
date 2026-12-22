@@ -110,7 +110,8 @@ data class DeviceStateDto(
     val devicePinBonusUntilUtc: String? = null,
     val devicePinBonusMinutes: Int? = null,
     val forceStopBlockedApps: Boolean? = null,
-    val timerPillOnPhones: String? = null
+    val timerPillOnPhones: String? = null,
+    val lunaAssistantEnabled: Boolean? = null
 )
 
 data class LunaThemeRequest(val theme: String)

@@ -155,7 +155,7 @@ else
         rows.AddRange(ruleHistory.Select(h => new EventRow(h.ChangedUtc, "◎", "accent",
             RuleActionTitle(h.RuleType, h.Action) +
             (h.ChangedByParentId is { } changedBy && parentNames.TryGetValue(changedBy, out var byName) ? L["Activity.By", byName] : ""),
-            h.DisplayName)));
+            h.RuleType == "luna-assistant" ? "" : h.DisplayName)));
 
         var blocks = await db.BlockEvents.AsNoTracking()
             .Where(b => b.FamilyId == _familyId && b.ChildId == child.Id)
@@ -231,6 +231,8 @@ else
 
     private string RuleActionTitle(string ruleType, RuleAction action)
     {
+        if (ruleType == "luna-assistant")
+            return L[action == RuleAction.Allowed ? "Activity.LunaAssistantOn" : "Activity.LunaAssistantOff"];
         var key = ruleType == "site"
             ? action switch { RuleAction.Blocked => "Activity.SiteRuleBlocked", RuleAction.Allowed => "Activity.SiteRuleAllowed", _ => "Activity.SiteRuleRemoved" }
             : action switch { RuleAction.Blocked => "Activity.AppRuleBlocked", RuleAction.Allowed => "Activity.AppRuleAllowed", _ => "Activity.AppRuleRemoved" };

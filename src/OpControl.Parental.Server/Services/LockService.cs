@@ -117,11 +117,13 @@ public sealed class LockService
         var lunaEnabled = childLuna is { Enabled: true }
             && familyLuna is { LastTestOk: true }
             && !string.IsNullOrWhiteSpace(familyLuna.ChatKeyProtected);
+        var lunaAssistantEnabled = lunaEnabled && childLuna is { AssistantEnabled: true };
         var dto = new DeviceStateDto(
             childId, child.Name, parentName, state.ManualLock, state.UnlockUntilUtc, state.BonusUntilUtc,
             state.BonusMinutes, state.OverridePinHash, schedules, policy.Sites, policy.Apps, policy.Bonuses,
             policy.Categories, now, appUsage, dailyLimit, limitSettings.SpokenWarnings, language, lunaEnabled,
-            LunaThemes.Normalize(childLuna?.Theme), browserPolicy, state.UnlockStartUtc, state.BonusStartUtc);
+            LunaThemes.Normalize(childLuna?.Theme), browserPolicy, state.UnlockStartUtc, state.BonusStartUtc,
+            LunaAssistantEnabled: lunaAssistantEnabled);
         if (device is null)
             return dto;
 

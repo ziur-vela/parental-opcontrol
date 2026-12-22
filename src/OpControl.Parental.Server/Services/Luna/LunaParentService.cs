@@ -34,6 +34,7 @@ public sealed class LunaParentService
         var family = await _settings.EnsureAsync(familyId, ct);
         var (settings, day) = await LoadAsync(familyId, childId, ct);
         var now = DateTime.UtcNow;
+        var previousAssistantEnabled = settings.AssistantEnabled;
 
         if (request.Enabled)
         {
@@ -70,6 +71,23 @@ public sealed class LunaParentService
             throw new InvalidOperationException(AppText.Get("Luna.Error.WebSearchSetupB"));
         settings.WebSearchEnabled = request.WebSearchEnabled && webSearchAvailable;
         settings.GamesEnabled = request.GamesEnabled;
+        settings.AssistantEnabled = settings.Enabled && (request.AssistantEnabled ?? settings.AssistantEnabled);
+        if (previousAssistantEnabled != settings.AssistantEnabled)
+        {
+            _db.RuleHistory.Add(new RuleHistory
+            {
+                FamilyId = familyId,
+                ChildId = childId,
+                RuleType = "luna-assistant",
+                RuleId = childId,
+                Identity = "luna-assistant",
+                DisplayName = child.Name,
+                Action = settings.AssistantEnabled ? RuleAction.Allowed : RuleAction.Blocked,
+                Mode = RuleMode.Always,
+                ChangedByParentId = parentId,
+                ChangedUtc = now
+            });
+        }
         settings.UpdatedUtc = now;
         await _db.SaveChangesAsync(ct);
         return await BuildDtoAsync(familyId, child, settings, day, ct);
@@ -246,7 +264,8 @@ public sealed class LunaParentService
             settings.UnderThirteenAcknowledgedUtc, settings.DailyMessageLimit, settings.ExtraInstructions, settings.Theme,
             setupValid, requiresAck, LunaUsageStore.MessagesLeft(settings, day), day.ExtraAllowed,
             month.PromptTokens, month.CompletionTokens, family.MonthlyTokenCap, month.CostUsd,
-            settings.WebSearchEnabled && webSearchAvailable, webSearchAvailable, settings.GamesEnabled, games);
+            settings.WebSearchEnabled && webSearchAvailable, webSearchAvailable, settings.GamesEnabled, games,
+            settings.Enabled && settings.AssistantEnabled);
     }
 
     private async Task<LunaGamesSummaryDto> GamesSummaryAsync(Guid familyId, Guid childId, CancellationToken ct)

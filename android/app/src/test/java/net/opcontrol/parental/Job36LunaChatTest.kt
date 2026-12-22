@@ -276,8 +276,9 @@ class Job36LunaChatTest {
         assertTrue(LunaAssistantPolicy.qualifies(handlesAssist = true, hasVoiceInteractionService = false))
         assertTrue(LunaAssistantPolicy.qualifies(handlesAssist = false, hasVoiceInteractionService = true))
         assertFalse(LunaAssistantPolicy.qualifies(handlesAssist = false, hasVoiceInteractionService = false))
-        assertTrue(LunaAssistantPolicy.checklistItemVisible(lunaEnabled = true))
-        assertFalse(LunaAssistantPolicy.checklistItemVisible(lunaEnabled = false))
+        assertTrue(LunaAssistantPolicy.checklistItemVisible(lunaEnabled = true, androidAssistantEnabled = true))
+        assertFalse(LunaAssistantPolicy.checklistItemVisible(lunaEnabled = false, androidAssistantEnabled = true))
+        assertFalse(LunaAssistantPolicy.checklistItemVisible(lunaEnabled = true, androidAssistantEnabled = false))
     }
 
     @Test

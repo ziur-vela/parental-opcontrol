@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.opcontrol.parental.BuildConfig
@@ -89,6 +90,14 @@ class ConnectionService : Service() {
         AppRepository.init(applicationContext)
         createChannel()
         registerPackageReceiver()
+        scope.launch {
+            AppRepository.deviceState.collect { state ->
+                try {
+                    LunaAssistantComponentSync.apply(applicationContext, state)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     private fun registerPackageReceiver() {
@@ -121,6 +130,10 @@ class ConnectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppRepository.init(applicationContext)
+        try {
+            LunaAssistantComponentSync.apply(applicationContext, AppRepository.deviceState.value)
+        } catch (_: Exception) {
+        }
         startForeground(NOTIFICATION_ID, buildNotification())
         if (!AppRepository.isEnrolled()) {
             stopSelf()

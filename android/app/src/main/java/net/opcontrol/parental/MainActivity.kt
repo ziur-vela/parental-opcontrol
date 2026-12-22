@@ -9,12 +9,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.service.ConnectionService
+import net.opcontrol.parental.service.LunaAssistantComponentSync
 import net.opcontrol.parental.ui.ParentalApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)
+        try {
+            LunaAssistantComponentSync.apply(applicationContext, AppRepository.deviceState.value)
+        } catch (_: Exception) {
+        }
         AppRepository.handleDeepLink(intent?.dataString)
         if (AppRepository.isEnrolled()) {
             ConnectionService.start(applicationContext)

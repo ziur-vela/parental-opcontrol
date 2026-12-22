@@ -228,7 +228,11 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             buttonText = context.getString(R.string.setup_open_media),
             onOpen = { DeviceSettings.openNotificationListenerSettings(context) }
         )
-        if (LunaAssistantPolicy.checklistItemVisible(deviceState?.lunaEnabled == true)) {
+        if (LunaAssistantPolicy.checklistItemVisible(
+                deviceState?.lunaEnabled == true,
+                deviceState?.lunaAssistantEnabled == true
+            )
+        ) {
             SetupItem(
                 title = context.getString(R.string.setup_assistant_title),
                 body = context.getString(R.string.setup_assistant_body),

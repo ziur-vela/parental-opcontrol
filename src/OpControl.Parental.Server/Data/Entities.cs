@@ -748,6 +748,7 @@ public class ChildLunaSettings
     public string Theme { get; set; } = LunaThemes.Night;
     public bool WebSearchEnabled { get; set; }
     public bool GamesEnabled { get; set; } = true;
+    public bool AssistantEnabled { get; set; }
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 

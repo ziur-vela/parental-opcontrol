@@ -133,7 +133,8 @@ public sealed record ChildLunaDto(
     bool WebSearchEnabled = false,
     bool WebSearchAvailable = true,
     bool GamesEnabled = true,
-    LunaGamesSummaryDto? GamesThisWeek = null);
+    LunaGamesSummaryDto? GamesThisWeek = null,
+    bool AssistantEnabled = false);
 
 public sealed record ChildLunaRequest(
     bool Enabled,
@@ -141,7 +142,8 @@ public sealed record ChildLunaRequest(
     string? ExtraInstructions,
     bool UnderThirteenAcknowledged,
     bool WebSearchEnabled = false,
-    bool GamesEnabled = true);
+    bool GamesEnabled = true,
+    bool? AssistantEnabled = null);
 
 public sealed record LunaStatusDto(
     bool Enabled,

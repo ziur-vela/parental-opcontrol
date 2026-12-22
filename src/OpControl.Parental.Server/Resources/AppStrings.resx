@@ -1844,4 +1844,11 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.TimerPillOnPhonesOn" xml:space="preserve"><value>On</value></data>
   <data name="Devices.TimerPillOnPhonesHome" xml:space="preserve"><value>Home screen only</value></data>
   <data name="Devices.TimerPillOnPhonesOff" xml:space="preserve"><value>Off</value></data>
+  <data name="Luna.Child.Assistant" xml:space="preserve"><value>Luna as the phone's assistant (Android)</value></data>
+  <data name="Luna.Child.AssistantOn" xml:space="preserve"><value>Luna is the phone's assistant</value></data>
+  <data name="Luna.Child.AssistantOff" xml:space="preserve"><value>Phone keeps its normal assistant</value></data>
+  <data name="Luna.Child.AssistantDetail" xml:space="preserve"><value>When on, {0}'s Android phones offer Luna as the digital assistant: pressing and holding the power button or the assistant gesture opens Luna. When off, the phone keeps its normal assistant.</value></data>
+  <data name="Luna.Child.AssistantSaved" xml:space="preserve"><value>Assistant setting saved.</value></data>
+  <data name="Activity.LunaAssistantOn" xml:space="preserve"><value>Luna as phone assistant turned on</value></data>
+  <data name="Activity.LunaAssistantOff" xml:space="preserve"><value>Luna as phone assistant turned off</value></data>
 </root>

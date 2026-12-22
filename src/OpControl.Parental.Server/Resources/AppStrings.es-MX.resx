@@ -1844,4 +1844,11 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.TimerPillOnPhonesOn" xml:space="preserve"><value>Sí</value></data>
   <data name="Devices.TimerPillOnPhonesHome" xml:space="preserve"><value>Solo pantalla de inicio</value></data>
   <data name="Devices.TimerPillOnPhonesOff" xml:space="preserve"><value>No</value></data>
+  <data name="Luna.Child.Assistant" xml:space="preserve"><value>Luna como asistente del teléfono (Android)</value></data>
+  <data name="Luna.Child.AssistantOn" xml:space="preserve"><value>Luna es el asistente del teléfono</value></data>
+  <data name="Luna.Child.AssistantOff" xml:space="preserve"><value>El teléfono conserva su asistente normal</value></data>
+  <data name="Luna.Child.AssistantDetail" xml:space="preserve"><value>Cuando está activado, los teléfonos Android de {0} ofrecen a Luna como asistente digital: mantener presionado el botón de encendido o el gesto de asistente abre a Luna. Cuando está desactivado, el teléfono conserva su asistente normal.</value></data>
+  <data name="Luna.Child.AssistantSaved" xml:space="preserve"><value>Ajuste de asistente guardado.</value></data>
+  <data name="Activity.LunaAssistantOn" xml:space="preserve"><value>Asistente del teléfono de Luna activado</value></data>
+  <data name="Activity.LunaAssistantOff" xml:space="preserve"><value>Asistente del teléfono de Luna desactivado</value></data>
 </root>

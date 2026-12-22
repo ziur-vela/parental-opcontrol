@@ -112,7 +112,34 @@ object LunaAssistantPolicy {
     fun qualifies(handlesAssist: Boolean, hasVoiceInteractionService: Boolean): Boolean =
         handlesAssist || hasVoiceInteractionService
 
-    fun checklistItemVisible(lunaEnabled: Boolean): Boolean = lunaEnabled
+    fun checklistItemVisible(lunaEnabled: Boolean, androidAssistantEnabled: Boolean): Boolean =
+        lunaEnabled && androidAssistantEnabled
+}
+
+/** Parent toggle for "Luna as the phone's assistant" on Android (default off). */
+enum class LunaAssistantEntryState { DISABLED, ENABLED }
+
+object LunaAssistantComponents {
+    val COMPONENT_CLASS_NAMES: List<String> = listOf(
+        "net.opcontrol.parental.ui.LunaAssistantActivity",
+        "net.opcontrol.parental.service.LunaVoiceInteractionService",
+        "net.opcontrol.parental.service.LunaVoiceInteractionSessionService",
+        "net.opcontrol.parental.service.LunaRecognitionService"
+    )
+
+    fun shouldEnableAssistantEntry(lunaEnabled: Boolean, lunaAssistantEnabled: Boolean): Boolean =
+        lunaEnabled && lunaAssistantEnabled
+
+    fun stateFor(lunaEnabled: Boolean, lunaAssistantEnabled: Boolean): LunaAssistantEntryState =
+        if (shouldEnableAssistantEntry(lunaEnabled, lunaAssistantEnabled)) {
+            LunaAssistantEntryState.ENABLED
+        } else {
+            LunaAssistantEntryState.DISABLED
+        }
+
+    /** Disabling the qualifying components makes Android remove this app from the ASSISTANT role. */
+    fun releasesAssistantRoleOnDisable(roleHeld: Boolean, lunaEnabled: Boolean, lunaAssistantEnabled: Boolean): Boolean =
+        roleHeld && stateFor(lunaEnabled, lunaAssistantEnabled) == LunaAssistantEntryState.DISABLED
 }
 
 /** Luna sessions count as screen time like the Windows Luna app. */

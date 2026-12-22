@@ -51,6 +51,7 @@
 
         <activity
             android:name=".ui.LunaAssistantActivity"
+            android:enabled="false"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -78,6 +79,7 @@
 
         <service
             android:name=".service.LunaVoiceInteractionService"
+            android:enabled="false"
             android:exported="true"
             android:label="@string/luna_assistant_label"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
@@ -91,11 +93,13 @@
 
         <service
             android:name=".service.LunaVoiceInteractionSessionService"
+            android:enabled="false"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <service
             android:name=".service.LunaRecognitionService"
+            android:enabled="false"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter>
