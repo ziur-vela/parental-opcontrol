@@ -164,7 +164,15 @@ public sealed record DeviceStateDto(
     DateTime? BonusStartUtc = null,
     bool ReduceMicrosoftBackground = false,
     DateTime? DeviceLockUntilUtc = null,
-    string? DeviceLockKind = null);
+    string? DeviceLockKind = null,
+    bool? BaseManualLock = null,
+    bool DeviceLockActive = false,
+    DateTime? DeviceLockSuspendedUntilUtc = null,
+    DateTime? DevicePinUnlockStartUtc = null,
+    DateTime? DevicePinUnlockUntilUtc = null,
+    DateTime? DevicePinBonusStartUtc = null,
+    DateTime? DevicePinBonusUntilUtc = null,
+    int? DevicePinBonusMinutes = null);
 
 public sealed record DailyLimitDto(
     bool Enabled,
@@ -371,7 +379,11 @@ public sealed record DeviceStatusDto(
     bool DeviceLockActive = false,
     DateTime? DeviceLockUntilUtc = null,
     string? DeviceLockKind = null,
-    Guid? DeviceLockSetByParentId = null);
+    Guid? DeviceLockSetByParentId = null,
+    DateTime? DeviceLockSuspendedUntilUtc = null,
+    bool ScheduleLocked = false,
+    string? ScheduleName = null,
+    DateTime? ScheduleEndsUtc = null);
 
 public sealed record EnrollRequest(
     string Code,

@@ -203,27 +203,29 @@ object AppRepository {
         return result
     }
 
+    private fun closeInstants(a: String?, b: String?, tolerance: Duration): Boolean {
+        val first = TimeUtils.parseServerInstant(a) ?: return false
+        val second = TimeUtils.parseServerInstant(b) ?: return false
+        return Duration.between(first, second).abs() <= tolerance
+    }
+
     private fun persistentStateReflects(server: DeviceStateDto, before: DeviceStateDto?, request: DeviceOverrideRequest): Boolean {
         if (before == null) return false
         val tolerance = Duration.ofSeconds(5)
         return when (request.option) {
             "unlock-until-next" -> {
-                val serverStart = TimeUtils.parseServerInstant(server.unlockStartUtc)
-                val serverUntil = TimeUtils.parseServerInstant(server.unlockUntilUtc)
-                val localStart = TimeUtils.parseServerInstant(before.unlockStartUtc)
-                val localUntil = TimeUtils.parseServerInstant(before.unlockUntilUtc)
-                serverStart != null && serverUntil != null && localStart != null && localUntil != null &&
-                    Duration.between(serverStart, localStart).abs() <= tolerance &&
-                    Duration.between(serverUntil, localUntil).abs() <= tolerance
+                if (!server.deviceLockActive && !before.deviceLockActive) return true
+                closeInstants(server.devicePinUnlockStartUtc, before.devicePinUnlockStartUtc, tolerance) &&
+                    closeInstants(server.devicePinUnlockUntilUtc, before.devicePinUnlockUntilUtc, tolerance) ||
+                    closeInstants(server.unlockStartUtc, before.unlockStartUtc, tolerance) &&
+                    closeInstants(server.unlockUntilUtc, before.unlockUntilUtc, tolerance)
             }
             "bonus" -> {
-                val serverStart = TimeUtils.parseServerInstant(server.bonusStartUtc)
-                val serverUntil = TimeUtils.parseServerInstant(server.bonusUntilUtc)
-                val localStart = TimeUtils.parseServerInstant(before.bonusStartUtc)
-                val localUntil = TimeUtils.parseServerInstant(before.bonusUntilUtc)
-                serverStart != null && serverUntil != null && localStart != null && localUntil != null &&
-                    Duration.between(serverStart, localStart).abs() <= tolerance &&
-                    Duration.between(serverUntil, localUntil).abs() <= tolerance
+                closeInstants(server.deviceLockSuspendedUntilUtc, before.deviceLockSuspendedUntilUtc, tolerance) ||
+                    closeInstants(server.devicePinBonusStartUtc, before.devicePinBonusStartUtc, tolerance) &&
+                    closeInstants(server.devicePinBonusUntilUtc, before.devicePinBonusUntilUtc, tolerance) ||
+                    closeInstants(server.bonusStartUtc, before.bonusStartUtc, tolerance) &&
+                    closeInstants(server.bonusUntilUtc, before.bonusUntilUtc, tolerance)
             }
             else -> true
         }

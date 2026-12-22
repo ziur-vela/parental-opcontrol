@@ -48,7 +48,17 @@ class ServerContractGsonTest {
               "language": "es-MX",
               "lunaEnabled": false,
               "theme": "night",
-              "reduceMicrosoftBackground": false
+              "reduceMicrosoftBackground": false,
+              "deviceLockUntilUtc": "2026-10-19T15:00:00Z",
+              "deviceLockKind": "focus",
+              "baseManualLock": true,
+              "deviceLockActive": true,
+              "deviceLockSuspendedUntilUtc": "2026-10-19T14:15:00Z",
+              "devicePinUnlockStartUtc": "2026-10-19T14:00:00Z",
+              "devicePinUnlockUntilUtc": "2026-10-19T17:00:00Z",
+              "devicePinBonusStartUtc": "2026-10-19T14:00:00Z",
+              "devicePinBonusUntilUtc": "2026-10-19T14:30:00Z",
+              "devicePinBonusMinutes": 30
             }
         """.trimIndent()
         val state = gson.fromJson(json, DeviceStateDto::class.java)
@@ -67,6 +77,12 @@ class ServerContractGsonTest {
         assertEquals(5400, state.dailyLimit?.usedTodaySeconds)
         assertEquals(90, state.dailyLimit?.tomorrowMinutes)
         assertEquals("android:com.example.game", state.appUsage!!.single().identity)
+        assertEquals("focus", state.deviceLockKind)
+        assertEquals(true, state.baseManualLock)
+        assertEquals(true, state.deviceLockActive)
+        assertEquals("2026-10-19T14:15:00Z", state.deviceLockSuspendedUntilUtc)
+        assertEquals("2026-10-19T17:00:00Z", state.devicePinUnlockUntilUtc)
+        assertEquals(30, state.devicePinBonusMinutes)
     }
 
     @Test

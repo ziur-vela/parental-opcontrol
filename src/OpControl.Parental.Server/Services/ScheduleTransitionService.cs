@@ -25,7 +25,9 @@ public sealed class ScheduleTransitionService : BackgroundService
         {
             try
             {
-                await EvaluateAsync(stoppingToken);
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+                await EvaluateAsync(db, DateTime.UtcNow, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -41,68 +43,108 @@ public sealed class ScheduleTransitionService : BackgroundService
         }
     }
 
-    private async Task EvaluateAsync(CancellationToken ct)
+    /// <summary>
+    /// Evaluates schedule start/end transitions per child and per effective device time zone.
+    /// Devices in the same zone share one transition state; devices in different zones are
+    /// evaluated independently so a Hermosillo phone and a UTC device both get correct events.
+    /// </summary>
+    public static async Task EvaluateAsync(ParentalDbContext db, DateTime now, CancellationToken ct = default)
     {
-        using var scope = _scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var now = DateTime.UtcNow;
-        var children = await db.Children.AsNoTracking().Select(c => new { c.Id, c.FamilyId }).ToListAsync(ct);
+        var children = await db.Children.AsNoTracking()
+            .Select(c => new { c.Id, c.FamilyId })
+            .ToListAsync(ct);
+        var familyZones = await db.FamilySettings.AsNoTracking()
+            .ToDictionaryAsync(s => s.FamilyId, s => s.TimeZoneId, ct);
 
         foreach (var child in children)
         {
-            var tzId = await db.Devices.AsNoTracking()
-                .Where(d => d.ChildId == child.Id)
-                .Select(d => d.TimeZoneId)
-                .FirstOrDefaultAsync(ct);
-            var tz = Resolve(tzId);
             var schedules = await db.Schedules.AsNoTracking()
                 .Where(s => s.ChildId == child.Id)
                 .Select(s => new ScheduleDto(s.Id, s.Name, s.DaysMask, s.StartMinutes, s.EndMinutes, s.IsEnabled))
                 .ToListAsync(ct);
-            var active = LockRules.ActiveSchedule(schedules, tz, now);
 
-            var state = await db.ScheduleRuntimeStates.FirstOrDefaultAsync(s => s.ChildId == child.Id, ct);
-            if (state is null)
+            var devices = await db.Devices.AsNoTracking()
+                .Where(d => d.ChildId == child.Id && !d.IsRevoked)
+                .Select(d => new { d.Id, d.Name, d.TimeZoneId })
+                .ToListAsync(ct);
+            familyZones.TryGetValue(child.FamilyId, out var familyZoneId);
+            var zones = devices
+                .GroupBy(d => DeviceTimeZonePolicy.EffectiveZone(d.TimeZoneId, familyZoneId).Id, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(d => d.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+                    StringComparer.OrdinalIgnoreCase);
+            if (zones.Count == 0)
             {
-                state = new ScheduleRuntimeState { ChildId = child.Id, ActiveScheduleId = active?.Id, ActiveScheduleName = active?.Name, UpdatedUtc = now };
-                db.ScheduleRuntimeStates.Add(state);
-                continue;
+                var fallback = DeviceTimeZonePolicy.EffectiveZone(null, familyZoneId).Id;
+                zones[fallback] = [];
             }
 
-            if (state.ActiveScheduleId == active?.Id && state.ActiveScheduleName == active?.Name)
-                continue;
+            var states = await db.ScheduleZoneRuntimeStates
+                .Where(s => s.ChildId == child.Id)
+                .ToListAsync(ct);
 
-            var previousName = state.ActiveScheduleName;
-            state.ActiveScheduleId = active?.Id;
-            state.ActiveScheduleName = active?.Name;
-            state.UpdatedUtc = now;
-
-            if (active is not null)
+            foreach (var (zoneId, deviceNames) in zones)
             {
-                db.OverrideEvents.Add(new OverrideEvent
+                var tz = TimeZoneResolver.Resolve(zoneId);
+                var active = LockRules.ActiveSchedule(schedules, tz, now);
+                var state = states.FirstOrDefault(s => string.Equals(s.TimeZoneId, zoneId, StringComparison.OrdinalIgnoreCase));
+                if (state is null)
                 {
-                    FamilyId = child.FamilyId,
-                    ChildId = child.Id,
-                    Option = "schedule-start",
-                    Detail = active.Name,
-                    CreatedUtc = now
-                });
-            }
-            else
-            {
-                db.OverrideEvents.Add(new OverrideEvent
+                    db.ScheduleZoneRuntimeStates.Add(new ScheduleZoneRuntimeState
+                    {
+                        FamilyId = child.FamilyId,
+                        ChildId = child.Id,
+                        TimeZoneId = zoneId,
+                        ActiveScheduleId = active?.Id,
+                        ActiveScheduleName = active?.Name,
+                        UpdatedUtc = now
+                    });
+                    continue;
+                }
+
+                if (state.ActiveScheduleId == active?.Id && state.ActiveScheduleName == active?.Name)
+                    continue;
+
+                var previousName = state.ActiveScheduleName;
+                state.ActiveScheduleId = active?.Id;
+                state.ActiveScheduleName = active?.Name;
+                state.UpdatedUtc = now;
+
+                if (active is not null)
                 {
-                    FamilyId = child.FamilyId,
-                    ChildId = child.Id,
-                    Option = "schedule-end",
-                    Detail = previousName,
-                    CreatedUtc = now
-                });
+                    db.OverrideEvents.Add(new OverrideEvent
+                    {
+                        FamilyId = child.FamilyId,
+                        ChildId = child.Id,
+                        Option = "schedule-start",
+                        Detail = FormatDetail(active.Name, zoneId, deviceNames),
+                        CreatedUtc = now
+                    });
+                }
+                else
+                {
+                    db.OverrideEvents.Add(new OverrideEvent
+                    {
+                        FamilyId = child.FamilyId,
+                        ChildId = child.Id,
+                        Option = "schedule-end",
+                        Detail = FormatDetail(previousName ?? "", zoneId, deviceNames),
+                        CreatedUtc = now
+                    });
+                }
             }
+
+            foreach (var stale in states.Where(s => !zones.Keys.Contains(s.TimeZoneId, StringComparer.OrdinalIgnoreCase)))
+                db.ScheduleZoneRuntimeStates.Remove(stale);
         }
 
         await db.SaveChangesAsync(ct);
     }
 
-    private static TimeZoneInfo Resolve(string? id) => TimeZoneResolver.Resolve(id);
+    private static string FormatDetail(string scheduleName, string zoneId, IReadOnlyList<string> deviceNames)
+    {
+        var devices = deviceNames.Count == 0 ? "" : "|" + string.Join(", ", deviceNames);
+        return $"{scheduleName}|{zoneId}{devices}";
+    }
 }

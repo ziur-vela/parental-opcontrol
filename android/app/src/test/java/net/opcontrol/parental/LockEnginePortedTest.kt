@@ -184,6 +184,61 @@ class LockEnginePortedTest {
     }
 
     @Test
+    fun device_lock_bonus_suspends_only_until_the_suspension_end_and_relocks_offline() {
+        val now = at(2026, 12, 22, 17, 0)
+        val suspendedUntil = now.plusSeconds(15 * 60)
+        val during = LockEngine.evaluate(
+            LockEngineInput(
+                false, null, null, null, null, null, emptyList(), null, now, utc,
+                deviceLockActive = true,
+                deviceLockSuspendedUntilUtc = suspendedUntil
+            )
+        )
+        assertFalse(during.isLocked)
+        assertEquals(LockOverrideKind.BONUS, during.activeOverride)
+        assertEquals(15 * 60, during.timeUntilLockSeconds)
+        assertEquals(suspendedUntil, during.unlockedUntilUtc)
+
+        val after = LockEngine.evaluate(
+            LockEngineInput(
+                false, null, null, null, null, null, emptyList(), null, suspendedUntil.plusSeconds(1), utc,
+                deviceLockActive = true,
+                deviceLockSuspendedUntilUtc = suspendedUntil
+            )
+        )
+        assertTrue(after.isLocked)
+        assertEquals(LockEngineReason.LOCK_NOW, after.reason)
+    }
+
+    @Test
+    fun per_device_pin_bonus_overrides_manual_lock_and_manual_lock_returns_at_expiry() {
+        val now = at(2026, 12, 22, 17, 0)
+        val bonusEnd = now.plusSeconds(20 * 60)
+        val during = LockEngine.evaluate(
+            LockEngineInput(
+                true, null, null, null, null, null, emptyList(), null, now, utc,
+                devicePinBonusStartUtc = now,
+                devicePinBonusUntilUtc = bonusEnd,
+                devicePinBonusMinutes = 20
+            )
+        )
+        assertFalse(during.isLocked)
+        assertEquals(LockOverrideKind.BONUS, during.activeOverride)
+        assertEquals(20 * 60, during.timeUntilLockSeconds)
+
+        val after = LockEngine.evaluate(
+            LockEngineInput(
+                true, null, null, null, null, null, emptyList(), null, bonusEnd.plusSeconds(1), utc,
+                devicePinBonusStartUtc = now,
+                devicePinBonusUntilUtc = bonusEnd,
+                devicePinBonusMinutes = 20
+            )
+        )
+        assertTrue(after.isLocked)
+        assertEquals(LockEngineReason.LOCK_NOW, after.reason)
+    }
+
+    @Test
     fun rule_8_a_new_bonus_extends_from_the_current_bonus_end() {
         val now = at(2026, 10, 19, 14, 0)
         val currentStart = now.minusSeconds(10 * 60)

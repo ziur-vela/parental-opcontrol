@@ -856,6 +856,9 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<DateTime?>("DeviceLockSetUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeviceLockSuspendedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("DeviceLockUntilUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -923,6 +926,21 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<string>("OsVersion")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("PinBonusMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PinBonusStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PinBonusUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PinUnlockStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PinUnlockUntilUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Platform")
                         .IsRequired()
@@ -2467,6 +2485,41 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.HasKey("ChildId");
 
                     b.ToTable("ScheduleRuntimeStates");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.ScheduleZoneRuntimeState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActiveScheduleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActiveScheduleName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChildId", "TimeZoneId")
+                        .IsUnique();
+
+                    b.ToTable("ScheduleZoneRuntimeStates");
                 });
 
             modelBuilder.Entity("OpControl.Parental.Server.Data.ScreenTimeLimit", b =>

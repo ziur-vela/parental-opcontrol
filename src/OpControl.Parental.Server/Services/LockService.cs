@@ -61,7 +61,9 @@ public sealed class LockService
             ?? throw new InvalidOperationException(AppText.Get("Error.ChildNotFound"));
         var state = await EnsureLockStateAsync(familyId, childId, ct);
         var schedules = await LoadScheduleDtosAsync(familyId, childId, ct);
-        var zone = ResolveTimeZone(timeZoneId ?? await FirstDeviceTimeZoneAsync(familyId, childId, ct));
+        var zone = timeZoneId is null
+            ? await DashboardTime.FamilyZoneAsync(_db, familyId, ct)
+            : ResolveTimeZone(timeZoneId);
         var now = DateTime.UtcNow;
         var daily = await _usage.BuildDailyLimitAsync(familyId, childId, zone, now, ct);
         return BuildDto(state, schedules, zone, now, daily);
@@ -70,29 +72,26 @@ public sealed class LockService
     public async Task<DeviceStateDto> GetDeviceStateAsync(Guid familyId, Guid childId, CancellationToken ct = default) =>
         await GetDeviceStateAsync(familyId, childId, null, ct);
 
-    public async Task<DeviceStateDto> GetDeviceStateForDeviceAsync(Device device, CancellationToken ct = default)
-    {
-        var state = await GetDeviceStateAsync(device.FamilyId, device.ChildId, device.ClientLanguage, ct);
-        var deviceLocked = IsDeviceLockActive(device, DateTime.UtcNow);
-        return state with
-        {
-            ManualLock = state.ManualLock || deviceLocked,
-            ReduceMicrosoftBackground = device.ReduceMicrosoftBackgroundConnections,
-            DeviceLockUntilUtc = deviceLocked ? device.DeviceLockUntilUtc : null,
-            DeviceLockKind = deviceLocked ? NormalizeDeviceLockKind(device.DeviceLockKind) : null
-        };
-    }
+    public async Task<DeviceStateDto> GetDeviceStateForDeviceAsync(Device device, CancellationToken ct = default) =>
+        await BuildDeviceStateAsync(device.FamilyId, device.ChildId, device.ClientLanguage, device, ct);
 
     public static bool IsDeviceLockActive(Device device, DateTime nowUtc) =>
         device.DeviceLockActive
         && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc.Value > nowUtc);
+
+    public static bool IsDeviceLockEffective(Device device, DateTime nowUtc) =>
+        IsDeviceLockActive(device, nowUtc)
+        && !(device.DeviceLockSuspendedUntilUtc is { } suspended && suspended > nowUtc);
 
     private static string NormalizeDeviceLockKind(string? kind) =>
         string.Equals(kind, DeviceLockKinds.Focus, StringComparison.OrdinalIgnoreCase)
             ? DeviceLockKinds.Focus
             : DeviceLockKinds.Device;
 
-    public async Task<DeviceStateDto> GetDeviceStateAsync(Guid familyId, Guid childId, string? deviceLanguage, CancellationToken ct = default)
+    public async Task<DeviceStateDto> GetDeviceStateAsync(Guid familyId, Guid childId, string? deviceLanguage, CancellationToken ct = default) =>
+        await BuildDeviceStateAsync(familyId, childId, deviceLanguage, null, ct);
+
+    private async Task<DeviceStateDto> BuildDeviceStateAsync(Guid familyId, Guid childId, string? deviceLanguage, Device? device, CancellationToken ct)
     {
         var child = await _db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == childId && c.FamilyId == familyId, ct)
             ?? throw new InvalidOperationException(AppText.Get("Error.ChildNotFound"));
@@ -101,7 +100,9 @@ public sealed class LockService
         var parentName = await ParentDisplayNameAsync(familyId, ct);
         var policy = await _rules.GetDevicePolicyAsync(familyId, childId, ct);
         var browserPolicy = await _rules.GetBrowserPolicyAsync(familyId, childId, ct);
-        var tz = ResolveTimeZone(await FirstDeviceTimeZoneAsync(familyId, childId, ct));
+        var tz = device is null
+            ? await DashboardTime.FamilyZoneAsync(_db, familyId, ct)
+            : await DeviceTimeZonePolicy.EffectiveZoneAsync(_db, familyId, device.TimeZoneId, ct);
         var now = DateTime.UtcNow;
         var dailyLimit = await _usage.BuildDailyLimitAsync(familyId, childId, tz, now, ct);
         var appUsage = await _usage.AppUsageTodayAsync(familyId, childId, tz, now, ct);
@@ -116,11 +117,71 @@ public sealed class LockService
         var lunaEnabled = childLuna is { Enabled: true }
             && familyLuna is { LastTestOk: true }
             && !string.IsNullOrWhiteSpace(familyLuna.ChatKeyProtected);
-        return new DeviceStateDto(
+        var dto = new DeviceStateDto(
             childId, child.Name, parentName, state.ManualLock, state.UnlockUntilUtc, state.BonusUntilUtc,
             state.BonusMinutes, state.OverridePinHash, schedules, policy.Sites, policy.Apps, policy.Bonuses,
             policy.Categories, now, appUsage, dailyLimit, limitSettings.SpokenWarnings, language, lunaEnabled,
             LunaThemes.Normalize(childLuna?.Theme), browserPolicy, state.UnlockStartUtc, state.BonusStartUtc);
+        if (device is null)
+            return dto;
+
+        var deviceLockRecordActive = IsDeviceLockActive(device, now);
+        var deviceLockEffective = IsDeviceLockEffective(device, now);
+        var pinBonusActive = device.PinBonusUntilUtc is { } pinBonus && pinBonus > now;
+        var pinUnlockActive = device.PinUnlockUntilUtc is { } pinUnlock && pinUnlock > now;
+        var legacyManualLock = (state.ManualLock && !pinBonusActive && !pinUnlockActive) || deviceLockEffective;
+        return dto with
+        {
+            ManualLock = legacyManualLock,
+            BaseManualLock = state.ManualLock,
+            ReduceMicrosoftBackground = device.ReduceMicrosoftBackgroundConnections,
+            DeviceLockActive = deviceLockRecordActive,
+            DeviceLockUntilUtc = deviceLockRecordActive ? device.DeviceLockUntilUtc : null,
+            DeviceLockKind = deviceLockRecordActive ? NormalizeDeviceLockKind(device.DeviceLockKind) : null,
+            DeviceLockSuspendedUntilUtc = deviceLockRecordActive ? device.DeviceLockSuspendedUntilUtc : null,
+            DevicePinUnlockStartUtc = device.PinUnlockStartUtc,
+            DevicePinUnlockUntilUtc = device.PinUnlockUntilUtc,
+            DevicePinBonusStartUtc = device.PinBonusStartUtc,
+            DevicePinBonusUntilUtc = device.PinBonusUntilUtc,
+            DevicePinBonusMinutes = device.PinBonusMinutes
+        };
+    }
+
+    public static (bool Locked, string? Name, DateTime? EndsUtc) ScheduleStatus(
+        Device device, IReadOnlyList<ScheduleDto> schedules, string? familyDefaultTimeZoneId, DateTime nowUtc)
+    {
+        var tz = DeviceTimeZonePolicy.EffectiveZone(device.TimeZoneId, familyDefaultTimeZoneId);
+        var active = LockRules.ActiveSchedule(schedules, tz, nowUtc);
+        if (active is null) return (false, null, null);
+        return (true, active.Name, LockRules.CurrentScheduleEnd(active, tz, nowUtc));
+    }
+
+    private async Task<TimeZoneInfo> DeviceZoneAsync(Device device, CancellationToken ct) =>
+        await DeviceTimeZonePolicy.EffectiveZoneAsync(_db, device.FamilyId, device.TimeZoneId, ct);
+
+    private async Task<DateTime> DeviceNextLockCycleUtcAsync(Device device, IReadOnlyList<ScheduleDto> schedules, DateTime nowUtc, CancellationToken ct)
+    {
+        var zone = await DeviceZoneAsync(device, ct);
+        var daily = await _usage.BuildDailyLimitAsync(device.FamilyId, device.ChildId, zone, nowUtc, ct);
+        return LockRules.NextLockCycleUtc(schedules, zone, nowUtc, daily) ?? nowUtc;
+    }
+
+    private static void ClearDevicePinOverrides(Device device)
+    {
+        device.PinUnlockStartUtc = null;
+        device.PinUnlockUntilUtc = null;
+        device.PinBonusStartUtc = null;
+        device.PinBonusUntilUtc = null;
+        device.PinBonusMinutes = null;
+    }
+
+    private async Task ClearChildDevicePinOverridesAsync(Guid familyId, Guid childId, CancellationToken ct)
+    {
+        var devices = await _db.Devices
+            .Where(d => d.FamilyId == familyId && d.ChildId == childId && !d.IsRevoked)
+            .ToListAsync(ct);
+        foreach (var item in devices)
+            ClearDevicePinOverrides(item);
     }
 
     public async Task<LockStateDto> ApplyAsync(Guid familyId, Guid childId, Guid? parentId, LockAction action, int? minutes = null, CancellationToken ct = default)
@@ -132,7 +193,7 @@ public sealed class LockService
         var state = await EnsureLockStateAsync(familyId, childId, ct);
         var now = DateTime.UtcNow;
         var schedules = await LoadScheduleDtosAsync(familyId, childId, ct);
-        var zone = ResolveTimeZone(await FirstDeviceTimeZoneAsync(familyId, childId, ct));
+        var zone = await DashboardTime.FamilyZoneAsync(_db, familyId, ct);
         var daily = await _usage.BuildDailyLimitAsync(familyId, childId, zone, now, ct);
         DateTime? unlockUntil = null;
 
@@ -145,6 +206,7 @@ public sealed class LockService
                 state.BonusStartUtc = null;
                 state.BonusUntilUtc = null;
                 state.BonusMinutes = null;
+                await ClearChildDevicePinOverridesAsync(familyId, childId, ct);
                 _db.OverrideEvents.Add(new OverrideEvent
                 {
                     FamilyId = familyId,
@@ -162,6 +224,18 @@ public sealed class LockService
                 unlockUntil = LockRules.NextLockCycleUtc(schedules, zone, now, daily);
                 state.UnlockStartUtc = now;
                 state.UnlockUntilUtc = unlockUntil;
+                var devices = await _db.Devices
+                    .Where(d => d.FamilyId == familyId && d.ChildId == childId && !d.IsRevoked)
+                    .ToListAsync(ct);
+                foreach (var device in devices)
+                {
+                    var deviceUnlockUntil = await DeviceNextLockCycleUtcAsync(device, schedules, now, ct);
+                    device.PinUnlockStartUtc = now;
+                    device.PinUnlockUntilUtc = deviceUnlockUntil;
+                    device.PinBonusStartUtc = null;
+                    device.PinBonusUntilUtc = null;
+                    device.PinBonusMinutes = null;
+                }
                 _db.OverrideEvents.Add(new OverrideEvent
                 {
                     FamilyId = familyId,
@@ -182,6 +256,7 @@ public sealed class LockService
                 state.BonusStartUtc = bonusStart;
                 state.BonusUntilUtc = bonusEnd;
                 state.BonusMinutes = bonusMinutes;
+                await ClearChildDevicePinOverridesAsync(familyId, childId, ct);
                 _db.OverrideEvents.Add(new OverrideEvent
                 {
                     FamilyId = familyId,
@@ -217,7 +292,7 @@ public sealed class LockService
                 ? (requested.Kind == DateTimeKind.Utc ? requested : requested.ToUniversalTime())
                 : now;
         var schedules = await LoadScheduleDtosAsync(device.FamilyId, device.ChildId, ct);
-        var zone = ResolveTimeZone(device.TimeZoneId);
+        var zone = await DeviceZoneAsync(device, ct);
         var daily = await _usage.BuildDailyLimitAsync(device.FamilyId, device.ChildId, zone, now, ct);
         DateTime? unlockUntil = null;
         var option = request.Option switch
@@ -226,26 +301,47 @@ public sealed class LockService
             "bonus" => "pin-bonus",
             _ => null
         } ?? throw new InvalidOperationException(AppText.Get("Error.UnknownOverride"));
+        var bonusMinutes = Math.Clamp(request.Minutes ?? 15, 1, 1440);
 
         if (IsDeviceLockActive(device, now))
         {
-            ClearDeviceLock(device);
-            _db.OverrideEvents.Add(new OverrideEvent
+            if (request.Option == "unlock-until-next")
             {
-                FamilyId = device.FamilyId,
-                ChildId = device.ChildId,
-                DeviceId = device.Id,
-                Option = option,
-                Minutes = request.Option == "bonus" ? Math.Clamp(request.Minutes ?? 15, 1, 1440) : null,
-                CreatedUtc = now,
-                Detail = $"device-lock-cleared|{device.Name}"
-            });
+                ClearDeviceLock(device);
+                _db.OverrideEvents.Add(new OverrideEvent
+                {
+                    FamilyId = device.FamilyId,
+                    ChildId = device.ChildId,
+                    DeviceId = device.Id,
+                    Option = option,
+                    Minutes = null,
+                    CreatedUtc = now,
+                    Detail = $"device-lock-cleared|{device.Name}"
+                });
+            }
+            else
+            {
+                var from = device.DeviceLockSuspendedUntilUtc is { } suspendedUntil && suspendedUntil > now
+                    ? suspendedUntil
+                    : now;
+                device.DeviceLockSuspendedUntilUtc = from.AddMinutes(bonusMinutes);
+                _db.OverrideEvents.Add(new OverrideEvent
+                {
+                    FamilyId = device.FamilyId,
+                    ChildId = device.ChildId,
+                    DeviceId = device.Id,
+                    Option = option,
+                    Minutes = bonusMinutes,
+                    CreatedUtc = now,
+                    Detail = $"device-lock-suspended|{device.Name}|{bonusMinutes}"
+                });
+            }
             await _db.SaveChangesAsync(ct);
 
             await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "pin-override",
                 option == "pin-bonus"
                     ? new AlertContent("Alert.PinOverride.BonusTitle", "Alert.PinOverride.BonusDetail",
-                        device.Name, (request.Minutes ?? 15).ToString())
+                        device.Name, bonusMinutes.ToString())
                     : new AlertContent("Alert.PinOverride.UnlockTitle", "Alert.PinOverride.UnlockDetail", device.Name),
                 TimeSpan.FromMinutes(1), ct);
 
@@ -253,61 +349,57 @@ public sealed class LockService
             _events.PublishLockState(clearedDto);
             await PublishDeviceStateAsync(device.FamilyId, device.ChildId, ct);
             _events.PublishDeviceLockChanged(device.ChildId);
-            _logger.LogInformation("Device PIN override {Option} cleared device lock on {DeviceId} for child {ChildId}",
-                option, device.Id, device.ChildId);
+            _logger.LogInformation("Device PIN override {Option} affected device lock on {DeviceId} for child {ChildId} ({Minutes} min)",
+                option, device.Id, device.ChildId, option == "pin-bonus" ? bonusMinutes : 0);
             return clearedDto;
         }
 
         if (request.Option == "unlock-until-next")
         {
-            state.ManualLock = false;
-            state.BonusStartUtc = null;
-            state.BonusUntilUtc = null;
-            state.BonusMinutes = null;
             unlockUntil = LockRules.NextLockCycleUtc(schedules, zone, applied, daily);
-            state.UnlockStartUtc = applied;
-            state.UnlockUntilUtc = unlockUntil;
+            device.PinUnlockStartUtc = applied;
+            device.PinUnlockUntilUtc = unlockUntil;
+            device.PinBonusStartUtc = null;
+            device.PinBonusUntilUtc = null;
+            device.PinBonusMinutes = null;
         }
         else
         {
-            var bonusMinutes = Math.Clamp(request.Minutes ?? 15, 1, 1440);
             var (bonusStart, bonusEnd) = LockEngine.ExtendBonus(
-                state.BonusStartUtc, state.BonusUntilUtc, applied, bonusMinutes);
-            state.ManualLock = false;
-            state.UnlockStartUtc = null;
-            state.UnlockUntilUtc = null;
-            state.BonusStartUtc = bonusStart;
-            state.BonusUntilUtc = bonusEnd;
-            state.BonusMinutes = bonusMinutes;
+                device.PinBonusStartUtc, device.PinBonusUntilUtc, applied, bonusMinutes);
+            device.PinUnlockStartUtc = null;
+            device.PinUnlockUntilUtc = null;
+            device.PinBonusStartUtc = bonusStart;
+            device.PinBonusUntilUtc = bonusEnd;
+            device.PinBonusMinutes = bonusMinutes;
         }
 
-        state.UpdatedUtc = now;
         _db.OverrideEvents.Add(new OverrideEvent
         {
             FamilyId = device.FamilyId,
             ChildId = device.ChildId,
             DeviceId = device.Id,
             Option = option,
-            Minutes = request.Option == "bonus" ? Math.Clamp(request.Minutes ?? 15, 1, 1440) : null,
+            Minutes = request.Option == "bonus" ? bonusMinutes : null,
             CreatedUtc = now,
             Detail = request.Option == "unlock-until-next"
-                ? $"until {unlockUntil:o}" + (applied == now ? "" : $" applied {applied:o}")
-                : applied == now ? null : $"applied {applied:o}"
+                ? $"until {unlockUntil:o}|{device.Name}" + (applied == now ? "" : $"|applied {applied:o}")
+                : $"device-bonus|{device.Name}|{bonusMinutes}"
         });
         await _db.SaveChangesAsync(ct);
 
         await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "pin-override",
             option == "pin-bonus"
                 ? new AlertContent("Alert.PinOverride.BonusTitle", "Alert.PinOverride.BonusDetail",
-                    device.Name, (state.BonusMinutes ?? request.Minutes ?? 15).ToString())
+                    device.Name, bonusMinutes.ToString())
                 : new AlertContent("Alert.PinOverride.UnlockTitle", "Alert.PinOverride.UnlockDetail", device.Name),
             TimeSpan.FromMinutes(1), ct);
 
         var dto = BuildDto(state, schedules, zone, now, daily);
         _events.PublishLockState(dto);
         await PublishDeviceStateAsync(device.FamilyId, device.ChildId, ct);
-        _logger.LogInformation("Device PIN override {Option} applied to child {ChildId} (unlockUntil={UnlockUntilUtc} locked={Locked} reason={Reason})",
-            option, device.ChildId, dto.UnlockUntilUtc, dto.IsLocked, dto.Reason);
+        _logger.LogInformation("Device PIN override {Option} applied only to device {DeviceId} for child {ChildId} (unlockUntil={UnlockUntilUtc})",
+            option, device.Id, device.ChildId, unlockUntil);
         return dto;
     }
 
@@ -481,6 +573,7 @@ public sealed class LockService
         device.DeviceLockKind = kind;
         device.DeviceLockSetByParentId = parentId;
         device.DeviceLockSetUtc = nowUtc;
+        device.DeviceLockSuspendedUntilUtc = null;
     }
 
     private static void ClearDeviceLock(Device device)
@@ -490,6 +583,7 @@ public sealed class LockService
         device.DeviceLockKind = null;
         device.DeviceLockSetByParentId = null;
         device.DeviceLockSetUtc = null;
+        device.DeviceLockSuspendedUntilUtc = null;
     }
 
     private static string FormatAuditUntil(DateTime? until) =>
@@ -576,14 +670,6 @@ public sealed class LockService
             .OrderBy(s => s.StartMinutes)
             .Select(s => new ScheduleDto(s.Id, s.Name, s.DaysMask, s.StartMinutes, s.EndMinutes, s.IsEnabled))
             .ToListAsync(ct);
-    }
-
-    private async Task<string?> FirstDeviceTimeZoneAsync(Guid familyId, Guid childId, CancellationToken ct)
-    {
-        return await _db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == familyId && d.ChildId == childId)
-            .Select(d => d.TimeZoneId)
-            .FirstOrDefaultAsync(ct);
     }
 
     private async Task<string?> ParentDisplayNameAsync(Guid familyId, CancellationToken ct)

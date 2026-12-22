@@ -557,7 +557,8 @@ else
             .Select(g => new { DeviceId = g.Key, Account = g.Select(a => a.OsAccountName).FirstOrDefault() })
             .ToDictionaryAsync(x => x.DeviceId, x => x.Account);
         _devices = devices.Select(d => new DeviceStatusDto(d.Id, d.ChildId, d.Name, d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId, accounts.GetValueOrDefault(d.Id), d.ClientVersion,
-            d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId)).ToList();
+            d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
+            DeviceLockSuspendedUntilUtc: d.DeviceLockSuspendedUntilUtc)).ToList();
         _parentNames = await db.Users.AsNoTracking()
             .Where(u => u.FamilyId == _familyId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName);

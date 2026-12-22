@@ -79,38 +79,60 @@ class LockRuntime(
     @Synchronized
     fun applyLocalOverride(option: String, minutes: Int?, nowUtc: Instant = nowProvider()): DeviceStateDto? {
         val current = state ?: return null
-        val updated = when (option) {
-            "unlock-until-next" -> {
-                val until = LockRules.nextLockCycleUtc(
-                    current.schedules.orEmpty(), zoneProvider(), nowUtc, current.dailyLimit
+        val lockUntil = TimeUtils.parseServerInstant(current.deviceLockUntilUtc)
+        val deviceLockRecordActive = current.deviceLockActive &&
+            (lockUntil == null || lockUntil.isAfter(nowUtc))
+        val updated = if (deviceLockRecordActive) {
+            when (option) {
+                "unlock-until-next" -> current.copy(
+                    deviceLockActive = false,
+                    deviceLockUntilUtc = null,
+                    deviceLockKind = null,
+                    deviceLockSuspendedUntilUtc = null
                 )
-                current.copy(
-                    manualLock = false,
-                    unlockStartUtc = nowUtc.toString(),
-                    unlockUntilUtc = until.toString(),
-                    bonusStartUtc = null,
-                    bonusUntilUtc = null,
-                    bonusMinutes = null
-                )
+                "bonus" -> {
+                    val bonusMinutes = (minutes ?: 15).coerceIn(1, 1440)
+                    val existing = TimeUtils.parseServerInstant(current.deviceLockSuspendedUntilUtc)
+                        ?.takeIf { it.isAfter(nowUtc) }
+                    val from = existing ?: nowUtc
+                    current.copy(
+                        deviceLockSuspendedUntilUtc = from.plusSeconds(bonusMinutes * 60L).toString()
+                    )
+                }
+                else -> return current
             }
-            "bonus" -> {
-                val bonusMinutes = (minutes ?: 15).coerceIn(1, 1440)
-                val (start, end) = LockEngine.extendBonus(
-                    TimeUtils.parseServerInstant(current.bonusStartUtc),
-                    TimeUtils.parseServerInstant(current.bonusUntilUtc),
-                    nowUtc,
-                    bonusMinutes
-                )
-                current.copy(
-                    manualLock = false,
-                    unlockStartUtc = null,
-                    unlockUntilUtc = null,
-                    bonusStartUtc = start.toString(),
-                    bonusUntilUtc = end.toString(),
-                    bonusMinutes = bonusMinutes
-                )
+        } else {
+            when (option) {
+                "unlock-until-next" -> {
+                    val until = LockRules.nextLockCycleUtc(
+                        current.schedules.orEmpty(), zoneProvider(), nowUtc, current.dailyLimit
+                    )
+                    current.copy(
+                        devicePinUnlockStartUtc = nowUtc.toString(),
+                        devicePinUnlockUntilUtc = until.toString(),
+                        devicePinBonusStartUtc = null,
+                        devicePinBonusUntilUtc = null,
+                        devicePinBonusMinutes = null
+                    )
+                }
+                "bonus" -> {
+                    val bonusMinutes = (minutes ?: 15).coerceIn(1, 1440)
+                    val (start, end) = LockEngine.extendBonus(
+                        TimeUtils.parseServerInstant(current.devicePinBonusStartUtc),
+                        TimeUtils.parseServerInstant(current.devicePinBonusUntilUtc),
+                        nowUtc,
+                        bonusMinutes
+                    )
+                    current.copy(
+                        devicePinUnlockStartUtc = null,
+                        devicePinUnlockUntilUtc = null,
+                        devicePinBonusStartUtc = start.toString(),
+                        devicePinBonusUntilUtc = end.toString(),
+                        devicePinBonusMinutes = bonusMinutes
+                    )
+                }
+                else -> return current
             }
-            else -> return current
         }
         state = updated
         return updated
@@ -148,7 +170,7 @@ class LockRuntime(
         val adjusted = adjustedStateLocked(nowUtc)
         return LockEngine.evaluate(
             LockEngineInput(
-                adjusted.manualLock == true,
+                adjusted.baseManualLock ?: (adjusted.manualLock == true),
                 TimeUtils.parseServerInstant(adjusted.unlockStartUtc),
                 TimeUtils.parseServerInstant(adjusted.unlockUntilUtc),
                 TimeUtils.parseServerInstant(adjusted.bonusStartUtc),
@@ -157,7 +179,15 @@ class LockRuntime(
                 adjusted.schedules.orEmpty(),
                 adjusted.dailyLimit,
                 nowUtc,
-                zoneProvider()
+                zoneProvider(),
+                deviceLockActive = adjusted.deviceLockActive,
+                deviceLockUntilUtc = TimeUtils.parseServerInstant(adjusted.deviceLockUntilUtc),
+                deviceLockSuspendedUntilUtc = TimeUtils.parseServerInstant(adjusted.deviceLockSuspendedUntilUtc),
+                devicePinUnlockStartUtc = TimeUtils.parseServerInstant(adjusted.devicePinUnlockStartUtc),
+                devicePinUnlockUntilUtc = TimeUtils.parseServerInstant(adjusted.devicePinUnlockUntilUtc),
+                devicePinBonusStartUtc = TimeUtils.parseServerInstant(adjusted.devicePinBonusStartUtc),
+                devicePinBonusUntilUtc = TimeUtils.parseServerInstant(adjusted.devicePinBonusUntilUtc),
+                devicePinBonusMinutes = adjusted.devicePinBonusMinutes
             )
         )
     }

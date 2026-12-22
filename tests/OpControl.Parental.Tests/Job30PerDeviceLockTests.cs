@@ -232,7 +232,7 @@ public sealed class Job30PerDeviceLockTests
     }
 
     [Fact]
-    public async Task Override_without_device_lock_keeps_child_override_behavior()
+    public async Task Override_without_device_lock_applies_only_to_that_device()
     {
         await using var h = await NewHarnessAsync();
         var stateRow = await h.Db.LockStates.FirstAsync(s => s.ChildId == h.Child.Id);
@@ -243,15 +243,20 @@ public sealed class Job30PerDeviceLockTests
         var dto = await h.Locks.ApplyDeviceOverrideAsync(pc,
             new DeviceOverrideRequest("unlock-until-next", null, DateTime.UtcNow));
 
-        Assert.False(dto.ManualLock);
-        Assert.NotNull(dto.UnlockUntilUtc);
+        // Child-level manual lock stays for the other device; only this device gets the PIN override.
+        Assert.True(dto.ManualLock);
+        Assert.Null(dto.UnlockUntilUtc);
         var childState = await h.Db.LockStates.AsNoTracking().FirstAsync(s => s.ChildId == h.Child.Id);
-        Assert.False(childState.ManualLock);
-        Assert.NotNull(childState.UnlockUntilUtc);
+        Assert.True(childState.ManualLock);
+        Assert.Null(childState.UnlockUntilUtc);
         var pcRow = await h.Db.Devices.AsNoTracking().FirstAsync(d => d.Id == h.Pc.Id);
         Assert.False(pcRow.DeviceLockActive);
+        Assert.NotNull(pcRow.PinUnlockUntilUtc);
+        var phoneState = await StateForAsync(h, h.Phone);
+        Assert.True(phoneState.ManualLock);
         var audit = await h.Db.OverrideEvents.SingleAsync(e => e.Option == "pin-unlock-until-next");
-        Assert.Contains($"until {dto.UnlockUntilUtc:o}", audit.Detail);
+        Assert.Contains($"until {pcRow.PinUnlockUntilUtc:o}", audit.Detail);
+        Assert.Contains("|DEMO-PC", audit.Detail);
     }
 
     [Fact]

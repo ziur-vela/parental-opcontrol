@@ -1791,6 +1791,13 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Activity.FocusExpiredDetail" xml:space="preserve"><value>{0} · modo concentración</value></data>
   <data name="Activity.DeviceExpiredDetail" xml:space="preserve"><value>{0} · bloqueo del dispositivo</value></data>
   <data name="Activity.PinClearedDeviceLockDetail" xml:space="preserve"><value>Se quitó el bloqueo del dispositivo en {0}</value></data>
+  <data name="Activity.PinSuspendedDeviceLockDetail" xml:space="preserve"><value>Bloqueo del dispositivo suspendido en {0} por {1} minutos</value></data>
+  <data name="Activity.PinBonusDeviceDetail" xml:space="preserve"><value>Tiempo extra en {0} por {1} minutos</value></data>
+  <data name="Activity.PinUnlockDeviceDetail" xml:space="preserve"><value>Se desbloqueó {0} hasta {1}</value></data>
+  <data name="Activity.ScheduleZoneDetail" xml:space="preserve"><value>{0} · zona {1}</value></data>
+  <data name="Activity.ScheduleZoneDevicesDetail" xml:space="preserve"><value>{0} · zona {1} · {2}</value></data>
+  <data name="Home.LockBadgeSchedule" xml:space="preserve"><value>Horario</value></data>
+  <data name="Home.ScheduleBadgeTitle" xml:space="preserve"><value>Bloqueado por el horario {0} hasta {1}</value></data>
   <data name="Devices.LockSection" xml:space="preserve"><value>Bloqueo del dispositivo</value></data>
   <data name="Devices.LockDevice" xml:space="preserve"><value>Bloquear este dispositivo</value></data>
   <data name="Devices.UnlockDevice" xml:space="preserve"><value>Desbloquear este dispositivo</value></data>

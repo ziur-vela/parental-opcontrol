@@ -1791,6 +1791,13 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Activity.FocusExpiredDetail" xml:space="preserve"><value>{0} · focus mode</value></data>
   <data name="Activity.DeviceExpiredDetail" xml:space="preserve"><value>{0} · device lock</value></data>
   <data name="Activity.PinClearedDeviceLockDetail" xml:space="preserve"><value>Device lock cleared on {0}</value></data>
+  <data name="Activity.PinSuspendedDeviceLockDetail" xml:space="preserve"><value>Device lock suspended on {0} for {1} minutes</value></data>
+  <data name="Activity.PinBonusDeviceDetail" xml:space="preserve"><value>Bonus time on {0} for {1} minutes</value></data>
+  <data name="Activity.PinUnlockDeviceDetail" xml:space="preserve"><value>Unlocked {0} until {1}</value></data>
+  <data name="Activity.ScheduleZoneDetail" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Activity.ScheduleZoneDevicesDetail" xml:space="preserve"><value>{0} ({1}) · {2}</value></data>
+  <data name="Home.LockBadgeSchedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Home.ScheduleBadgeTitle" xml:space="preserve"><value>Locked by schedule {0} until {1}</value></data>
   <data name="Devices.LockSection" xml:space="preserve"><value>Device lock</value></data>
   <data name="Devices.LockDevice" xml:space="preserve"><value>Lock this device</value></data>
   <data name="Devices.UnlockDevice" xml:space="preserve"><value>Unlock this device</value></data>

@@ -37,7 +37,15 @@ public sealed record LockEngineInput(
     IReadOnlyList<ScheduleDto> Schedules,
     DailyLimitDto? DailyLimit,
     DateTime NowUtc,
-    TimeZoneInfo TimeZone);
+    TimeZoneInfo TimeZone,
+    bool DeviceLockActive = false,
+    DateTime? DeviceLockUntilUtc = null,
+    DateTime? DeviceLockSuspendedUntilUtc = null,
+    DateTime? DevicePinUnlockStartUtc = null,
+    DateTime? DevicePinUnlockUntilUtc = null,
+    DateTime? DevicePinBonusStartUtc = null,
+    DateTime? DevicePinBonusUntilUtc = null,
+    int? DevicePinBonusMinutes = null);
 
 public sealed record LockEngineResult(
     bool IsLocked,
@@ -72,24 +80,79 @@ public static class LockEngine
         var limitMinutes = daily is { Enabled: true, TodayMinutes: > 0 } ? daily.TodayMinutes : (int?)null;
         var nextSchedule = LockRules.NextScheduleStartWithName(schedules, tz, now);
 
-        if (input.ManualLock)
+        var deviceLockRecordActive = input.DeviceLockActive
+            && (input.DeviceLockUntilUtc is null || input.DeviceLockUntilUtc.Value > now);
+        var deviceSuspendedUntil = deviceLockRecordActive
+            && input.DeviceLockSuspendedUntilUtc is { } suspended
+            && suspended > now
+                ? suspended
+                : (DateTime?)null;
+
+        if (deviceLockRecordActive && deviceSuspendedUntil is null)
             return Locked(LockEngineReason.LockNow, LockEngineTimeKind.LockNow, null, null, null,
                 LockOverrideKind.LockNow, null, null, limitRemaining, limitMinutes, nextSchedule);
 
-        if (input.BonusUntilUtc is { } bonus && bonus > now)
+        if (input.DevicePinBonusUntilUtc is { } pinBonus && pinBonus > now)
+        {
+            var start = input.DevicePinBonusStartUtc
+                ?? (input.DevicePinBonusMinutes is { } minutes ? pinBonus.AddMinutes(-minutes) : now);
+            return Free(input, start, pinBonus, LockOverrideKind.Bonus, limitRemaining, limitMinutes, nextSchedule);
+        }
+
+        if (input.DevicePinUnlockUntilUtc is { } pinUnlock && pinUnlock > now)
+        {
+            var start = input.DevicePinUnlockStartUtc ?? now;
+            return Free(input, start, pinUnlock, LockOverrideKind.Unlock, limitRemaining, limitMinutes, nextSchedule);
+        }
+
+        LockEngineResult result;
+        if (input.ManualLock)
+            result = Locked(LockEngineReason.LockNow, LockEngineTimeKind.LockNow, null, null, null,
+                LockOverrideKind.LockNow, null, null, limitRemaining, limitMinutes, nextSchedule);
+        else if (input.BonusUntilUtc is { } bonus && bonus > now)
         {
             var start = input.BonusStartUtc
                 ?? (input.BonusMinutes is { } minutes ? bonus.AddMinutes(-minutes) : now);
-            return Free(input, start, bonus, LockOverrideKind.Bonus, limitRemaining, limitMinutes, nextSchedule);
+            result = Free(input, start, bonus, LockOverrideKind.Bonus, limitRemaining, limitMinutes, nextSchedule);
         }
-
-        if (input.UnlockUntilUtc is { } unlock && unlock > now)
+        else if (input.UnlockUntilUtc is { } unlock && unlock > now)
         {
             var start = input.UnlockStartUtc ?? now;
-            return Free(input, start, unlock, LockOverrideKind.Unlock, limitRemaining, limitMinutes, nextSchedule);
+            result = Free(input, start, unlock, LockOverrideKind.Unlock, limitRemaining, limitMinutes, nextSchedule);
+        }
+        else
+            result = Normal(input, now, limitRemaining, limitMinutes, nextSchedule);
+
+        if (deviceSuspendedUntil is { } suspendedUntil && !result.IsLocked)
+        {
+            var resumeAt = input.DeviceLockUntilUtc is { } lockUntil && lockUntil <= suspendedUntil
+                ? lockUntil
+                : suspendedUntil;
+            var seconds = Math.Max(0, (int)Math.Ceiling((resumeAt - now).TotalSeconds));
+            if (result.TimeUntilLockSeconds is { } existing && existing <= seconds)
+                return result;
+            var overrideEnd = result.ActiveOverrideEndUtc is { } existingEnd && existingEnd < resumeAt
+                ? existingEnd
+                : resumeAt;
+            return result with
+            {
+                EndsUtc = result.EndsUtc ?? resumeAt,
+                TimeUntilLockKind = LockEngineTimeKind.LockNow,
+                TimeUntilLockSeconds = seconds,
+                TimeUntilLockIsUsage = false,
+                NextLockAtUtc = resumeAt,
+                ActiveOverride = result.ActiveOverride == LockOverrideKind.None
+                    ? LockOverrideKind.Bonus
+                    : result.ActiveOverride,
+                ActiveOverrideEndUtc = overrideEnd,
+                UnlockedUntilUtc = result.UnlockedUntilUtc is { } existingUnlock && existingUnlock < resumeAt
+                    ? existingUnlock
+                    : resumeAt,
+                HasPill = seconds > 0
+            };
         }
 
-        return Normal(input, now, limitRemaining, limitMinutes, nextSchedule);
+        return result;
     }
 
     private static LockEngineResult Normal(
@@ -154,6 +217,24 @@ public static class LockEngine
         var now = input.NowUtc;
         var overrideSeconds = Math.Max(0, (int)Math.Ceiling((end - now).TotalSeconds));
         var post = NormalAt(input, end);
+        if (input.ManualLock)
+        {
+            post = post with
+            {
+                IsLocked = true,
+                Reason = LockEngineReason.LockNow,
+                ScheduleName = null,
+                EndsUtc = end,
+                TimeUntilLockKind = LockEngineTimeKind.LockNow,
+                TimeUntilLockSeconds = 0,
+                TimeUntilLockIsUsage = false,
+                NextLockAtUtc = null,
+                ActiveOverride = LockOverrideKind.None,
+                ActiveOverrideStartUtc = null,
+                ActiveOverrideEndUtc = null,
+                UnlockedUntilUtc = null
+            };
+        }
         int? total = post.TimeUntilLockSeconds is { } after ? overrideSeconds + after : null;
         var postKind = post.TimeUntilLockKind;
         DateTime? nextLockAt = postKind switch

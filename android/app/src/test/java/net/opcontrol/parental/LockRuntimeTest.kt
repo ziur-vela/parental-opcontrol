@@ -13,6 +13,7 @@ import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.ScheduleDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -101,19 +102,66 @@ class LockRuntimeTest {
         val duringBonus = rt.compute(now)!!
         assertFalse(duringBonus.isLocked)
         assertEquals(LockOverrideKind.BONUS, duringBonus.activeOverride)
-        assertEquals(now.plusSeconds(30 * 60), bonusState.bonusUntilUtc?.let(Instant::parse))
+        assertEquals(now.plusSeconds(30 * 60), bonusState.devicePinBonusUntilUtc?.let(Instant::parse))
+        assertEquals(30, bonusState.devicePinBonusMinutes)
         assertEquals(30 * 60, duringBonus.timeUntilLockSeconds)
         assertEquals("DAILY_LIMIT", duringBonus.timeUntilLockKind.name)
 
         // A second bonus extends from the current bonus end.
         val extended = rt.applyLocalOverride("bonus", 15, now)!!
-        assertEquals(now.plusSeconds(45 * 60), extended.bonusUntilUtc?.let(Instant::parse))
+        assertEquals(now.plusSeconds(45 * 60), extended.devicePinBonusUntilUtc?.let(Instant::parse))
 
         val unlockState = rt.applyLocalOverride("unlock-until-next", null, now)!!
-        assertEquals(now.toString(), unlockState.unlockStartUtc)
-        assertEquals(Instant.parse("2026-10-19T17:00:00Z").toString(), unlockState.unlockUntilUtc)
+        assertEquals(now.toString(), unlockState.devicePinUnlockStartUtc)
+        assertEquals(Instant.parse("2026-10-19T17:00:00Z").toString(), unlockState.devicePinUnlockUntilUtc)
         assertFalse(rt.compute(now)!!.isLocked)
         assertEquals(LockOverrideKind.UNLOCK, rt.compute(now)!!.activeOverride)
+    }
+
+    @Test
+    fun per_device_pin_override_only_applies_here_and_relocks_at_expiry() {
+        val rt = runtime()
+        val manual = state().copy(baseManualLock = true, manualLock = true)
+        rt.initialize(manual)
+        assertTrue(rt.compute(now)!!.isLocked)
+
+        val bonusState = rt.applyLocalOverride("bonus", 15, now)!!
+        assertEquals(manual.manualLock, bonusState.manualLock)
+        assertEquals(true, bonusState.baseManualLock)
+        assertNull(bonusState.bonusUntilUtc)
+        assertEquals(now.plusSeconds(15 * 60), bonusState.devicePinBonusUntilUtc?.let(Instant::parse))
+        assertFalse(rt.compute(now)!!.isLocked)
+        assertEquals(LockOverrideKind.BONUS, rt.compute(now)!!.activeOverride)
+        assertTrue(rt.compute(now.plusSeconds(15 * 60 + 1))!!.isLocked)
+        assertEquals(LockEngineReason.LOCK_NOW, rt.compute(now.plusSeconds(15 * 60 + 1))!!.reason)
+    }
+
+    @Test
+    fun device_lock_bonus_suspends_then_relocks_offline_and_unlock_until_next_clears_it() {
+        val rt = runtime()
+        val deviceLocked = state().copy(
+            deviceLockActive = true,
+            deviceLockKind = "focus",
+            deviceLockUntilUtc = null
+        )
+        rt.initialize(deviceLocked)
+        assertTrue(rt.compute(now)!!.isLocked)
+
+        val suspended = rt.applyLocalOverride("bonus", 15, now)!!
+        assertTrue(suspended.deviceLockActive)
+        assertEquals("focus", suspended.deviceLockKind)
+        assertEquals(now.plusSeconds(15 * 60), suspended.deviceLockSuspendedUntilUtc?.let(Instant::parse))
+        assertFalse(rt.compute(now.plusSeconds(60))!!.isLocked)
+        assertEquals(LockOverrideKind.BONUS, rt.compute(now.plusSeconds(60))!!.activeOverride)
+        assertEquals(14 * 60, rt.compute(now.plusSeconds(60))!!.timeUntilLockSeconds)
+        assertTrue(rt.compute(now.plusSeconds(15 * 60 + 1))!!.isLocked)
+        assertEquals(LockEngineReason.LOCK_NOW, rt.compute(now.plusSeconds(15 * 60 + 1))!!.reason)
+
+        val cleared = rt.applyLocalOverride("unlock-until-next", null, now.plusSeconds(60))!!
+        assertFalse(cleared.deviceLockActive)
+        assertNull(cleared.deviceLockKind)
+        assertNull(cleared.deviceLockSuspendedUntilUtc)
+        assertFalse(rt.compute(now.plusSeconds(120))!!.isLocked)
     }
 
     @Test

@@ -113,6 +113,7 @@ public sealed class ServerAdminService
             await _db.RemoteSessions.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.CameraConsents.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.ScheduleRuntimeStates.Where(x => childIds.Contains(x.ChildId)).ExecuteDeleteAsync(ct);
+            await _db.ScheduleZoneRuntimeStates.Where(x => childIds.Contains(x.ChildId)).ExecuteDeleteAsync(ct);
             await _db.Children.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.Families.Where(x => x.Id == familyId).ExecuteDeleteAsync(ct);
             await _db.ServerAdminAudits.AddAsync(new ServerAdminAudit

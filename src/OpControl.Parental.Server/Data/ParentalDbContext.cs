@@ -33,6 +33,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
     public DbSet<ItemBonus> ItemBonuses => Set<ItemBonus>();
     public DbSet<BlockEvent> BlockEvents => Set<BlockEvent>();
     public DbSet<ScheduleRuntimeState> ScheduleRuntimeStates => Set<ScheduleRuntimeState>();
+    public DbSet<ScheduleZoneRuntimeState> ScheduleZoneRuntimeStates => Set<ScheduleZoneRuntimeState>();
     public DbSet<InstalledApp> InstalledApps => Set<InstalledApp>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<CategoryDomain> CategoryDomains => Set<CategoryDomain>();
@@ -267,6 +268,14 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
         {
             e.HasKey(x => x.ChildId);
             e.Property(x => x.ActiveScheduleName).HasMaxLength(120);
+        });
+
+        builder.Entity<ScheduleZoneRuntimeState>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TimeZoneId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.ActiveScheduleName).HasMaxLength(120);
+            e.HasIndex(x => new { x.ChildId, x.TimeZoneId }).IsUnique();
         });
 
         builder.Entity<BlockEvent>(e =>

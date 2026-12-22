@@ -189,7 +189,8 @@ public sealed class DevicePresenceService
             .Select(a => a.OsAccountName)
             .FirstOrDefaultAsync();
         return new DeviceStatusDto(device.Id, device.ChildId, device.Name, device.Platform, online, device.LastSeenUtc, device.TimeZoneId, account, device.ClientVersion,
-            device.DeviceLockActive, device.DeviceLockUntilUtc, device.DeviceLockKind, device.DeviceLockSetByParentId);
+            device.DeviceLockActive, device.DeviceLockUntilUtc, device.DeviceLockKind, device.DeviceLockSetByParentId,
+            DeviceLockSuspendedUntilUtc: device.DeviceLockSuspendedUntilUtc);
     }
 
     private async Task UpdateLastSeenAsync(Guid deviceId, DateTime utc)

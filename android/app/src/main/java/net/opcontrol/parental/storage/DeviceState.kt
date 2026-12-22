@@ -96,7 +96,18 @@ data class DeviceStateDto(
     val language: String? = null,
     val spokenWarnings: Boolean? = null,
     val lunaEnabled: Boolean? = null,
-    val theme: String? = null
+    val theme: String? = null,
+    val reduceMicrosoftBackground: Boolean? = null,
+    val deviceLockUntilUtc: String? = null,
+    val deviceLockKind: String? = null,
+    val baseManualLock: Boolean? = null,
+    val deviceLockActive: Boolean = false,
+    val deviceLockSuspendedUntilUtc: String? = null,
+    val devicePinUnlockStartUtc: String? = null,
+    val devicePinUnlockUntilUtc: String? = null,
+    val devicePinBonusStartUtc: String? = null,
+    val devicePinBonusUntilUtc: String? = null,
+    val devicePinBonusMinutes: Int? = null
 )
 
 data class EnrollRequest(

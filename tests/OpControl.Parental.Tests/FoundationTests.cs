@@ -268,11 +268,16 @@ public class FoundationTests
         var dto = await NewLocks(db).ApplyDeviceOverrideAsync(device,
             new DeviceOverrideRequest("unlock-until-next", null, now));
         var expected = LockRules.NextLocalMidnightUtc(TimeZoneInfo.Utc, now);
-        Assert.False(dto.IsLocked);
-        Assert.Equal(expected, dto.UnlockUntilUtc);
+        // Child-level manual lock stays for other devices; this device gets a per-device override.
+        Assert.True(dto.IsLocked);
+        Assert.True(dto.ManualLock);
+        Assert.Null(dto.UnlockUntilUtc);
+        var row = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == device.Id);
+        Assert.Equal(expected, row.PinUnlockUntilUtc);
 
         var eventRow = await db.OverrideEvents.SingleAsync(e => e.Option == "pin-unlock-until-next");
         Assert.Contains($"until {expected:o}", eventRow.Detail);
+        Assert.Contains("|X1", eventRow.Detail);
     }
 
     private static (Family Family, Child Child) SeedLockFamily(ParentalDbContext db)

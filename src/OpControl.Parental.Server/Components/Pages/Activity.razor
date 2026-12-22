@@ -306,6 +306,27 @@ else
             var clearedDevice = cleared["device-lock-cleared|".Length..].Split('|')[0];
             return L["Activity.PinClearedDeviceLockDetail", clearedDevice];
         }
+        if (e.Option is "pin-unlock-until-next" or "pin-bonus" && e.Detail is { } suspended
+            && suspended.StartsWith("device-lock-suspended|", StringComparison.Ordinal))
+        {
+            var parts = suspended.Split('|');
+            return L["Activity.PinSuspendedDeviceLockDetail", parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""];
+        }
+        if (e.Option is "pin-unlock-until-next" or "pin-bonus" && e.Detail is { } deviceBonus
+            && deviceBonus.StartsWith("device-bonus|", StringComparison.Ordinal))
+        {
+            var parts = deviceBonus.Split('|');
+            return L["Activity.PinBonusDeviceDetail", parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""];
+        }
+        if (e.Option is "schedule-start" or "schedule-end" && e.Detail is { } scheduleDetail)
+        {
+            var parts = scheduleDetail.Split('|');
+            if (parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[1]))
+                return parts.Length >= 3 && !string.IsNullOrWhiteSpace(parts[2])
+                    ? L["Activity.ScheduleZoneDevicesDetail", parts[0], parts[1], parts[2]]
+                    : L["Activity.ScheduleZoneDetail", parts[0], parts[1]];
+            return parts[0];
+        }
         if (e.Option is "device-lock" or "focus-start" && e.Detail is { } deviceLock)
         {
             var parts = deviceLock.Split('|');
@@ -325,10 +346,15 @@ else
         }
         if ((e.Option is "dashboard-unlock" or "pin-unlock-until-next") && e.Detail is { } unlock)
         {
-            var match = System.Text.RegularExpressions.Regex.Match(unlock, @"until (\S+)");
+            var unlockParts = unlock.Split('|');
+            var match = System.Text.RegularExpressions.Regex.Match(unlockParts[0], @"until (\S+)");
             if (match.Success && DateTime.TryParse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var until))
+            {
+                if (e.Option == "pin-unlock-until-next" && unlockParts.Length > 1 && !unlockParts[1].StartsWith("applied ", StringComparison.Ordinal))
+                    return L["Activity.PinUnlockDeviceDetail", unlockParts[1], FormatLocal(until)];
                 return L["Activity.UnlockUntilDetail", FormatLocal(until)];
+            }
         }
         if (e.Option == "daily-limit-reached" && DateTime.TryParse(e.Detail, out var day))
             return L["Activity.DailyLimitDetail", day.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture)];

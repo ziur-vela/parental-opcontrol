@@ -28,7 +28,15 @@ data class LockEngineInput(
     val schedules: List<ScheduleDto>,
     val dailyLimit: DailyLimitDto?,
     val nowUtc: Instant,
-    val zone: ZoneId
+    val zone: ZoneId,
+    val deviceLockActive: Boolean = false,
+    val deviceLockUntilUtc: Instant? = null,
+    val deviceLockSuspendedUntilUtc: Instant? = null,
+    val devicePinUnlockStartUtc: Instant? = null,
+    val devicePinUnlockUntilUtc: Instant? = null,
+    val devicePinBonusStartUtc: Instant? = null,
+    val devicePinBonusUntilUtc: Instant? = null,
+    val devicePinBonusMinutes: Int? = null
 )
 
 data class LockEngineResult(
@@ -62,27 +70,74 @@ object LockEngine {
         val limitMinutes = limitMinutes(daily)
         val nextSchedule = LockRules.nextScheduleStartWithName(schedules, input.zone, now)
 
-        if (input.manualLock) {
+        val deviceLockRecordActive = input.deviceLockActive &&
+            (input.deviceLockUntilUtc == null || input.deviceLockUntilUtc.isAfter(now))
+        val deviceSuspendedUntil = if (
+            deviceLockRecordActive &&
+            input.deviceLockSuspendedUntilUtc != null &&
+            input.deviceLockSuspendedUntilUtc.isAfter(now)
+        ) input.deviceLockSuspendedUntilUtc else null
+
+        if (deviceLockRecordActive && deviceSuspendedUntil == null) {
             return locked(
                 LockEngineReason.LOCK_NOW, LockEngineTimeKind.LOCK_NOW, null, null, null,
                 LockOverrideKind.LOCK_NOW, null, null, limitRemaining, limitMinutes, nextSchedule
             )
         }
 
-        val bonus = input.bonusUntilUtc
-        if (bonus != null && bonus.isAfter(now)) {
-            val start = input.bonusStartUtc
-                ?: (input.bonusMinutes?.let { minutes -> bonus.minusSeconds(minutes * 60L) } ?: now)
-            return free(input, start, bonus, LockOverrideKind.BONUS, limitRemaining, limitMinutes, nextSchedule)
+        val pinBonus = input.devicePinBonusUntilUtc
+        if (pinBonus != null && pinBonus.isAfter(now)) {
+            val start = input.devicePinBonusStartUtc
+                ?: (input.devicePinBonusMinutes?.let { minutes -> pinBonus.minusSeconds(minutes * 60L) } ?: now)
+            return free(input, start, pinBonus, LockOverrideKind.BONUS, limitRemaining, limitMinutes, nextSchedule)
         }
 
-        val unlock = input.unlockUntilUtc
-        if (unlock != null && unlock.isAfter(now)) {
-            val start = input.unlockStartUtc ?: now
-            return free(input, start, unlock, LockOverrideKind.UNLOCK, limitRemaining, limitMinutes, nextSchedule)
+        val pinUnlock = input.devicePinUnlockUntilUtc
+        if (pinUnlock != null && pinUnlock.isAfter(now)) {
+            val start = input.devicePinUnlockStartUtc ?: now
+            return free(input, start, pinUnlock, LockOverrideKind.UNLOCK, limitRemaining, limitMinutes, nextSchedule)
         }
 
-        return normal(input, now, limitRemaining, limitMinutes, nextSchedule)
+        val result = when {
+            input.manualLock -> locked(
+                LockEngineReason.LOCK_NOW, LockEngineTimeKind.LOCK_NOW, null, null, null,
+                LockOverrideKind.LOCK_NOW, null, null, limitRemaining, limitMinutes, nextSchedule
+            )
+            input.bonusUntilUtc != null && input.bonusUntilUtc.isAfter(now) -> {
+                val bonus = input.bonusUntilUtc
+                val start = input.bonusStartUtc
+                    ?: (input.bonusMinutes?.let { minutes -> bonus.minusSeconds(minutes * 60L) } ?: now)
+                free(input, start, bonus, LockOverrideKind.BONUS, limitRemaining, limitMinutes, nextSchedule)
+            }
+            input.unlockUntilUtc != null && input.unlockUntilUtc.isAfter(now) -> {
+                val unlock = input.unlockUntilUtc
+                val start = input.unlockStartUtc ?: now
+                free(input, start, unlock, LockOverrideKind.UNLOCK, limitRemaining, limitMinutes, nextSchedule)
+            }
+            else -> normal(input, now, limitRemaining, limitMinutes, nextSchedule)
+        }
+
+        if (deviceSuspendedUntil != null && !result.isLocked) {
+            val lockUntil = input.deviceLockUntilUtc
+            val resumeAt = if (lockUntil != null && !lockUntil.isAfter(deviceSuspendedUntil)) lockUntil else deviceSuspendedUntil
+            val seconds = ceilSeconds(now, resumeAt).coerceAtLeast(0)
+            val existing = result.timeUntilLockSeconds
+            if (existing != null && existing <= seconds) return result
+            val overrideEnd = result.activeOverrideEndUtc?.takeIf { it.isBefore(resumeAt) } ?: resumeAt
+            return result.copy(
+                endsUtc = result.endsUtc ?: resumeAt,
+                timeUntilLockKind = LockEngineTimeKind.LOCK_NOW,
+                timeUntilLockSeconds = seconds,
+                timeUntilLockIsUsage = false,
+                nextLockAtUtc = resumeAt,
+                activeOverride = if (result.activeOverride == LockOverrideKind.NONE) LockOverrideKind.BONUS else result.activeOverride,
+                activeOverrideEndUtc = overrideEnd,
+                unlockedUntilUtc = result.unlockedUntilUtc?.takeIf { it.isBefore(resumeAt) } ?: resumeAt,
+                hasPill = seconds > 0
+            )
+        }
+
+        return result
     }
 
     private fun normal(
@@ -153,7 +208,23 @@ object LockEngine {
     ): LockEngineResult {
         val now = input.nowUtc
         val overrideSeconds = ceilSeconds(now, end).coerceAtLeast(0)
-        val post = normalAt(input, end)
+        var post = normalAt(input, end)
+        if (input.manualLock) {
+            post = post.copy(
+                isLocked = true,
+                reason = LockEngineReason.LOCK_NOW,
+                scheduleName = null,
+                endsUtc = end,
+                timeUntilLockKind = LockEngineTimeKind.LOCK_NOW,
+                timeUntilLockSeconds = 0,
+                timeUntilLockIsUsage = false,
+                nextLockAtUtc = null,
+                activeOverride = LockOverrideKind.NONE,
+                activeOverrideStartUtc = null,
+                activeOverrideEndUtc = null,
+                unlockedUntilUtc = null
+            )
+        }
         val total = post.timeUntilLockSeconds?.let { after -> overrideSeconds + after }
         val postKind = post.timeUntilLockKind
         val nextLockAt = if (postKind == LockEngineTimeKind.SCHEDULE) post.nextLockAtUtc ?: end else null

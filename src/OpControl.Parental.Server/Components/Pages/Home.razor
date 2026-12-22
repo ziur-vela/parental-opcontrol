@@ -60,6 +60,10 @@ else
                     {
                         <span class="lock-badge @(IsFocusLock(device) ? "focus" : "")" title="@DeviceLockBadgeTitle(device)">@DeviceLockBadge(device)</span>
                     }
+                    else if (device.ScheduleLocked)
+                    {
+                        <span class="lock-badge schedule" title="@ScheduleBadgeTitle(device)">@L["Home.LockBadgeSchedule"]</span>
+                    }
                     <span class="status-dot @(device.Online ? "online" : "offline")"></span>
                 </a>
             }
@@ -343,10 +347,12 @@ else
 
         var locks = scope.ServiceProvider.GetRequiredService<LockService>();
         var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
-        _state = await locks.GetStateAsync(_familyId, _childId, null);
+        var zoneInfo = await DashboardTime.FamilyZoneInfoAsync(db, _familyId);
+        _timeZoneId = zoneInfo.Zone.Id;
+        var familyDefaultZoneId = zoneInfo.ExplicitId;
+        _state = await locks.GetStateAsync(_familyId, _childId, _timeZoneId);
         _hasPin = await locks.HasPinAsync(_familyId, _childId);
 
-        _timeZoneId = (await DashboardTime.FamilyZoneInfoAsync(db, _familyId)).Zone.Id;
         var tz = TimeZoneResolver.Resolve(_timeZoneId);
         var now = DateTime.UtcNow;
         var daily = await usage.BuildDailyLimitAsync(_familyId, _childId, tz, now);
@@ -398,11 +404,16 @@ else
             .GroupBy(a => a.DeviceId)
             .Select(g => new { DeviceId = g.Key, Account = g.Select(a => a.OsAccountName).FirstOrDefault() })
             .ToDictionaryAsync(x => x.DeviceId, x => x.Account);
-        _devices = devices.Select(d => new DeviceStatusDto(
-            d.Id, d.ChildId, d.Name, d.Platform,
-            Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId,
-            accounts.GetValueOrDefault(d.Id), d.ClientVersion,
-            d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId)).ToList();
+        _devices = devices.Select(d =>
+        {
+            var schedule = LockService.ScheduleStatus(d, _schedules, familyDefaultZoneId, now);
+            return new DeviceStatusDto(
+                d.Id, d.ChildId, d.Name, d.Platform,
+                Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId,
+                accounts.GetValueOrDefault(d.Id), d.ClientVersion,
+                d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
+                d.DeviceLockSuspendedUntilUtc, schedule.Locked, schedule.Name, schedule.EndsUtc);
+        }).ToList();
     }
 
     private void BuildScheduleSegments(TimeZoneInfo tz, DateTime nowUtc)
@@ -521,7 +532,18 @@ else
     private static TimeZoneInfo Resolver(string id) => TimeZoneResolver.Resolve(id);
 
     private static bool IsDeviceLockActive(DeviceStatusDto device) =>
-        device.DeviceLockActive && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc > DateTime.UtcNow);
+        device.DeviceLockActive
+        && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc > DateTime.UtcNow)
+        && !(device.DeviceLockSuspendedUntilUtc is { } suspended && suspended > DateTime.UtcNow);
+
+    private string ScheduleBadgeTitle(DeviceStatusDto device)
+    {
+        var tz = TimeZoneResolver.Resolve(device.TimeZoneId);
+        var until = device.ScheduleEndsUtc is { } ends
+            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ends, DateTimeKind.Utc), tz).ToString("t", System.Globalization.CultureInfo.CurrentCulture)
+            : "—";
+        return L["Home.ScheduleBadgeTitle", device.ScheduleName ?? L["Home.ASchedule"], until].Value;
+    }
 
     private static bool IsFocusLock(DeviceStatusDto device) =>
         IsDeviceLockActive(device) && string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);

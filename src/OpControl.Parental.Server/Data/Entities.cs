@@ -76,6 +76,12 @@ public class Device
     public Guid? DeviceLockSetByParentId { get; set; }
     public DateTime? DeviceLockSetUtc { get; set; }
     public string? DeviceLockKind { get; set; }
+    public DateTime? DeviceLockSuspendedUntilUtc { get; set; }
+    public DateTime? PinUnlockStartUtc { get; set; }
+    public DateTime? PinUnlockUntilUtc { get; set; }
+    public DateTime? PinBonusStartUtc { get; set; }
+    public DateTime? PinBonusUntilUtc { get; set; }
+    public int? PinBonusMinutes { get; set; }
     public string? ClientLanguage { get; set; }
     public string? PreviousClientVersion { get; set; }
     public DateTime? UpdateRequestedUtc { get; set; }
@@ -326,6 +332,17 @@ public class InstalledApp
 public class ScheduleRuntimeState
 {
     public Guid ChildId { get; set; }
+    public Guid? ActiveScheduleId { get; set; }
+    public string? ActiveScheduleName { get; set; }
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public class ScheduleZoneRuntimeState
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public string TimeZoneId { get; set; } = "UTC";
     public Guid? ActiveScheduleId { get; set; }
     public string? ActiveScheduleName { get; set; }
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;

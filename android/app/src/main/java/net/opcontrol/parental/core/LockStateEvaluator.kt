@@ -28,7 +28,15 @@ class EngineLockStateEvaluator(
                 state.schedules.orEmpty(),
                 state.dailyLimit,
                 nowUtc,
-                zoneProvider()
+                zoneProvider(),
+                deviceLockActive = state.deviceLockActive,
+                deviceLockUntilUtc = TimeUtils.parseServerInstant(state.deviceLockUntilUtc),
+                deviceLockSuspendedUntilUtc = TimeUtils.parseServerInstant(state.deviceLockSuspendedUntilUtc),
+                devicePinUnlockStartUtc = TimeUtils.parseServerInstant(state.devicePinUnlockStartUtc),
+                devicePinUnlockUntilUtc = TimeUtils.parseServerInstant(state.devicePinUnlockUntilUtc),
+                devicePinBonusStartUtc = TimeUtils.parseServerInstant(state.devicePinBonusStartUtc),
+                devicePinBonusUntilUtc = TimeUtils.parseServerInstant(state.devicePinBonusUntilUtc),
+                devicePinBonusMinutes = state.devicePinBonusMinutes
             )
         )
 }

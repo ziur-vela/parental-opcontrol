@@ -97,31 +97,56 @@ public sealed class LockRuntime
         {
             if (_state is null) return null;
             var now = DateTime.UtcNow;
-            if (option == "unlock-until-next")
+            var deviceLockRecordActive = _state.DeviceLockActive
+                && (_state.DeviceLockUntilUtc is null || _state.DeviceLockUntilUtc.Value > now);
+            if (deviceLockRecordActive)
             {
+                if (option == "unlock-until-next")
+                {
+                    _state = _state with
+                    {
+                        DeviceLockActive = false,
+                        DeviceLockUntilUtc = null,
+                        DeviceLockKind = null,
+                        DeviceLockSuspendedUntilUtc = null
+                    };
+                }
+                else if (option == "bonus")
+                {
+                    var bonusMinutes = Math.Clamp(minutes ?? 15, 1, 1440);
+                    var from = _state.DeviceLockSuspendedUntilUtc is { } suspended && suspended > now
+                        ? suspended
+                        : now;
+                    _state = _state with
+                    {
+                        DeviceLockSuspendedUntilUtc = from.AddMinutes(bonusMinutes)
+                    };
+                }
+            }
+            else if (option == "unlock-until-next")
+            {
+                var until = LockRules.NextLockCycleUtc(_state.Schedules, TimeZoneInfo.Local, now, _state.DailyLimit);
                 _state = _state with
                 {
-                    ManualLock = false,
-                    UnlockStartUtc = now,
-                    UnlockUntilUtc = LockRules.NextLockCycleUtc(_state.Schedules, TimeZoneInfo.Local, now, _state.DailyLimit),
-                    BonusStartUtc = null,
-                    BonusUntilUtc = null,
-                    BonusMinutes = null
+                    DevicePinUnlockStartUtc = now,
+                    DevicePinUnlockUntilUtc = until,
+                    DevicePinBonusStartUtc = null,
+                    DevicePinBonusUntilUtc = null,
+                    DevicePinBonusMinutes = null
                 };
             }
             else if (option == "bonus")
             {
                 var bonusMinutes = Math.Clamp(minutes ?? 15, 1, 1440);
                 var (bonusStart, bonusEnd) = LockEngine.ExtendBonus(
-                    _state.BonusStartUtc, _state.BonusUntilUtc, now, bonusMinutes);
+                    _state.DevicePinBonusStartUtc, _state.DevicePinBonusUntilUtc, now, bonusMinutes);
                 _state = _state with
                 {
-                    ManualLock = false,
-                    UnlockStartUtc = null,
-                    UnlockUntilUtc = null,
-                    BonusStartUtc = bonusStart,
-                    BonusUntilUtc = bonusEnd,
-                    BonusMinutes = bonusMinutes
+                    DevicePinUnlockStartUtc = null,
+                    DevicePinUnlockUntilUtc = null,
+                    DevicePinBonusStartUtc = bonusStart,
+                    DevicePinBonusUntilUtc = bonusEnd,
+                    DevicePinBonusMinutes = bonusMinutes
                 };
             }
             _store.Save(_state);
@@ -213,9 +238,12 @@ public sealed class LockRuntime
         var state = AdjustedStateLocked() ?? _state;
         var tz = TimeZoneInfo.Local;
         var result = LockEngine.Evaluate(new LockEngineInput(
-            state.ManualLock, state.UnlockStartUtc, state.UnlockUntilUtc,
+            state.BaseManualLock ?? state.ManualLock, state.UnlockStartUtc, state.UnlockUntilUtc,
             state.BonusStartUtc, state.BonusUntilUtc, state.BonusMinutes,
-            state.Schedules, state.DailyLimit, now, tz));
+            state.Schedules, state.DailyLimit, now, tz,
+            state.DeviceLockActive, state.DeviceLockUntilUtc, state.DeviceLockSuspendedUntilUtc,
+            state.DevicePinUnlockStartUtc, state.DevicePinUnlockUntilUtc,
+            state.DevicePinBonusStartUtc, state.DevicePinBonusUntilUtc, state.DevicePinBonusMinutes));
         string? unlockSchedule = null;
         if (result.ActiveOverride == LockOverrideKind.Unlock && result.ActiveOverrideEndUtc is { } unlockEnd)
         {
