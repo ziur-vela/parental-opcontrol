@@ -39,22 +39,32 @@ class Job35cPillBehaviorTest {
     }
 
     @Test
-    fun shown_clock_tap_opens_my_opcontrol_and_tucks_immediately() {
+    fun shown_timer_tap_opens_my_opcontrol_and_tucks_immediately() {
         val density = 2.5f
         val width = 520f
         val state = PillInteractionState(display = PillDisplay.FULL)
-        val clockRegion = PillTapPolicy.regionForTap(
-            PillDisplay.FULL,
-            width - 10f,
-            width,
-            density
-        )
-        assertEquals(PillTapRegion.CLOCK, clockRegion)
-        val result = PillTapStateMachine.onTap(state, clockRegion, nowMs = 9_000, tuckAfterSeconds = 10)
+        // The timer is the label + time area after the moon face; there is no trailing clock target.
+        val timerRegion = PillTapPolicy.regionForTap(PillDisplay.FULL, width - 10f, width, density)
+        assertEquals(PillTapRegion.TIME, timerRegion)
+        assertEquals(PillTapRegion.TIME, PillTapPolicy.regionForTap(PillDisplay.FULL, 220f, width, density))
+        val result = PillTapStateMachine.onTap(state, timerRegion, nowMs = 9_000, tuckAfterSeconds = 10)
         assertTrue(result.openApp)
         assertTrue(result.state.tucked)
         assertEquals(PillDisplay.TUCKED, result.state.display)
         assertEquals(9_000, result.state.visibleSinceMs)
+    }
+
+    @Test
+    fun shown_pill_has_no_trailing_clock_and_the_time_area_is_at_least_44dp_tall() {
+        val density = 2.5f
+        val labelWidth = 50f
+        val timeWidth = 60f
+        val expected = (PillMetrics.PAD_LEFT_DP + PillMetrics.FACE_SIZE_DP +
+            PillMetrics.GAP_DP * 2 + PillMetrics.PAD_RIGHT_DP) * density + labelWidth + timeWidth
+        assertEquals(expected, PillMetrics.fullWidthPx(labelWidth, timeWidth, density), 0.001f)
+        assertEquals(18f, PillMetrics.PAD_RIGHT_DP, 0.001f)
+        assertTrue(PillMetrics.PILL_HEIGHT_DP >= PillMetrics.TIME_TAP_MIN_HEIGHT_DP)
+        assertTrue(PillMetrics.TIME_TAP_MIN_HEIGHT_DP >= 44f)
     }
 
     @Test
@@ -73,9 +83,10 @@ class Job35cPillBehaviorTest {
         val middle = PillTapPolicy.regionForTap(PillDisplay.FULL, 220f, 520f, density)
         assertEquals(PillTapRegion.TIME, middle)
         val timeTap = PillTapStateMachine.onTap(state, middle, nowMs = 20_000, tuckAfterSeconds = 10)
-        assertEquals(PillDisplay.FULL, timeTap.state.display)
+        assertEquals(PillDisplay.TUCKED, timeTap.state.display)
+        assertTrue(timeTap.state.tucked)
         assertEquals(20_000, timeTap.state.visibleSinceMs)
-        assertFalse(timeTap.openApp)
+        assertTrue(timeTap.openApp)
     }
 
     @Test
@@ -112,7 +123,7 @@ class Job35cPillBehaviorTest {
 
         val tap = PillTapStateMachine.onTap(
             lockedState,
-            PillTapRegion.CLOCK,
+            PillTapRegion.TIME,
             nowMs = 3_000,
             tuckAfterSeconds = 10
         )

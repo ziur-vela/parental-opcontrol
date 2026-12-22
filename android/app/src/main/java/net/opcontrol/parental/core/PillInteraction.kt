@@ -9,27 +9,25 @@ object PillMetrics {
     const val FACE_SIZE_DP = 30f
     const val PAD_LEFT_DP = 7f
     const val GAP_DP = 8f
-    const val PAD_RIGHT_DP = 10f
+    const val PAD_RIGHT_DP = 18f
     const val CLOCK_SIZE_DP = 28f
     const val TUCKED_VISIBLE_WIDTH_DP = 24f
     const val TUCKED_TOUCH_TARGET_DP = 48f
-    const val CLOCK_TAP_WIDTH_DP = 44f
+    const val TIME_TAP_MIN_HEIGHT_DP = 44f
 
     fun tuckedVisibleWidthPx(density: Float): Float = TUCKED_VISIBLE_WIDTH_DP * density
     fun tuckedTouchTargetPx(density: Float): Float =
         maxOf(TUCKED_TOUCH_TARGET_DP, TUCKED_VISIBLE_WIDTH_DP) * density
-    fun clockTapLeftPx(viewWidthPx: Float, density: Float): Float =
-        viewWidthPx - CLOCK_TAP_WIDTH_DP * density
     fun moonTapRightPx(density: Float): Float =
         (PAD_LEFT_DP + FACE_SIZE_DP + GAP_DP / 2f) * density
     fun fullWidthPx(labelWidthPx: Float, timeWidthPx: Float, density: Float): Float =
-        (PAD_LEFT_DP + FACE_SIZE_DP + GAP_DP + GAP_DP + GAP_DP + CLOCK_SIZE_DP + PAD_RIGHT_DP) * density +
+        (PAD_LEFT_DP + FACE_SIZE_DP + GAP_DP + GAP_DP + PAD_RIGHT_DP) * density +
             labelWidthPx + timeWidthPx
     fun messageWidthPx(messageWidthPx: Float, density: Float): Float =
         (PAD_LEFT_DP + FACE_SIZE_DP + GAP_DP + PAD_RIGHT_DP) * density + messageWidthPx
 }
 
-enum class PillTapRegion { TUCKED, MOON, CLOCK, TIME, MESSAGE }
+enum class PillTapRegion { TUCKED, MOON, TIME, MESSAGE }
 
 enum class PillTapOutcome { NONE, REVEAL, OPEN_AND_TUCK, RESTART_TUCK, OPEN }
 
@@ -45,7 +43,6 @@ object PillTapPolicy {
         PillDisplay.MESSAGE -> PillTapRegion.MESSAGE
         PillDisplay.HIDDEN -> PillTapRegion.TIME
         PillDisplay.FULL -> when {
-            x >= PillMetrics.clockTapLeftPx(viewWidthPx, density) -> PillTapRegion.CLOCK
             x <= PillMetrics.moonTapRightPx(density) -> PillTapRegion.MOON
             else -> PillTapRegion.TIME
         }
@@ -56,10 +53,10 @@ object PillTapPolicy {
         PillDisplay.TUCKED -> PillTapOutcome.REVEAL
         PillDisplay.MESSAGE -> PillTapOutcome.OPEN
         PillDisplay.FULL -> when (region) {
-            PillTapRegion.CLOCK -> PillTapOutcome.OPEN_AND_TUCK
             // TODO(Android Luna Chat): moon tap opens Luna AI once Android Luna exists.
             PillTapRegion.MOON -> PillTapOutcome.RESTART_TUCK
-            else -> PillTapOutcome.RESTART_TUCK
+            // The label + time area (the timer) opens My OpControl and tucks right away.
+            else -> PillTapOutcome.OPEN_AND_TUCK
         }
     }
 }

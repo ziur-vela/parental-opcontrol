@@ -812,7 +812,6 @@ private class PillView(context: Context) : View(context) {
                 canvas.drawText(state.label, textStart, labelY, labelPaint)
                 val timeY = centerY - (timePaint.ascent() + timePaint.descent()) / 2f
                 canvas.drawText(state.time, textStart + labelWidth + gap, timeY, timePaint)
-                drawClock(canvas, width - padRight - clockSize, clockY, clockSize)
             }
             PillContentMode.MESSAGE -> {
                 drawFace(canvas, padLeft, faceY, faceSize, state.phase)
