@@ -178,7 +178,7 @@ class UsageSampler(private val context: Context) {
             display = deviceLabel()
         }
         val alwaysAllowed = PolicyRules.isAppAlwaysAllowed(state, identity)
-        val counts = !overrideActive && !alwaysAllowed
+        val counts = net.opcontrol.parental.core.LunaScreenTime.countsTowardLimit(alwaysAllowed, overrideActive)
 
         val nowFlush: Boolean
         synchronized(lock) {

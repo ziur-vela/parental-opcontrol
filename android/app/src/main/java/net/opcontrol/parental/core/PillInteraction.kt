@@ -29,7 +29,7 @@ object PillMetrics {
 
 enum class PillTapRegion { TUCKED, MOON, TIME, MESSAGE }
 
-enum class PillTapOutcome { NONE, REVEAL, OPEN_AND_TUCK, RESTART_TUCK, OPEN }
+enum class PillTapOutcome { NONE, REVEAL, OPEN_AND_TUCK, RESTART_TUCK, OPEN, OPEN_LUNA }
 
 /** Tap target rules copied from the Windows pill behavior. */
 object PillTapPolicy {
@@ -53,8 +53,8 @@ object PillTapPolicy {
         PillDisplay.TUCKED -> PillTapOutcome.REVEAL
         PillDisplay.MESSAGE -> PillTapOutcome.OPEN
         PillDisplay.FULL -> when (region) {
-            // TODO(Android Luna Chat): moon tap opens Luna AI once Android Luna exists.
-            PillTapRegion.MOON -> PillTapOutcome.RESTART_TUCK
+            // Moon face opens the Luna floating window (Job 36).
+            PillTapRegion.MOON -> PillTapOutcome.OPEN_LUNA
             // The label + time area (the timer) opens My OpControl and tucks right away.
             else -> PillTapOutcome.OPEN_AND_TUCK
         }
@@ -71,7 +71,8 @@ data class PillInteractionState(
 data class PillTapResult(
     val state: PillInteractionState,
     val openApp: Boolean,
-    val lunaHook: Boolean = false
+    val lunaHook: Boolean = false,
+    val openLuna: Boolean = false
 )
 
 object PillTapStateMachine {
@@ -107,6 +108,16 @@ object PillTapStateMachine {
                     visibleSinceMs = nowMs
                 ),
                 openApp = false
+            )
+            PillTapOutcome.OPEN_LUNA -> PillTapResult(
+                state.copy(
+                    display = PillDisplay.FULL,
+                    tucked = false,
+                    visibleSinceMs = nowMs
+                ),
+                openApp = false,
+                lunaHook = true,
+                openLuna = true
             )
             PillTapOutcome.OPEN -> PillTapResult(state, openApp = true)
         }

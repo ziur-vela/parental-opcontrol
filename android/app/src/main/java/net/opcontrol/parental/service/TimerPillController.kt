@@ -539,8 +539,13 @@ class TimerPillController(private val service: AccessibilityService) {
                 refreshFromLast()
                 openMyOpControl()
             }
+            PillTapOutcome.OPEN_LUNA -> {
+                tucked = false
+                visibleSinceMs = System.currentTimeMillis()
+                refreshFromLast()
+                openLuna()
+            }
             PillTapOutcome.RESTART_TUCK -> {
-                // Moon tap stays shown and restarts the tuck timer (TODO: Luna on Android).
                 tucked = false
                 visibleSinceMs = System.currentTimeMillis()
                 refreshFromLast()
@@ -555,6 +560,13 @@ class TimerPillController(private val service: AccessibilityService) {
             updateInternal(lastResult, lastState, lastForegroundIsHome, lastFullscreen, System.currentTimeMillis())
         } catch (_: Exception) {
         }
+    }
+
+    private fun openLuna() {
+        net.opcontrol.parental.service.LunaLauncher.openFromBackground(
+            service,
+            net.opcontrol.parental.core.LunaEntrySource.PILL_MOON
+        )
     }
 
     private fun openMyOpControl() {

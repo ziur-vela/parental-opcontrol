@@ -120,6 +120,27 @@ object DevicePermissions {
         }
     }
 
+    fun isAssistantRoleHeld(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val manager = context.getSystemService(android.app.role.RoleManager::class.java)
+                if (manager != null &&
+                    manager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) &&
+                    manager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+                ) {
+                    return true
+                }
+            }
+            val resolver = context.applicationContext.contentResolver
+            val pkg = context.packageName
+            val assistant = Settings.Secure.getString(resolver, "assistant")
+            val voice = Settings.Secure.getString(resolver, "voice_interaction_service")
+            assistant?.startsWith("$pkg/") == true || voice?.startsWith("$pkg/") == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isDeviceAdminActive(context: Context): Boolean {
         return try {
             val dpm = context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
@@ -170,7 +191,8 @@ object DevicePermissions {
         val alwaysOnVpn: Boolean,
         val phoneState: Boolean = false,
         val deviceAdmin: Boolean = false,
-        val mediaListener: Boolean = false
+        val mediaListener: Boolean = false,
+        val assistant: Boolean = false
     ) {
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
@@ -203,7 +225,8 @@ object DevicePermissions {
             alwaysOnVpn = isAlwaysOnVpnEnabled(context),
             phoneState = hasPhoneStatePermission(context),
             deviceAdmin = isDeviceAdminActive(context),
-            mediaListener = hasNotificationListenerAccess(context)
+            mediaListener = hasNotificationListenerAccess(context),
+            assistant = isAssistantRoleHeld(context)
         )
     }
 }

@@ -129,7 +129,6 @@ fun MyOpControlScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var setupStatus by remember { mutableStateOf(DevicePermissions.status(context)) }
-    var showLunaInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -241,7 +240,12 @@ fun MyOpControlScreen(
                             appName = { appDisplayName(state, it) },
                             onOpenTab = { tab = it.name.lowercase() },
                             onSetup = { pinAction = KidPinAction.OPEN_SETUP },
-                            onLuna = { showLunaInfo = true }
+                            onLuna = {
+                                net.opcontrol.parental.service.LunaLauncher.open(
+                                    context,
+                                    net.opcontrol.parental.core.LunaEntrySource.MY_OPCONTROL
+                                )
+                            }
                         )
                         KidTab.SCHEDULE -> ScheduleTab(palette, state, timeFormat)
                         KidTab.RULES -> RulesTab(palette, state)
@@ -294,18 +298,6 @@ fun MyOpControlScreen(
                 )
             }
 
-            if (showLunaInfo) {
-                AlertDialog(
-                    onDismissRequest = { showLunaInfo = false },
-                    title = { Text(stringResourceCompat(R.string.kid_luna_chat)) },
-                    text = { Text(stringResourceCompat(R.string.kid_luna_android_soon)) },
-                    confirmButton = {
-                        TextButton(onClick = { showLunaInfo = false }) {
-                            Text(stringResourceCompat(R.string.setup_done))
-                        }
-                    }
-                )
-            }
         }
     }
 }

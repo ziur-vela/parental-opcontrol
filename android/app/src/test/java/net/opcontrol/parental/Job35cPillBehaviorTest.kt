@@ -35,7 +35,7 @@ class Job35cPillBehaviorTest {
         assertFalse(result.lunaHook)
 
         val outcome = PillTapPolicy.outcome(PillDisplay.FULL, PillTapRegion.MOON)
-        assertEquals(net.opcontrol.parental.core.PillTapOutcome.RESTART_TUCK, outcome)
+        assertEquals(net.opcontrol.parental.core.PillTapOutcome.OPEN_LUNA, outcome)
     }
 
     @Test
@@ -68,7 +68,7 @@ class Job35cPillBehaviorTest {
     }
 
     @Test
-    fun moon_tap_keeps_the_pill_shown_restarts_tuck_timer_and_never_opens_the_app() {
+    fun moon_tap_keeps_the_pill_shown_restarts_tuck_timer_and_opens_luna() {
         val density = 2.5f
         val state = PillInteractionState(display = PillDisplay.FULL, visibleSinceMs = 1_000)
         val moonRegion = PillTapPolicy.regionForTap(PillDisplay.FULL, 20f, 520f, density)
@@ -78,7 +78,8 @@ class Job35cPillBehaviorTest {
         assertFalse(result.state.tucked)
         assertEquals(12_345, result.state.visibleSinceMs)
         assertFalse(result.openApp)
-        assertFalse(result.lunaHook)
+        assertTrue(result.lunaHook)
+        assertTrue(result.openLuna)
 
         val middle = PillTapPolicy.regionForTap(PillDisplay.FULL, 220f, 520f, density)
         assertEquals(PillTapRegion.TIME, middle)

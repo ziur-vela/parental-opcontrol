@@ -3,6 +3,14 @@
 
 package net.opcontrol.parental.core
 
+data class LunaSubjectStyle(
+    val id: String,
+    val tile: Int,
+    val ink: Int,
+    val shadow: Int,
+    val dot: Int
+)
+
 /** Exact Night and Gray palettes from Windows LunaTheme.cs. */
 data class LunaPalette(
     val key: String,
@@ -20,10 +28,39 @@ data class LunaPalette(
     val lunaBubbleBorder: Int,
     val childBubble: Int,
     val childBubbleBorder: Int,
+    val childChatBg: Int = 0xFF3DDC97.toInt(),
+    val childChatInk: Int = 0xFF15103A.toInt(),
+    val childChatBorder: Int = 0xFF22A46D.toInt(),
     val danger: Int,
     val sunken: Int,
-    val success: Int
-)
+    val success: Int,
+    val subjects: Map<String, LunaSubjectStyle> = emptyMap()
+) {
+    fun subject(id: String): LunaSubjectStyle =
+        subjects[id] ?: subjects["curious"] ?: LunaSubjects.DefaultCurious
+}
+
+object LunaSubjects {
+    const val MATH = "math"
+    const val SCIENCE = "science"
+    const val HISTORY = "history"
+    const val DICTIONARY = "dictionary"
+    const val LANGUAGES = "languages"
+    const val CURIOUS = "curious"
+
+    val All: List<String> = listOf(MATH, SCIENCE, HISTORY, DICTIONARY, LANGUAGES, CURIOUS)
+
+    val DefaultCurious = LunaSubjectStyle(CURIOUS, 0xFFF6DC7E.toInt(), 0xFF15103A.toInt(), 0xFFCFAE45.toInt(), 0xFFF6DC7E.toInt())
+
+    fun key(id: String?): String = when (id?.trim()?.lowercase()) {
+        MATH -> MATH
+        SCIENCE -> SCIENCE
+        HISTORY -> HISTORY
+        DICTIONARY -> DICTIONARY
+        LANGUAGES -> LANGUAGES
+        else -> CURIOUS
+    }
+}
 
 object LunaThemes {
     const val NIGHT = "night"
@@ -45,9 +82,20 @@ object LunaThemes {
         lunaBubbleBorder = 0xFF4A3D94.toInt(),
         childBubble = 0xFF4A3D94.toInt(),
         childBubbleBorder = 0xFF6B5FC4.toInt(),
+        childChatBg = 0xFF3DDC97.toInt(),
+        childChatInk = 0xFF15103A.toInt(),
+        childChatBorder = 0xFF22A46D.toInt(),
         danger = 0xFFFFB547.toInt(),
         sunken = 0xFF1F1846.toInt(),
-        success = 0xFF3DDC97.toInt()
+        success = 0xFF3DDC97.toInt(),
+        subjects = mapOf(
+            "math" to LunaSubjectStyle("math", 0xFF5B8CFF.toInt(), 0xFF15103A.toInt(), 0xFF3A63C9.toInt(), 0xFF5B8CFF.toInt()),
+            "science" to LunaSubjectStyle("science", 0xFF3DDC97.toInt(), 0xFF15103A.toInt(), 0xFF22A46D.toInt(), 0xFF3DDC97.toInt()),
+            "history" to LunaSubjectStyle("history", 0xFFFFB547.toInt(), 0xFF15103A.toInt(), 0xFFD18A1F.toInt(), 0xFFFFB547.toInt()),
+            "dictionary" to LunaSubjectStyle("dictionary", 0xFFFF8FB1.toInt(), 0xFF15103A.toInt(), 0xFFD9638A.toInt(), 0xFFFF8FB1.toInt()),
+            "languages" to LunaSubjectStyle("languages", 0xFFB18CFF.toInt(), 0xFF15103A.toInt(), 0xFF8A62DD.toInt(), 0xFFB18CFF.toInt()),
+            "curious" to LunaSubjectStyle("curious", 0xFFF6DC7E.toInt(), 0xFF15103A.toInt(), 0xFFCFAE45.toInt(), 0xFFF6DC7E.toInt())
+        )
     )
 
     val Gray = LunaPalette(
@@ -66,9 +114,20 @@ object LunaThemes {
         lunaBubbleBorder = 0xFFD7DBE3.toInt(),
         childBubble = 0xFFE3D6FF.toInt(),
         childBubbleBorder = 0xFFB9A3EF.toInt(),
+        childChatBg = 0xFF14845A.toInt(),
+        childChatInk = 0xFFFFFFFF.toInt(),
+        childChatBorder = 0xFF0F6B49.toInt(),
         danger = 0xFFB5650A.toInt(),
         sunken = 0xFFE2E5EB.toInt(),
-        success = 0xFF14845A.toInt()
+        success = 0xFF14845A.toInt(),
+        subjects = mapOf(
+            "math" to LunaSubjectStyle("math", 0xFFCFE0FF.toInt(), 0xFF23273A.toInt(), 0xFF9DB8F0.toInt(), 0xFF2F5BD3.toInt()),
+            "science" to LunaSubjectStyle("science", 0xFFC9F2DE.toInt(), 0xFF23273A.toInt(), 0xFF8FD6B3.toInt(), 0xFF14845A.toInt()),
+            "history" to LunaSubjectStyle("history", 0xFFFFE2B8.toInt(), 0xFF23273A.toInt(), 0xFFEFB46A.toInt(), 0xFFB5650A.toInt()),
+            "dictionary" to LunaSubjectStyle("dictionary", 0xFFFFD6E3.toInt(), 0xFF23273A.toInt(), 0xFFF0A3BB.toInt(), 0xFFC23A6B.toInt()),
+            "languages" to LunaSubjectStyle("languages", 0xFFE3D6FF.toInt(), 0xFF23273A.toInt(), 0xFFB9A3EF.toInt(), 0xFF6A3FD6.toInt()),
+            "curious" to LunaSubjectStyle("curious", 0xFFFFF0B3.toInt(), 0xFF23273A.toInt(), 0xFFE8CC5C.toInt(), 0xFF8A6500.toInt())
+        )
     )
 
     fun isNight(key: String): Boolean = key.equals(NIGHT, ignoreCase = true)

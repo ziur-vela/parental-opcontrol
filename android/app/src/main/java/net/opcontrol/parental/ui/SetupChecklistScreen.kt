@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.LunaAssistantPolicy
 import net.opcontrol.parental.service.DevicePermissions
 import net.opcontrol.parental.service.DeviceSettings
 import net.opcontrol.parental.service.DnsVpnService
+import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.ui.theme.NightBackground
 import net.opcontrol.parental.ui.theme.NightGold
 import net.opcontrol.parental.ui.theme.NightGreen
@@ -56,6 +59,7 @@ import net.opcontrol.parental.ui.theme.NightText
 @Composable
 fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
+    val deviceState by AppRepository.deviceState.collectAsState()
     var status by remember { mutableStateOf(DevicePermissions.status(context)) }
     val vpnConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -224,6 +228,15 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             buttonText = context.getString(R.string.setup_open_media),
             onOpen = { DeviceSettings.openNotificationListenerSettings(context) }
         )
+        if (LunaAssistantPolicy.checklistItemVisible(deviceState?.lunaEnabled == true)) {
+            SetupItem(
+                title = context.getString(R.string.setup_assistant_title),
+                body = context.getString(R.string.setup_assistant_body),
+                done = status.assistant,
+                buttonText = context.getString(R.string.setup_open_assistant),
+                onOpen = { DeviceSettings.openDigitalAssistantSettings(context) }
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
         Button(
