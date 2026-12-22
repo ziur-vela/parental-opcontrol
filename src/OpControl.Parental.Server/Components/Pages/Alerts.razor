@@ -208,7 +208,7 @@ else
     private static string Icon(string type) => type switch
     {
         "new-app" => "＋",
-        "repeated-blocked-site" => "⊘",
+        "repeated-blocked-site" or "repeated-blocked-app" => "⊘",
         "pin-override" => "✦",
         "daily-limit" or "app-limit" => "◔",
         "device-offline" or "device-online" => "⇄",
@@ -223,7 +223,7 @@ else
 
     private static string Tone(string type) => type switch
     {
-        "repeated-blocked-site" or "daily-limit" or "app-limit" => "danger",
+        "repeated-blocked-site" or "repeated-blocked-app" or "daily-limit" or "app-limit" => "danger",
         "device-offline" or "device-online" or "tampering" or "luna-setup-broken" => "warn",
         "luna-urgent" => "danger",
         "child-message" or "luna-flagged" or "luna-more-request" => "accent",

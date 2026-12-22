@@ -15,6 +15,7 @@ import net.opcontrol.parental.core.PolicyRules
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.net.DeviceApi
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.AppInventoryRequest
 import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.BlockEventRequest
 import net.opcontrol.parental.storage.DeviceOverrideRequest
@@ -61,6 +62,11 @@ object DeviceSyncManager {
                 syncBlockEvents()
             } catch (ex: Exception) {
                 Log.w(TAG, "Block event sync failed", ex)
+            }
+            try {
+                syncInventory()
+            } catch (ex: Exception) {
+                Log.w(TAG, "Inventory sync failed", ex)
             }
         }
     }
@@ -187,6 +193,26 @@ object DeviceSyncManager {
         if (post("api/device/block-events", BlockEventRequest(events))) {
             AppRepository.removeBlockEventLines(lines.size)
         }
+    }
+
+    private suspend fun syncInventory() {
+        val lines = AppRepository.readInventoryLines(20)
+        if (lines.isEmpty()) return
+        var sent = 0
+        for (line in lines) {
+            val request = try {
+                gson.fromJson(line, AppInventoryRequest::class.java)
+            } catch (_: Exception) {
+                null
+            }
+            if (request == null) {
+                sent++
+                continue
+            }
+            if (!post("api/device/apps/inventory", request)) break
+            sent++
+        }
+        AppRepository.removeInventoryLines(sent)
     }
 
     private suspend fun syncTamper() {

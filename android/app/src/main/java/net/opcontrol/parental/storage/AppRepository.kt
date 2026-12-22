@@ -254,6 +254,28 @@ object AppRepository {
     fun removeVisitLines(count: Int) { queues?.visits?.removeFirst(count) }
     fun readBlockEventLines(max: Int = 500): List<String> = queues?.blockEvents?.readLines(max).orEmpty()
     fun removeBlockEventLines(count: Int) { queues?.blockEvents?.removeFirst(count) }
+    fun readInventoryLines(max: Int = 20): List<String> = queues?.inventory?.readLines(max).orEmpty()
+    fun removeInventoryLines(count: Int) { queues?.inventory?.removeFirst(count) }
+    fun appendInventory(request: AppInventoryRequest) {
+        if (!isEnrolled()) return
+        queues?.inventory?.append(request)
+    }
+    fun appendBlockEvent(event: BlockEventDto) {
+        if (!isEnrolled()) return
+        queues?.blockEvents?.append(event)
+    }
+    fun inventoryHash(): String =
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_INVENTORY_HASH, "") ?: ""
+    fun setInventoryHash(hash: String) {
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_INVENTORY_HASH, hash)
+            .apply()
+    }
+    fun adjustedDeviceState(nowUtc: Instant = Instant.now()): DeviceStateDto? {
+        if (!isEnrolled()) return null
+        return lockRuntime.adjustedState(nowUtc)
+    }
 
     fun appendUsageInterval(interval: UsageIntervalDto) {
         if (!isEnrolled()) return
@@ -263,11 +285,6 @@ object AppRepository {
     fun appendVisit(event: VisitEventDto) {
         if (!isEnrolled()) return
         queues?.visits?.append(event)
-    }
-
-    fun appendBlockEvent(event: BlockEventDto) {
-        if (!isEnrolled()) return
-        queues?.blockEvents?.append(event)
     }
 
     fun setVpnActive(active: Boolean) {
@@ -425,6 +442,7 @@ object AppRepository {
             .remove(KEY_ACCESSIBILITY_ARMED)
             .remove(KEY_VPN_ARMED)
             .remove(KEY_PRIVATE_DNS_HOST)
+            .remove(KEY_INVENTORY_HASH)
             .apply()
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
@@ -442,4 +460,5 @@ object AppRepository {
     private const val KEY_ACCESSIBILITY_ARMED = "accessibility_armed"
     private const val KEY_VPN_ARMED = "vpn_armed"
     private const val KEY_PRIVATE_DNS_HOST = "last_private_dns_hostname"
+    private const val KEY_INVENTORY_HASH = "app_inventory_hash"
 }

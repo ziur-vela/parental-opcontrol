@@ -3,6 +3,7 @@
 
 package net.opcontrol.parental.ui
 
+import android.Manifest
 import android.app.Activity
 import android.net.VpnService
 import android.os.Build
@@ -63,6 +64,9 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             DnsVpnService.start(context.applicationContext)
         }
     }
+    val phonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     LaunchedEffect(Unit) {
         while (true) {
             status = DevicePermissions.status(context)
@@ -198,6 +202,20 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             done = status.alwaysOnVpn,
             buttonText = context.getString(R.string.setup_open_always_on),
             onOpen = { DeviceSettings.openVpnSettings(context) }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_phone_title),
+            body = context.getString(R.string.setup_phone_body),
+            done = status.phoneState,
+            buttonText = context.getString(R.string.setup_open_phone),
+            onOpen = { phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE) }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_device_admin_title),
+            body = context.getString(R.string.setup_device_admin_body),
+            done = status.deviceAdmin,
+            buttonText = context.getString(R.string.setup_open_device_admin),
+            onOpen = { DeviceSettings.requestDeviceAdmin(context) }
         )
 
         Spacer(Modifier.height(20.dp))

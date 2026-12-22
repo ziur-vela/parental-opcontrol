@@ -664,6 +664,7 @@ private fun missingSetupText(status: DevicePermissions.SetupStatus): String {
     if (!status.vpnActive) missing.add(context.getString(R.string.setup_vpn_title))
     if (!status.privateDnsOk) missing.add(context.getString(R.string.setup_private_dns_title))
     if (!status.alwaysOnVpn) missing.add(context.getString(R.string.setup_always_on_title))
+    if (!status.phoneState) missing.add(context.getString(R.string.setup_phone_title))
     return context.getString(R.string.setup_required_body, missing.joinToString(", "))
 }
 

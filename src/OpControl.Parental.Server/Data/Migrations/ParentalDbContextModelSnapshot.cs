@@ -1401,12 +1401,22 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<DateTime>("FirstSeenUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("IconPngBase64")
+                        .HasMaxLength(32768)
+                        .HasColumnType("character varying(32768)");
+
                     b.Property<string>("Identity")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<DateTime?>("InstalledUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsNew")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSystem")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime>("LastSeenUtc")

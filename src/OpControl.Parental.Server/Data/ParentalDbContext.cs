@@ -287,6 +287,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.Path).HasMaxLength(1024);
             e.Property(x => x.Source).HasMaxLength(16).IsRequired();
             e.Property(x => x.Version).HasMaxLength(80);
+            e.Property(x => x.IconPngBase64).HasMaxLength(32768);
             e.HasIndex(x => new { x.DeviceId, x.Identity }).IsUnique();
             e.HasIndex(x => new { x.FamilyId, x.ChildId, x.RemovedUtc });
             e.HasIndex(x => new { x.ChildId, x.IsNew });

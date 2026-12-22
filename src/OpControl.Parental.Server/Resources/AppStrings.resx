@@ -107,6 +107,8 @@
   <data name="Alert.RepeatedBlocked.Detail" xml:space="preserve"><value>{1} blocked attempts to {0} in the last 10 minutes on {2}.</value></data>
   <data name="Alert.RepeatedBlocked.LegacyTitle" xml:space="preserve"><value>Repeated blocked attempts</value></data>
   <data name="Alert.RepeatedBlocked.Title" xml:space="preserve"><value>Repeated blocked attempts: {0}</value></data>
+  <data name="Alert.RepeatedBlockedApp.Title" xml:space="preserve"><value>Repeated blocked app attempts: {0}</value></data>
+  <data name="Alert.RepeatedBlockedApp.Detail" xml:space="preserve"><value>{2} blocked attempts to open {0} ({1}) on {3}.</value></data>
   <data name="Alert.Tampering.Detail" xml:space="preserve"><value>{0} was reported on {1}.</value></data>
   <data name="Alert.Tampering.DetailMore" xml:space="preserve"><value>{0} was reported on {1}: {2}</value></data>
   <data name="Alert.Tampering.DeviceKind" xml:space="preserve"><value>{0}: {1}.</value></data>
@@ -141,6 +143,7 @@
   <data name="Apps.EnterFullPath" xml:space="preserve"><value>Enter a full path to an executable.</value></data>
   <data name="Apps.FilterStore" xml:space="preserve"><value>Store apps</value></data>
   <data name="Apps.FilterWin32" xml:space="preserve"><value>Win32</value></data>
+  <data name="Apps.FilterAndroid" xml:space="preserve"><value>Android apps</value></data>
   <data name="Apps.FirstSeen" xml:space="preserve"><value>{0} · first seen {1}</value></data>
   <data name="Apps.Installed" xml:space="preserve"><value>Installed apps</value></data>
   <data name="Apps.InstalledCount" xml:space="preserve"><value>{0} on {1}</value></data>

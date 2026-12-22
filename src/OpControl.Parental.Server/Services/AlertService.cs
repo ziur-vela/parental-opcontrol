@@ -195,7 +195,7 @@ public sealed class AlertService
     public static bool IsMuted(AlertPreference p, string type) => type switch
     {
         "new-app" => p.MutedNewApp,
-        "repeated-blocked-site" => p.MutedRepeatedBlock,
+        "repeated-blocked-site" or "repeated-blocked-app" => p.MutedRepeatedBlock,
         "pin-override" => p.MutedPinOverride,
         "daily-limit" or "app-limit" => p.MutedLimit,
         "device-offline" or "device-online" => p.MutedOffline,

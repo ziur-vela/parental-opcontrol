@@ -176,3 +176,20 @@ data class BlockEventDto(
 data class BlockEventRequest(
     val events: List<BlockEventDto>
 )
+
+data class AppInventoryItemDto(
+    val identity: String,
+    val displayName: String,
+    val publisher: String? = null,
+    val path: String? = null,
+    val source: String = "android",
+    val version: String? = null,
+    val isSystem: Boolean = false,
+    val installedUtc: String? = null,
+    val iconPngBase64: String? = null
+)
+
+data class AppInventoryRequest(
+    val apps: List<AppInventoryItemDto>,
+    val collectedUtc: String
+)

@@ -319,7 +319,7 @@ public sealed class PushService
         "daily-limit" or "app-limit" => "limits",
         "pin-override" => "pin",
         "device-offline" or "device-online" => "offline",
-        "repeated-blocked-site" => "blocked",
+        "repeated-blocked-site" or "repeated-blocked-app" => "blocked",
         "new-app" => "newapp",
         "luna-flagged" or "luna-urgent" or "luna-more-request" or "luna-setup-broken" => "luna",
         _ => "other"

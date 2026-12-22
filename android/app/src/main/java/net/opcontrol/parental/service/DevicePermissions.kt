@@ -96,6 +96,20 @@ object DevicePermissions {
         }
     }
 
+    fun hasPhoneStatePermission(context: Context): Boolean {
+        return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun isDeviceAdminActive(context: Context): Boolean {
+        return try {
+            val dpm = context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+            val component = ComponentName(context, ParentalDeviceAdminReceiver::class.java)
+            dpm?.isAdminActive(component) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun hasUsageAccess(context: Context): Boolean {
         return try {
             val appOps = context.getSystemService(AppOpsManager::class.java)
@@ -133,11 +147,13 @@ object DevicePermissions {
         val vpnConsent: Boolean,
         val privateDnsOk: Boolean,
         val privateDnsHostname: String?,
-        val alwaysOnVpn: Boolean
+        val alwaysOnVpn: Boolean,
+        val phoneState: Boolean = false,
+        val deviceAdmin: Boolean = false
     ) {
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
-                vpnActive && privateDnsOk && alwaysOnVpn
+                vpnActive && privateDnsOk && alwaysOnVpn && phoneState
         val missingRequired: List<String> get() = buildList {
             if (!accessibility) add("accessibility")
             if (!usageAccess) add("usage")
@@ -146,6 +162,7 @@ object DevicePermissions {
             if (!vpnActive) add("vpn")
             if (!privateDnsOk) add("privateDns")
             if (!alwaysOnVpn) add("alwaysOnVpn")
+            if (!phoneState) add("phone")
         }
     }
 
@@ -162,7 +179,9 @@ object DevicePermissions {
             vpnConsent = vpnConsent,
             privateDnsOk = privateDnsOk,
             privateDnsHostname = privateDns.serverName,
-            alwaysOnVpn = isAlwaysOnVpnEnabled(context)
+            alwaysOnVpn = isAlwaysOnVpnEnabled(context),
+            phoneState = hasPhoneStatePermission(context),
+            deviceAdmin = isDeviceAdminActive(context)
         )
     }
 }

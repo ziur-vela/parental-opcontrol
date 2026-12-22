@@ -688,13 +688,41 @@ public sealed class RuleService
                 identity, device.Name);
         }
         var display = DeviceText.Clean(app.DisplayName, 255);
+        var installed = app.InstalledUtc is { } when
+            ? (when.Kind == DateTimeKind.Utc ? when : when.ToUniversalTime())
+            : (DateTime?)null;
+        if (installed is { } value && (value > DateTime.UtcNow.AddDays(1) || value < new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)))
+            installed = null;
         return new AppInventoryItemDto(
             identity,
             display.Length == 0 ? identity : display,
             DeviceText.CleanOptional(app.Publisher, 255),
             DeviceText.CleanOptional(app.Path, 1024),
             DeviceText.Clean(app.Source, 16) is { Length: > 0 } source ? source : "win32",
-            DeviceText.CleanOptional(app.Version, 80));
+            DeviceText.CleanOptional(app.Version, 80),
+            app.IsSystem,
+            installed,
+            CleanAppIcon(app.IconPngBase64));
+    }
+
+    private static string? CleanAppIcon(string? iconBase64)
+    {
+        if (string.IsNullOrWhiteSpace(iconBase64)) return null;
+        var value = iconBase64.Trim();
+        if (value.Length > 24576) return null;
+        try
+        {
+            var bytes = Convert.FromBase64String(value);
+            if (bytes.Length < 8 || bytes.Length > 18432) return null;
+            if (bytes[0] != 0x89 || bytes[1] != 0x50 || bytes[2] != 0x4E || bytes[3] != 0x47
+                || bytes[4] != 0x0D || bytes[5] != 0x0A || bytes[6] != 0x1A || bytes[7] != 0x0A)
+                return null;
+            return Convert.ToBase64String(bytes);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task<List<(string Identity, string DisplayName)>> TrySaveInventoryBatchAsync(
@@ -734,6 +762,9 @@ public sealed class RuleService
                 row.Path = app.Path;
                 row.Source = app.Source;
                 row.Version = app.Version;
+                row.IsSystem = app.IsSystem;
+                row.InstalledUtc = app.InstalledUtc;
+                row.IconPngBase64 = app.IconPngBase64;
                 row.LastSeenUtc = now;
                 row.RemovedUtc = null;
             }
@@ -750,6 +781,9 @@ public sealed class RuleService
                     Path = app.Path,
                     Source = app.Source,
                     Version = app.Version,
+                    IsSystem = app.IsSystem,
+                    InstalledUtc = app.InstalledUtc,
+                    IconPngBase64 = app.IconPngBase64,
                     IsNew = !firstSync,
                     FirstSeenUtc = now,
                     LastSeenUtc = now
@@ -791,6 +825,9 @@ public sealed class RuleService
                         Path = app.Path,
                         Source = app.Source,
                         Version = app.Version,
+                        IsSystem = app.IsSystem,
+                        InstalledUtc = app.InstalledUtc,
+                        IconPngBase64 = app.IconPngBase64,
                         IsNew = !firstSync,
                         FirstSeenUtc = now,
                         LastSeenUtc = now
@@ -804,6 +841,9 @@ public sealed class RuleService
                     row.Path = app.Path;
                     row.Source = app.Source;
                     row.Version = app.Version;
+                    row.IsSystem = app.IsSystem;
+                    row.InstalledUtc = app.InstalledUtc;
+                    row.IconPngBase64 = app.IconPngBase64;
                     row.LastSeenUtc = now;
                     row.RemovedUtc = null;
                 }
@@ -848,6 +888,45 @@ public sealed class RuleService
         if (rows.Count == 0) return;
         _db.BlockEvents.AddRange(rows);
         await _db.SaveChangesAsync(ct);
+        await RaiseRepeatedAppBlockAlertsAsync(device, rows, ct);
+    }
+
+    private async Task RaiseRepeatedAppBlockAlertsAsync(Device device, List<BlockEvent> rows, CancellationToken ct)
+    {
+        var appRows = rows.Where(r => r.RuleType == "app").ToList();
+        if (appRows.Count == 0) return;
+        var now = DateTime.UtcNow;
+        var settings = await _db.FamilySettings.AsNoTracking().FirstOrDefaultAsync(s => s.FamilyId == device.FamilyId, ct);
+        var hours = Math.Clamp(settings?.RepeatedBlockAlertHours ?? 6, 1, 24);
+        var cooldownStart = now.AddHours(-hours);
+        var (dayStartUtc, _) = UsageService.LocalDayBounds(TimeZoneResolver.Resolve(device.TimeZoneId), now);
+        var alertCutoff = dayStartUtc < cooldownStart ? dayStartUtc : cooldownStart;
+        foreach (var group in appRows.GroupBy(r => r.Identity, StringComparer.OrdinalIgnoreCase))
+        {
+            var identity = group.Key;
+            var displayName = group.Select(r => r.DisplayName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? identity;
+            var attempts = await _db.BlockEvents.AsNoTracking()
+                .CountAsync(b => b.FamilyId == device.FamilyId && b.ChildId == device.ChildId
+                    && b.DeviceId == device.Id && b.RuleType == "app" && b.Identity == identity && b.OccurredUtc >= cooldownStart, ct);
+            if (attempts < 5) continue;
+            var already = (await _db.Alerts.AsNoTracking()
+                .Where(a => a.FamilyId == device.FamilyId && a.ChildId == device.ChildId
+                    && a.Type == "repeated-blocked-app" && a.CreatedUtc >= alertCutoff)
+                .Select(a => a.ArgsJson)
+                .ToListAsync(ct))
+                .Any(args => AlertArgsMatchSecondArg(args, identity));
+            if (already) continue;
+            await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "repeated-blocked-app",
+                new AlertContent("Alert.RepeatedBlockedApp.Title", "Alert.RepeatedBlockedApp.Detail",
+                    displayName, identity, attempts.ToString(), device.Name),
+                null, ct);
+        }
+    }
+
+    private static bool AlertArgsMatchSecondArg(string? json, string value)
+    {
+        var args = AlertText.ParseArgs(json);
+        return args.Length > 1 && string.Equals(args[1], value, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task SetAppLimitAsync(Guid familyId, Guid childId, Guid? parentId, string identity, string displayName, string? publisher, int? minutes, bool alwaysAllowed, CancellationToken ct = default)

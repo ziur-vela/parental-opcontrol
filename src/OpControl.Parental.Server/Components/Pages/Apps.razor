@@ -62,7 +62,16 @@ else
                 @foreach (var app in _newApps)
                 {
                     <div class="app-card">
-                        <div class="app-badge">@Initial(app.DisplayName)</div>
+                        <div class="app-badge">
+                            @if (!string.IsNullOrWhiteSpace(app.IconPngBase64))
+                            {
+                                <img src="data:image/png;base64,@app.IconPngBase64" alt="" style="width: 100%; height: 100%; object-fit: contain;" />
+                            }
+                            else
+                            {
+                                @Initial(app.DisplayName)
+                            }
+                        </div>
                         <div class="app-main">
                             <div class="rule-title">@app.DisplayName <span class="pill-soft tiny-pill">@L["Apps.New"]</span></div>
                             <div class="muted tiny">@SourceLabel(app.Source) · @(string.IsNullOrWhiteSpace(app.Publisher) ? L["Apps.UnknownPublisher"] : app.Publisher)</div>
@@ -103,7 +112,16 @@ else
                 @foreach (var app in _filtered)
                 {
                     <div class="rule-row">
-                        <div class="app-badge small">@Initial(app.DisplayName)</div>
+                        <div class="app-badge small">
+                            @if (!string.IsNullOrWhiteSpace(app.IconPngBase64))
+                            {
+                                <img src="data:image/png;base64,@app.IconPngBase64" alt="" style="width: 100%; height: 100%; object-fit: contain;" />
+                            }
+                            else
+                            {
+                                @Initial(app.DisplayName)
+                            }
+                        </div>
                         <div class="rule-main">
                             <div class="rule-title">@app.DisplayName</div>
                             <div class="muted tiny">
@@ -267,6 +285,7 @@ else
         ("new", "Apps.New"),
         ("store", "Apps.FilterStore"),
         ("win32", "Apps.FilterWin32"),
+        ("android", "Apps.FilterAndroid"),
         ("notblocked", "Websites.FilterNotBlocked"),
         ("blocked", "Common.Blocked")
     ];
@@ -278,6 +297,7 @@ else
         public string? Publisher { get; init; }
         public string? Version { get; init; }
         public string Source { get; init; } = "win32";
+        public string? IconPngBase64 { get; init; }
         public string DeviceName { get; init; } = "";
         public DateTime FirstSeenUtc { get; init; }
         public DateTime LastSeenUtc { get; init; }
@@ -369,6 +389,7 @@ else
                 Publisher = app.Publisher,
                 Version = app.Version,
                 Source = app.Source,
+                IconPngBase64 = app.IconPngBase64,
                 DeviceName = devices.GetValueOrDefault(app.DeviceId, "device"),
                 FirstSeenUtc = app.FirstSeenUtc,
                 LastSeenUtc = app.LastSeenUtc,
@@ -394,6 +415,7 @@ else
             "new" => query.Where(a => a.IsNew),
             "store" => query.Where(a => a.Source.Equals("store", StringComparison.OrdinalIgnoreCase)),
             "win32" => query.Where(a => a.Source.Equals("win32", StringComparison.OrdinalIgnoreCase)),
+            "android" => query.Where(a => a.Source.Equals("android", StringComparison.OrdinalIgnoreCase)),
             "notblocked" => query.Where(a => !a.Blocked),
             "blocked" => query.Where(a => a.Blocked),
             _ => query
@@ -554,7 +576,12 @@ else
 
     private static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
 
-    private static string SourceLabel(string source) => source.Equals("store", StringComparison.OrdinalIgnoreCase) ? "Microsoft Store" : "Win32";
+    private static string SourceLabel(string source) => source.ToLowerInvariant() switch
+    {
+        "store" => "Microsoft Store",
+        "android" => "Android",
+        _ => "Win32"
+    };
 
     private string ActionLabel(string action) => action switch
     {

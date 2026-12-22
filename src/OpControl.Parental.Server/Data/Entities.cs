@@ -313,6 +313,9 @@ public class InstalledApp
     public string? Path { get; set; }
     public string Source { get; set; } = "win32";
     public string? Version { get; set; }
+    public bool IsSystem { get; set; }
+    public DateTime? InstalledUtc { get; set; }
+    public string? IconPngBase64 { get; set; }
     public bool IsNew { get; set; } = true;
     public DateTime FirstSeenUtc { get; set; } = DateTime.UtcNow;
     public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;

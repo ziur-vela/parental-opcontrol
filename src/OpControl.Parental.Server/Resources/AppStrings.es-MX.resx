@@ -107,6 +107,8 @@
   <data name="Alert.RepeatedBlocked.Detail" xml:space="preserve"><value>{1} intentos bloqueados hacia {0} en los últimos 10 minutos en {2}.</value></data>
   <data name="Alert.RepeatedBlocked.LegacyTitle" xml:space="preserve"><value>Intentos bloqueados repetidos</value></data>
   <data name="Alert.RepeatedBlocked.Title" xml:space="preserve"><value>Intentos bloqueados repetidos: {0}</value></data>
+  <data name="Alert.RepeatedBlockedApp.Title" xml:space="preserve"><value>Intentos repetidos de abrir una aplicación bloqueada: {0}</value></data>
+  <data name="Alert.RepeatedBlockedApp.Detail" xml:space="preserve"><value>{2} intentos bloqueados de abrir {0} ({1}) en {3}.</value></data>
   <data name="Alert.Tampering.Detail" xml:space="preserve"><value>Se reportó {0} en {1}.</value></data>
   <data name="Alert.Tampering.DetailMore" xml:space="preserve"><value>Se reportó {0} en {1}: {2}</value></data>
   <data name="Alert.Tampering.DeviceKind" xml:space="preserve"><value>{0}: {1}.</value></data>
@@ -141,6 +143,7 @@
   <data name="Apps.EnterFullPath" xml:space="preserve"><value>Escribe una ruta completa a un ejecutable.</value></data>
   <data name="Apps.FilterStore" xml:space="preserve"><value>Aplicaciones de la Tienda</value></data>
   <data name="Apps.FilterWin32" xml:space="preserve"><value>Win32</value></data>
+  <data name="Apps.FilterAndroid" xml:space="preserve"><value>Aplicaciones de Android</value></data>
   <data name="Apps.FirstSeen" xml:space="preserve"><value>{0} · vista por primera vez {1}</value></data>
   <data name="Apps.Installed" xml:space="preserve"><value>Aplicaciones instaladas</value></data>
   <data name="Apps.InstalledCount" xml:space="preserve"><value>{0} en {1}</value></data>

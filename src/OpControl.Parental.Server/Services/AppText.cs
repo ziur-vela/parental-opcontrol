@@ -150,6 +150,7 @@ public static class AlertText
         {
             "new-app" => AppText.Get("Alert.NewApp.LegacyTitle", language),
             "repeated-blocked-site" => AppText.Get("Alert.RepeatedBlocked.LegacyTitle", language),
+            "repeated-blocked-app" => AppText.Get("Alert.RepeatedBlockedApp.Title", language),
             "pin-override" => AppText.Get("Alert.PinOverride.UnlockTitle", language),
             "daily-limit" => AppText.Get("Alert.DailyLimit.Title", language),
             "app-limit" => AppText.Get("Alert.AppLimit.LegacyTitle", language),

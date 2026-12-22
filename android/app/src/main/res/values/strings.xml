@@ -131,4 +131,21 @@
     <string name="website_blocked">Website blocked: %1$s</string>
     <string name="website_filter_active">Websites: filter active</string>
     <string name="website_filter_inactive">Websites: filter off</string>
+
+    <string name="lock_call_button">Emergency / call</string>
+    <string name="app_blocked_title">This app is blocked</string>
+    <string name="app_blocked_body">Ask a parent if you need this app.</string>
+    <string name="app_blocked_home">Go to home</string>
+    <string name="app_time_limit_title">Time limit reached for %1$s</string>
+    <string name="app_time_limit_body">The time for this app is up for today.</string>
+    <string name="app_unknown_name">this app</string>
+    <string name="tamper_remove_title">Ask a parent to remove Parental OpControl</string>
+    <string name="tamper_remove_body">This device is supervised. Removing it needs a parent.</string>
+    <string name="setup_phone_title">Phone calls over the lock</string>
+    <string name="setup_phone_body">Lets incoming and active calls appear over the lock screen. If denied, the lock still steps aside for the dialer.</string>
+    <string name="setup_open_phone">Allow phone access</string>
+    <string name="setup_device_admin_title">Device admin (optional)</string>
+    <string name="setup_device_admin_body">Helps block uninstall. A child could still deactivate it from Device admin settings, so removing the app should be done by a parent.</string>
+    <string name="setup_open_device_admin">Turn on device admin</string>
+    <string name="setup_device_admin_explanation">Lets Parental OpControl make removing the app harder for a child. A parent should remove the app.</string>
 </resources>

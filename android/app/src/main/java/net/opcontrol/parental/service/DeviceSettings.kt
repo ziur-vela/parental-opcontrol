@@ -78,6 +78,21 @@ object DeviceSettings {
         }
     }
 
+    fun requestDeviceAdmin(context: Context) {
+        try {
+            val component = android.content.ComponentName(context, ParentalDeviceAdminReceiver::class.java)
+            val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
+                putExtra(
+                    android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    context.getString(net.opcontrol.parental.R.string.setup_device_admin_explanation)
+                )
+            }
+            start(context, intent)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun start(context: Context, intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {

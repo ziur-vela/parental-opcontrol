@@ -4,6 +4,7 @@
 package net.opcontrol.parental.service
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -212,6 +213,11 @@ class LockOverlayController(private val service: Context) {
             rebuild(result)
         }
         column.addView(overrideButton, widthParams())
+        column.addView(space(12))
+        val callButton = actionButton(ctx.getString(R.string.lock_call_button), primary = false) {
+            openDialer()
+        }
+        column.addView(callButton, widthParams())
         lockedViews = LockedViews(title, reason, hint, clock)
         updateLocked(result)
     }
@@ -505,6 +511,16 @@ class LockOverlayController(private val service: Context) {
 
     private fun widthParams(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(2), 0, dp(2)) }
+
+    private fun openDialer() {
+        try {
+            val intent = Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            service.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
 
     private fun formatTime(ctx: Context, instant: Instant): String =
         DateFormat.getTimeFormat(ctx).format(Date.from(instant))

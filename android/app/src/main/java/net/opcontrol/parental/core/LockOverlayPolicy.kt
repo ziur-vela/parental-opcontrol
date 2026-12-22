@@ -21,13 +21,15 @@ object LockOverlayPolicy {
         ourPackage: String,
         mainActivityVisible: Boolean,
         phonePackages: Set<String>,
-        state: DeviceStateDto?
+        state: DeviceStateDto?,
+        imePackages: Set<String> = emptySet()
     ): Boolean {
         val pkg = packageName?.trim().orEmpty()
         if (pkg.isEmpty()) return false
         if (pkg.equals(ourPackage, ignoreCase = true)) return mainActivityVisible
         if (phonePackages.any { it.equals(pkg, ignoreCase = true) }) return true
         if (KNOWN_PHONE_PACKAGES.any { it.equals(pkg, ignoreCase = true) }) return true
+        if (imePackages.any { it.equals(pkg, ignoreCase = true) }) return true
         return PolicyRules.isAppAlwaysAllowed(state, "android:$pkg")
     }
 }

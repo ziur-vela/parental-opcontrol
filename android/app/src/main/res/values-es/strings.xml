@@ -131,4 +131,21 @@
     <string name="website_blocked">Sitio web bloqueado: %1$s</string>
     <string name="website_filter_active">Sitios web: filtro activo</string>
     <string name="website_filter_inactive">Sitios web: filtro apagado</string>
+
+    <string name="lock_call_button">Emergencia / llamar</string>
+    <string name="app_blocked_title">Esta aplicación está bloqueada</string>
+    <string name="app_blocked_body">Pide a un papá o mamá si necesitas esta aplicación.</string>
+    <string name="app_blocked_home">Ir al inicio</string>
+    <string name="app_time_limit_title">Se alcanzó el límite de tiempo para %1$s</string>
+    <string name="app_time_limit_body">El tiempo de esta aplicación terminó por hoy.</string>
+    <string name="app_unknown_name">esta aplicación</string>
+    <string name="tamper_remove_title">Pide a un papá o mamá que quite Parental OpControl</string>
+    <string name="tamper_remove_body">Este dispositivo está supervisado. Quitarlo requiere a un papá o mamá.</string>
+    <string name="setup_phone_title">Llamadas sobre el bloqueo</string>
+    <string name="setup_phone_body">Permite que las llamadas entrantes y activas aparezcan sobre la pantalla de bloqueo. Si lo niegas, el bloqueo igual se aparta para el marcador.</string>
+    <string name="setup_open_phone">Permitir acceso al teléfono</string>
+    <string name="setup_device_admin_title">Administrador del dispositivo (opcional)</string>
+    <string name="setup_device_admin_body">Ayuda a bloquear la desinstalación. Un niño aún podría desactivarlo desde los ajustes de Administrador del dispositivo, así que un papá o mamá debería quitar la aplicación.</string>
+    <string name="setup_open_device_admin">Activar administrador del dispositivo</string>
+    <string name="setup_device_admin_explanation">Permite que Parental OpControl dificulte que un niño quite la aplicación. Un papá o mamá debería quitar la aplicación.</string>
 </resources>

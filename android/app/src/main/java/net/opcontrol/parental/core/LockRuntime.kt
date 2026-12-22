@@ -137,6 +137,12 @@ class LockRuntime(
     }
 
     @Synchronized
+    fun adjustedState(nowUtc: Instant = nowProvider()): DeviceStateDto? {
+        if (state == null) return null
+        return adjustedStateLocked(nowUtc)
+    }
+
+    @Synchronized
     fun compute(nowUtc: Instant = nowProvider()): LockEngineResult? {
         val current = state ?: return null
         val adjusted = adjustedStateLocked(nowUtc)

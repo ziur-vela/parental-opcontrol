@@ -8,8 +8,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -43,6 +45,7 @@ import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
 import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.TamperEventDto
+import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
@@ -63,11 +66,53 @@ class ConnectionService : Service() {
     private val warnedThresholds = mutableSetOf<Int>()
     private var lastTamperCheck: Instant = Instant.EPOCH
     private var lastSyncKick: Instant = Instant.EPOCH
+    private var lastInventoryCheck: Instant = Instant.EPOCH
+    private var packageReceiverRegistered = false
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            scope.launch {
+                try {
+                    AppInventoryReporter.checkAndQueue(applicationContext)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         AppRepository.init(applicationContext)
         createChannel()
+        registerPackageReceiver()
+    }
+
+    private fun registerPackageReceiver() {
+        if (packageReceiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(packageReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(packageReceiver, filter)
+            }
+            packageReceiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterPackageReceiver() {
+        if (!packageReceiverRegistered) return
+        try {
+            unregisterReceiver(packageReceiver)
+        } catch (_: Exception) {
+        }
+        packageReceiverRegistered = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -88,10 +133,17 @@ class ConnectionService : Service() {
         }
         DnsVpnService.ensureStarted(applicationContext)
         DeviceSyncManager.kick()
+        scope.launch {
+            try {
+                AppInventoryReporter.checkAndQueue(applicationContext)
+            } catch (_: Exception) {
+            }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        unregisterPackageReceiver()
         sampler?.stop()
         sampler = null
         tickerJob?.cancel()
@@ -116,6 +168,13 @@ class ConnectionService : Service() {
                 lastSyncKick = now
                 DnsVpnService.ensureStarted(applicationContext)
                 DeviceSyncManager.kick()
+            }
+            if (Duration.between(lastInventoryCheck, now).seconds >= 60) {
+                lastInventoryCheck = now
+                try {
+                    AppInventoryReporter.checkAndQueue(applicationContext)
+                } catch (_: Exception) {
+                }
             }
             delay(1000)
         }

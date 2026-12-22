@@ -238,7 +238,10 @@ public sealed record AppInventoryItemDto(
     string? Publisher,
     string? Path,
     string Source,
-    string? Version);
+    string? Version,
+    bool IsSystem = false,
+    DateTime? InstalledUtc = null,
+    string? IconPngBase64 = null);
 
 public sealed record AppInventoryRequest(
     IReadOnlyList<AppInventoryItemDto> Apps,

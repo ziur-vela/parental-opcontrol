@@ -153,5 +153,30 @@ class ServerContractGsonTest {
         assertTrue(event.contains("\"ruleType\":\"site\""))
         assertTrue(event.contains("\"identity\":\"youtube.com\""))
         assertTrue(event.contains("\"displayName\":\"www.youtube.com\""))
+
+        val inventory = gson.toJson(
+            net.opcontrol.parental.storage.AppInventoryRequest(
+                apps = listOf(
+                    net.opcontrol.parental.storage.AppInventoryItemDto(
+                        identity = "android:com.example.game",
+                        displayName = "Game",
+                        source = "android",
+                        version = "1.2.3",
+                        isSystem = false,
+                        installedUtc = "2026-12-20T10:00:00Z",
+                        iconPngBase64 = "iVBORw0KGgo="
+                    )
+                ),
+                collectedUtc = "2026-12-22T14:00:00Z"
+            )
+        )
+        assertTrue(inventory.contains("\"identity\":\"android:com.example.game\""))
+        assertTrue(inventory.contains("\"source\":\"android\""))
+        assertTrue(inventory.contains("\"isSystem\":false"))
+        assertTrue(inventory.contains("\"installedUtc\":\"2026-12-20T10:00:00Z\""))
+        assertTrue(inventory.contains("\"iconPngBase64\":\"iVBORw0KGgo"))
+        val parsed = gson.fromJson(inventory, net.opcontrol.parental.storage.AppInventoryRequest::class.java)
+        assertEquals("iVBORw0KGgo=", parsed.apps.single().iconPngBase64)
+        assertTrue(inventory.contains("\"collectedUtc\":\"2026-12-22T14:00:00Z\""))
     }
 }
