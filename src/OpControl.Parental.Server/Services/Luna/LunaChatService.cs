@@ -49,6 +49,7 @@ public sealed class LunaChatService
         var left = LunaUsageStore.MessagesLeft(settings, usage);
         var lockState = await _locks.GetStateAsync(ctx.FamilyId, ctx.ChildId, device.TimeZoneId, ct);
         var (notice, warning) = StateText(child, settings, usage, left, lockState.IsLocked, language, now);
+        var effectiveEnabled = settings.Enabled && _settings.IsReady(familySettings);
         var stagingSimulated = LunaChatProviders.IsStaging(familySettings.ChatProvider);
         var stagingReplyTimeoutSeconds = 0;
         if (stagingSimulated && _staging.AllowStagingProvider
@@ -57,7 +58,7 @@ public sealed class LunaChatService
         {
             stagingReplyTimeoutSeconds = _staging.OperatorTimeoutSeconds + LunaStagingOptions.ClientTimeoutBufferSeconds;
         }
-        return new LunaStatusDto(settings.Enabled, FirstName(child.Name), settings.Theme, left,
+        return new LunaStatusDto(effectiveEnabled, FirstName(child.Name), settings.Theme, left,
             usage.CooldownUntilUtc, left <= 0, language, HelplineFor(familySettings, language), notice, warning,
             ctx.ChildId, settings.GamesEnabled, stagingSimulated, stagingReplyTimeoutSeconds);
     }

@@ -15,6 +15,8 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import net.opcontrol.parental.core.LunaPowerButtonPolicy
+import net.opcontrol.parental.core.PowerButtonAssistantState
 import net.opcontrol.parental.storage.AppRepository
 
 object DevicePermissions {
@@ -141,6 +143,19 @@ object DevicePermissions {
         }
     }
 
+    fun powerButtonAssistantState(context: Context): PowerButtonAssistantState {
+        return try {
+            val resolver = context.applicationContext.contentResolver
+            LunaPowerButtonPolicy.resolve(
+                Settings.Global.getString(resolver, LunaPowerButtonPolicy.POWER_BUTTON_LONG_PRESS),
+                Settings.Secure.getString(resolver, LunaPowerButtonPolicy.SECURE_POWER_BUTTON_LONG_PRESS),
+                Settings.Secure.getString(resolver, LunaPowerButtonPolicy.SECURE_ASSIST_LONG_PRESS_HOME)
+            )
+        } catch (_: Exception) {
+            PowerButtonAssistantState.UNKNOWN
+        }
+    }
+
     fun isDeviceAdminActive(context: Context): Boolean {
         return try {
             val dpm = context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
@@ -192,7 +207,8 @@ object DevicePermissions {
         val phoneState: Boolean = false,
         val deviceAdmin: Boolean = false,
         val mediaListener: Boolean = false,
-        val assistant: Boolean = false
+        val assistant: Boolean = false,
+        val powerButtonAssistant: PowerButtonAssistantState = PowerButtonAssistantState.UNKNOWN
     ) {
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
@@ -226,7 +242,8 @@ object DevicePermissions {
             phoneState = hasPhoneStatePermission(context),
             deviceAdmin = isDeviceAdminActive(context),
             mediaListener = hasNotificationListenerAccess(context),
-            assistant = isAssistantRoleHeld(context)
+            assistant = isAssistantRoleHeld(context),
+            powerButtonAssistant = powerButtonAssistantState(context)
         )
     }
 }

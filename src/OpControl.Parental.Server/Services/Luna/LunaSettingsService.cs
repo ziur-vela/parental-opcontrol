@@ -69,9 +69,11 @@ public sealed class LunaSettingsService
     private readonly ILogger<LunaSettingsService> _logger;
     private readonly AlertService? _alerts;
     private readonly LunaStagingOptions _staging;
+    private readonly LockService? _locks;
 
     public LunaSettingsService(ParentalDbContext db, ILunaProviderFactory providers, ILunaZdrCatalog zdr,
-        ILogger<LunaSettingsService> logger, AlertService? alerts = null, LunaStagingOptions? staging = null)
+        ILogger<LunaSettingsService> logger, AlertService? alerts = null, LunaStagingOptions? staging = null,
+        LockService? locks = null)
     {
         _db = db;
         _providers = providers;
@@ -79,6 +81,7 @@ public sealed class LunaSettingsService
         _logger = logger;
         _alerts = alerts;
         _staging = staging ?? LunaStagingOptions.Disabled;
+        _locks = locks;
     }
 
     public async Task<LunaFamilySettings> EnsureAsync(Guid familyId, CancellationToken ct = default)
@@ -190,6 +193,7 @@ public sealed class LunaSettingsService
         }
         settings.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await PublishFamilyDeviceStateAsync(familyId, ct);
         return ToDto(settings);
     }
 
@@ -221,8 +225,9 @@ public sealed class LunaSettingsService
         if (settings.LastTestOk != true) return false;
         var chatKey = _providers.ChatKey(settings);
         var moderationKey = _providers.ModerationKey(settings);
-        return Validate(settings, settings.Setup, settings.ChatProvider, settings.ChatModel, chatKey, moderationKey,
-            _staging.AllowStagingProvider) is null;
+        return LunaReadiness.IsValid(settings.Setup, settings.ChatProvider, settings.ChatModel,
+            !string.IsNullOrWhiteSpace(chatKey), !string.IsNullOrWhiteSpace(moderationKey),
+            _staging.AllowStagingProvider);
     }
 
     public async Task<bool> IsReadyAsync(Guid familyId, CancellationToken ct = default)
@@ -247,6 +252,7 @@ public sealed class LunaSettingsService
         settings.LastTestError = message.Length > 500 ? message[..500] : message;
         settings.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await PublishFamilyDeviceStateAsync(familyId, ct);
         await RaiseSetupBrokenAsync(familyId, ct);
     }
 
@@ -317,6 +323,7 @@ public sealed class LunaSettingsService
             settings.LastTestError = null;
             settings.UpdatedUtc = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
+            await PublishFamilyDeviceStateAsync(familyId, ct);
             _logger.LogInformation("Luna setup test passed for family {FamilyId}", familyId);
             return new LunaTestResult(true, null, true, true, zdrOk, Simulated: isStaging);
         }
@@ -341,8 +348,27 @@ public sealed class LunaSettingsService
         settings.LastTestError = message.Length > 500 ? message[..500] : message;
         settings.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await PublishFamilyDeviceStateAsync(settings.FamilyId, ct);
         await RaiseSetupBrokenAsync(settings.FamilyId, ct);
         return new LunaTestResult(false, arg is null ? AppText.Get(key) : AppText.Get(key, arg), chatOk, safetyOk, zdrOk);
+    }
+
+    private async Task PublishFamilyDeviceStateAsync(Guid familyId, CancellationToken ct)
+    {
+        if (_locks is null) return;
+        try
+        {
+            var childIds = await _db.Children.AsNoTracking()
+                .Where(c => c.FamilyId == familyId)
+                .Select(c => c.Id)
+                .ToListAsync(ct);
+            foreach (var childId in childIds)
+                await _locks.PublishDeviceStateAsync(familyId, childId, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not publish Luna device state for family {FamilyId}", familyId);
+        }
     }
 
 }

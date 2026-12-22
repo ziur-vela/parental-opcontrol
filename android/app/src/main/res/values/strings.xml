@@ -345,6 +345,10 @@
     <string name="luna_off_card">Luna is off. Ask your parents to turn it on.</string>
     <string name="luna_locked_card">Luna is paused while the phone is locked.</string>
     <string name="setup_assistant_title">Use Luna as the assistant</string>
-    <string name="setup_assistant_body">Optional. Set Default digital assistant app to Parental OpControl. On phones that offer it, also set Settings &gt; System &gt; Gestures &gt; Press &amp; hold power button &gt; Digital assistant. Then the power-button long press or the assistant gesture opens Luna.</string>
+    <string name="setup_assistant_body">Optional. Set Default digital assistant app to Parental OpControl so the assistant gesture opens Luna.</string>
     <string name="setup_open_assistant">Open digital assistant settings</string>
+    <string name="setup_power_assistant_title">Power button sub-step</string>
+    <string name="setup_power_assistant_body">On LineageOS and many phones: Settings &gt; System &gt; Gestures &gt; Press &amp; hold power button &gt; Digital assistant. The power menu stays available from the quick settings panel.</string>
+    <string name="setup_power_assistant_not_done">Not done</string>
+    <string name="setup_open_power_assistant">Open power button settings</string>
 </resources>

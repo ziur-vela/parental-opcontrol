@@ -31,8 +31,9 @@ public sealed class LockService
     private readonly UsageService _usage;
     private readonly AlertService _alerts;
     private readonly ILogger<LockService> _logger;
+    private readonly Luna.LunaStagingOptions _lunaStaging;
 
-    public LockService(ParentalDbContext db, IHubContext<ParentalHub> hub, DashboardEventBus events, RuleService rules, UsageService usage, AlertService alerts, ILogger<LockService> logger)
+    public LockService(ParentalDbContext db, IHubContext<ParentalHub> hub, DashboardEventBus events, RuleService rules, UsageService usage, AlertService alerts, ILogger<LockService> logger, Luna.LunaStagingOptions? lunaStaging = null)
     {
         _db = db;
         _hub = hub;
@@ -41,6 +42,7 @@ public sealed class LockService
         _usage = usage;
         _alerts = alerts;
         _logger = logger;
+        _lunaStaging = lunaStaging ?? Luna.LunaStagingOptions.Disabled;
     }
 
     public async Task<LockState> EnsureLockStateAsync(Guid familyId, Guid childId, CancellationToken ct = default)
@@ -115,8 +117,7 @@ public sealed class LockService
         var familyLuna = await _db.LunaFamilySettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.FamilyId == familyId, ct);
         var lunaEnabled = childLuna is { Enabled: true }
-            && familyLuna is { LastTestOk: true }
-            && !string.IsNullOrWhiteSpace(familyLuna.ChatKeyProtected);
+            && Luna.LunaReadiness.IsReady(familyLuna, _lunaStaging.AllowStagingProvider);
         var lunaAssistantEnabled = lunaEnabled && childLuna is { AssistantEnabled: true };
         var dto = new DeviceStateDto(
             childId, child.Name, parentName, state.ManualLock, state.UnlockUntilUtc, state.BonusUntilUtc,

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.opcontrol.parental.R
 import net.opcontrol.parental.core.LunaAssistantPolicy
+import net.opcontrol.parental.core.PowerButtonAssistantState
 import net.opcontrol.parental.service.DevicePermissions
 import net.opcontrol.parental.service.DeviceSettings
 import net.opcontrol.parental.service.DnsVpnService
@@ -238,7 +239,16 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
                 body = context.getString(R.string.setup_assistant_body),
                 done = status.assistant,
                 buttonText = context.getString(R.string.setup_open_assistant),
-                onOpen = { DeviceSettings.openDigitalAssistantSettings(context) }
+                onOpen = { DeviceSettings.openDigitalAssistantSettings(context) },
+                extraTitle = context.getString(R.string.setup_power_assistant_title),
+                extraBody = context.getString(R.string.setup_power_assistant_body),
+                extraDone = when (status.powerButtonAssistant) {
+                    PowerButtonAssistantState.DONE -> true
+                    PowerButtonAssistantState.NOT_DONE -> false
+                    PowerButtonAssistantState.UNKNOWN -> null
+                },
+                extraButtonText = context.getString(R.string.setup_open_power_assistant),
+                onExtraOpen = { DeviceSettings.openPowerButtonAssistantSettings(context) }
             )
         }
 
@@ -271,7 +281,12 @@ private fun SetupItem(
     body: String,
     done: Boolean,
     buttonText: String,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    extraTitle: String? = null,
+    extraBody: String? = null,
+    extraDone: Boolean? = null,
+    extraButtonText: String? = null,
+    onExtraOpen: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     Surface(
@@ -317,6 +332,52 @@ private fun SetupItem(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(buttonText)
+            }
+            if (extraBody != null) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = extraTitle ?: "",
+                        color = NightText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    when (extraDone) {
+                        true -> Text(
+                            text = "✓ " + context.getString(R.string.setup_done),
+                            color = NightGreen,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        false -> Text(
+                            text = context.getString(R.string.setup_power_assistant_not_done),
+                            color = NightGold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        null -> Spacer(Modifier.size(1.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(text = extraBody, color = NightMuted, fontSize = 14.sp)
+                if (extraButtonText != null && onExtraOpen != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onExtraOpen,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NightSurfaceVariant,
+                            contentColor = NightPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(extraButtonText)
+                    }
+                }
             }
         }
     }

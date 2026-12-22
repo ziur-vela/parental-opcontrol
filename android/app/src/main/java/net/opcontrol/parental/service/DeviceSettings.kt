@@ -131,6 +131,26 @@ object DeviceSettings {
         }
     }
 
+    fun openPowerButtonAssistantSettings(context: Context) {
+        val candidates = listOf(
+            "com.android.settings.power.POWER_MENU_SETTINGS",
+            "com.android.settings.gestures.GESTURE_SETTINGS",
+            "com.android.settings.gestures.GESTURES_SETTINGS",
+            "com.android.settings.GESTURE_SETTINGS",
+            "android.settings.SYSTEM_SETTINGS",
+            "com.android.settings.SYSTEM_SETTINGS",
+            Settings.ACTION_SETTINGS
+        )
+        for (action in candidates) {
+            try {
+                val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun start(context: Context, intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {

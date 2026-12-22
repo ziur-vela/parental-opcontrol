@@ -507,10 +507,7 @@ else
         _ready = IsReady(dto);
     }
 
-    private bool IsReady(LunaSettingsDto dto) =>
-        dto.LastTestOk == true && (LunaChatProviders.IsStaging(dto.ChatProvider)
-            ? dto.StagingAvailable
-            : dto.HasChatKey && (_setup == "A" || dto.HasModerationKey || _provider == LunaChatProviders.OpenAi));
+    private bool IsReady(LunaSettingsDto dto) => LunaReadiness.IsReady(dto);
 
     private void SetSetup(string setup) => _setup = setup;
 

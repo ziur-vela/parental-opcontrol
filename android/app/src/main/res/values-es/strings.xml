@@ -345,6 +345,10 @@
     <string name="luna_off_card">Luna está apagada. Pide a tus papás que la activen.</string>
     <string name="luna_locked_card">Luna está en pausa mientras el teléfono está bloqueado.</string>
     <string name="setup_assistant_title">Usar a Luna como asistente</string>
-    <string name="setup_assistant_body">Opcional. Elige Parental OpControl como aplicación de asistente digital predeterminada. En los teléfonos que lo permiten, también elige Ajustes &gt; Sistema &gt; Gestos &gt; Mantener presionado el botón de encendido &gt; Asistente digital. Así, mantener presionado el botón de encendido o el gesto de asistente abre a Luna.</string>
+    <string name="setup_assistant_body">Opcional. Elige Parental OpControl como aplicación de asistente digital predeterminada para que el gesto de asistente abra a Luna.</string>
     <string name="setup_open_assistant">Abrir ajustes del asistente digital</string>
+    <string name="setup_power_assistant_title">Sub-paso del botón de encendido</string>
+    <string name="setup_power_assistant_body">En LineageOS y muchos teléfonos: Ajustes &gt; Sistema &gt; Gestos &gt; Mantener presionado el botón de encendido &gt; Asistente digital. El menú de apagado sigue disponible desde el panel de ajustes rápidos.</string>
+    <string name="setup_power_assistant_not_done">Pendiente</string>
+    <string name="setup_open_power_assistant">Abrir ajustes del botón de encendido</string>
 </resources>

@@ -12,12 +12,15 @@ public sealed class LunaParentService
     private readonly ParentalDbContext _db;
     private readonly LunaSettingsService _settings;
     private readonly LunaUsageStore _usage;
+    private readonly LockService? _locks;
 
-    public LunaParentService(ParentalDbContext db, LunaSettingsService settings, LunaUsageStore usage)
+    public LunaParentService(ParentalDbContext db, LunaSettingsService settings, LunaUsageStore usage,
+        LockService? locks = null)
     {
         _db = db;
         _settings = settings;
         _usage = usage;
+        _locks = locks;
     }
 
     public async Task<ChildLunaDto> GetChildAsync(Guid familyId, Guid childId, CancellationToken ct = default)
@@ -90,6 +93,8 @@ public sealed class LunaParentService
         }
         settings.UpdatedUtc = now;
         await _db.SaveChangesAsync(ct);
+        if (_locks is not null)
+            await _locks.PublishDeviceStateAsync(familyId, childId, ct);
         return await BuildDtoAsync(familyId, child, settings, day, ct);
     }
 
