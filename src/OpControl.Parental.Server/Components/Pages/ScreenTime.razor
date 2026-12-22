@@ -431,18 +431,23 @@ else
     {
         var today = await usage.AppUsageTodayAsync(_familyId, childId, tz, now);
         var appRules = await db.AppRules.AsNoTracking().Where(r => r.FamilyId == _familyId && r.ChildId == childId).ToListAsync();
+        var installedNames = AppDisplayNames.FromInstalled(await db.InstalledApps.AsNoTracking()
+            .Where(a => a.FamilyId == _familyId && a.ChildId == childId)
+            .ToListAsync());
         _apps = intervals.Where(i => i.Active && !string.IsNullOrWhiteSpace(i.AppIdentity))
             .Where(i => !AppUsageExclusions.IsExcluded(i.AppIdentity, i.AppDisplayName))
             .GroupBy(i => i.AppIdentity, StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
                 var rule = appRules.FirstOrDefault(r => string.Equals(r.AppIdentity, g.Key, StringComparison.OrdinalIgnoreCase));
+                var todayRow = today.FirstOrDefault(t => string.Equals(t.Identity, g.Key, StringComparison.OrdinalIgnoreCase));
                 return new AppRow
                 {
                     Identity = g.Key,
-                    DisplayName = g.Select(i => i.AppDisplayName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? g.Key,
+                    DisplayName = AppDisplayNames.Resolve(g.Key, rule?.DisplayName, installedNames,
+                        g.Select(i => i.AppDisplayName).Append(todayRow?.DisplayName)),
                     Seconds = g.Sum(i => i.DurationSeconds),
-                    UsedTodaySeconds = today.FirstOrDefault(t => string.Equals(t.Identity, g.Key, StringComparison.OrdinalIgnoreCase))?.UsedTodaySeconds ?? 0,
+                    UsedTodaySeconds = todayRow?.UsedTodaySeconds ?? 0,
                     LimitMinutes = rule?.DailyLimitMinutes,
                     AlwaysAllowed = rule?.AlwaysAllowed ?? false,
                     IsBlocked = rule?.IsBlocked ?? false

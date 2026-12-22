@@ -188,7 +188,8 @@ public sealed record AppDailyUsageDto(
     string Identity,
     int UsedTodaySeconds,
     int? LimitMinutes,
-    bool AlwaysAllowed);
+    bool AlwaysAllowed,
+    string? DisplayName = null);
 
 public sealed record WebsiteRuleDto(
     Guid Id,

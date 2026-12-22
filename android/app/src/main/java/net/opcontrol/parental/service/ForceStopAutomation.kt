@@ -47,6 +47,7 @@ class ForceStopAutomation(
         val now = System.currentTimeMillis()
         targetPackage = packageName
         guard.begin(packageName, now)
+        AppRepository.beginAutomatedVisit(packageName, now)
         deadlineMs = now + TIMEOUT_MS
         clickedAtMs = 0L
         state = State.SEEK_FORCE_STOP
@@ -196,6 +197,7 @@ class ForceStopAutomation(
         state = State.IDLE
         handler.removeCallbacks(pollRunnable)
         guard.end()
+        AppRepository.endAutomatedVisit()
         targetPackage = null
         try {
             AppRepository.recordForceStopResult(pkg, success, Instant.now())

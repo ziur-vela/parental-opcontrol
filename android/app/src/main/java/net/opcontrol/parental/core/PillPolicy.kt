@@ -96,21 +96,64 @@ data class DisplayMetricsInfo(
     val navBarHeight: Int = 0
 )
 
+data class SystemBarWindow(
+    val bounds: ScreenBounds,
+    val visible: Boolean = true
+)
+
+data class FullScreenInput(
+    val display: DisplayMetricsInfo,
+    val activeAppBounds: ScreenBounds?,
+    val applicationWindowCount: Int = 0,
+    val multiWindow: Boolean = false,
+    val systemBarWindows: List<SystemBarWindow> = emptyList(),
+    val statusBarInsetsVisible: Boolean? = null
+)
+
+data class FullScreenResult(val fullscreen: Boolean, val source: String)
+
 /**
- * A foreground app is full screen when its root window covers the status bar
- * area and the whole display (both bars hidden). Works in portrait and
- * landscape because the display metrics follow the current rotation.
+ * Full screen means "the system bars are currently hidden", not "the window
+ * covers the screen": since Android 15 every app and the launcher are
+ * edge-to-edge. Primary signal is the status bar system window from the
+ * accessibility windows list; the invisible insets probe is the fallback.
  */
 object FullScreenDetector {
-    fun isFullscreen(window: ScreenBounds?, display: DisplayMetricsInfo): Boolean {
-        if (window == null || display.width <= 0 || display.height <= 0) return false
-        val tolWidth = max(2, display.width / 100)
-        val tolHeight = max(2, display.height / 100)
-        val coversStatusBar = window.top <= 0 && window.left <= 0
-        val coversWidth = window.right >= display.width - tolWidth
-        val coversHeight = window.bottom >= display.height - tolHeight
-        return coversStatusBar && coversWidth && coversHeight
+    fun statusBarWindowVisible(input: FullScreenInput): Boolean? {
+        if (input.systemBarWindows.isEmpty()) return null
+        val display = input.display
+        if (display.width <= 0 || display.height <= 0) return null
+        val topLimit = maxOf(2, display.statusBarHeight * 2)
+        val hasTopBar = input.systemBarWindows.any { window ->
+            window.visible &&
+                window.bounds.width >= display.width / 2 &&
+                window.bounds.top <= 2 &&
+                window.bounds.height in 1..topLimit
+        }
+        return hasTopBar
     }
+
+    fun evaluate(input: FullScreenInput): FullScreenResult {
+        val display = input.display
+        if (display.width <= 0 || display.height <= 0) return FullScreenResult(false, "no-display")
+        val app = input.activeAppBounds ?: return FullScreenResult(false, "no-active-app")
+        if (input.multiWindow || input.applicationWindowCount > 1) {
+            return FullScreenResult(false, "multi-window")
+        }
+        val tolWidth = maxOf(2, display.width / 100)
+        val tolHeight = maxOf(2, display.height / 100)
+        if (app.width < display.width - tolWidth || app.height < display.height - tolHeight) {
+            return FullScreenResult(false, "app-not-full")
+        }
+        val statusBarWindow = statusBarWindowVisible(input)
+        if (statusBarWindow == true) return FullScreenResult(false, "statusbar-window")
+        if (input.statusBarInsetsVisible == true) return FullScreenResult(false, "insets-probe")
+        if (statusBarWindow == false) return FullScreenResult(true, "statusbar-window")
+        if (input.statusBarInsetsVisible == false) return FullScreenResult(true, "insets-probe")
+        return FullScreenResult(true, "no-bar-window")
+    }
+
+    fun isFullscreen(input: FullScreenInput): Boolean = evaluate(input).fullscreen
 }
 
 /** Vertical drag bounds and the default right-edge position (55% height). */

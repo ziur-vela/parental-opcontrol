@@ -119,9 +119,12 @@ public sealed class UsageService
         var rules = await _db.AppRules.AsNoTracking()
             .Where(r => r.FamilyId == familyId && r.ChildId == childId)
             .ToListAsync(ct);
+        var installed = AppDisplayNames.FromInstalled(await _db.InstalledApps.AsNoTracking()
+            .Where(a => a.FamilyId == familyId && a.ChildId == childId)
+            .ToListAsync(ct));
         var intervals = await _db.UsageIntervals.AsNoTracking()
             .Where(u => u.FamilyId == familyId && u.ChildId == childId && u.Active && u.StartUtc >= start && u.StartUtc < end)
-            .Select(u => new { u.AppIdentity, u.DurationSeconds })
+            .Select(u => new { u.AppIdentity, u.AppDisplayName, u.DurationSeconds })
             .ToListAsync(ct);
 
         var result = new List<AppDailyUsageDto>();
@@ -130,7 +133,9 @@ public sealed class UsageService
             var identity = group.Key;
             var rule = rules.FirstOrDefault(r => string.Equals(r.AppIdentity.Trim(), identity.Trim(), StringComparison.OrdinalIgnoreCase));
             var alwaysAllowed = rule?.AlwaysAllowed ?? false;
-            result.Add(new AppDailyUsageDto(identity, group.Sum(i => i.DurationSeconds), rule?.DailyLimitMinutes, alwaysAllowed));
+            var display = AppDisplayNames.Resolve(identity, rule?.DisplayName, installed,
+                group.Select(i => i.AppDisplayName));
+            result.Add(new AppDailyUsageDto(identity, group.Sum(i => i.DurationSeconds), rule?.DailyLimitMinutes, alwaysAllowed, display));
         }
 
         return result;

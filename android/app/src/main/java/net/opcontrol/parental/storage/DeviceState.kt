@@ -38,7 +38,8 @@ data class AppDailyUsageDto(
     val identity: String? = null,
     val usedTodaySeconds: Int? = null,
     val limitMinutes: Int? = null,
-    val alwaysAllowed: Boolean? = null
+    val alwaysAllowed: Boolean? = null,
+    val displayName: String? = null
 )
 
 data class WebsiteRuleDto(

@@ -165,7 +165,8 @@ class UsageSampler(private val context: Context) {
         val display: String
         if (DevicePermissions.hasUsageAccess(appContext)) {
             val pkg = currentForegroundPackage(now)
-            if (!pkg.isNullOrBlank()) {
+            val automatedVisit = AppRepository.isAutomatedVisit(System.currentTimeMillis())
+            if (!pkg.isNullOrBlank() && !automatedVisit) {
                 identity = "android:$pkg"
                 display = appLabel(pkg)
             } else {
@@ -224,7 +225,8 @@ class UsageSampler(private val context: Context) {
                     interval.appIdentity,
                     interval.durationSeconds,
                     alwaysAllowed,
-                    interval.countsTowardLimit && !alwaysAllowed
+                    interval.countsTowardLimit && !alwaysAllowed,
+                    interval.appDisplayName
                 )
             }
         }

@@ -199,10 +199,36 @@ object AppRepository {
         identity: String,
         seconds: Int,
         alwaysAllowed: Boolean,
-        countsTowardLimit: Boolean
+        countsTowardLimit: Boolean,
+        displayName: String? = null
     ) {
         if (!isEnrolled()) return
-        lockRuntime.addLocalUsage(id, identity, seconds, alwaysAllowed, countsTowardLimit)
+        lockRuntime.addLocalUsage(id, identity, seconds, alwaysAllowed, countsTowardLimit, displayName)
+    }
+
+    @Volatile
+    private var automatedVisitPackage: String? = null
+
+    @Volatile
+    private var automatedVisitUntilMs: Long = Long.MIN_VALUE
+
+    fun beginAutomatedVisit(packageName: String, nowMs: Long = System.currentTimeMillis()) {
+        automatedVisitPackage = packageName
+        automatedVisitUntilMs = nowMs + 5_000L
+    }
+
+    fun endAutomatedVisit() {
+        automatedVisitPackage = null
+        automatedVisitUntilMs = Long.MIN_VALUE
+    }
+
+    fun isAutomatedVisit(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (automatedVisitPackage == null) return false
+        if (nowMs > automatedVisitUntilMs) {
+            automatedVisitPackage = null
+            return false
+        }
+        return true
     }
 
     fun applyLockOverride(option: String, minutes: Int?, nowUtc: Instant = Instant.now()): LockEngineResult? {

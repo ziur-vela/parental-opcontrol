@@ -39,7 +39,7 @@ class LockRuntime(
     private var serverUsedSeconds: Int = 0
     private var localActiveSeconds: Int = 0
     private val appliedUsageIds = HashSet<String>()
-    private val localAppSeconds = LinkedHashMap<String, Pair<String, Int>>()
+    private val localAppSeconds = LinkedHashMap<String, LocalAppUsage>()
 
     @Synchronized
     fun initialize(state: DeviceStateDto) {
@@ -144,7 +144,8 @@ class LockRuntime(
         identity: String,
         seconds: Int,
         alwaysAllowed: Boolean,
-        countsTowardLimit: Boolean
+        countsTowardLimit: Boolean,
+        displayName: String? = null
     ) {
         if (seconds <= 0) return
         if (id.isNotEmpty() && !appliedUsageIds.add(id)) return
@@ -152,11 +153,17 @@ class LockRuntime(
         if (identity.isNotBlank()) {
             val key = identity.trim().lowercase(Locale.ROOT)
             val existing = localAppSeconds[key]
-            localAppSeconds[key] = (existing?.first ?: identity) to ((existing?.second ?: 0) + seconds)
+            localAppSeconds[key] = LocalAppUsage(
+                identity = existing?.identity ?: identity,
+                displayName = existing?.displayName?.takeIf { it.isNotBlank() } ?: displayName?.trim().orEmpty(),
+                seconds = (existing?.seconds ?: 0) + seconds
+            )
         } else if (alwaysAllowed) {
             // no-op: only keeps parity with the Windows runtime shape
         }
     }
+
+    data class LocalAppUsage(val identity: String, val displayName: String, val seconds: Int)
 
     @Synchronized
     fun adjustedState(nowUtc: Instant = nowProvider()): DeviceStateDto? {
@@ -220,12 +227,17 @@ class LockRuntime(
         }
 
         val usage = (baseState.appUsage ?: emptyList()).toMutableList()
-        for ((key, pair) in localAppSeconds) {
-            val (identity, seconds) = pair
+        for ((key, local) in localAppSeconds) {
+            val identity = local.identity
+            val seconds = local.seconds
             val index = usage.indexOfFirst { (it.identity ?: "").trim().equals(key, ignoreCase = true) }
             if (index >= 0) {
                 val existing = usage[index]
-                usage[index] = existing.copy(usedTodaySeconds = (existing.usedTodaySeconds ?: 0) + seconds)
+                usage[index] = existing.copy(
+                    usedTodaySeconds = (existing.usedTodaySeconds ?: 0) + seconds,
+                    displayName = existing.displayName?.takeIf { it.isNotBlank() }
+                        ?: local.displayName.takeIf { it.isNotBlank() }
+                )
             } else {
                 val rule = baseState.appRules.orEmpty().firstOrNull {
                     PolicyRules.matchesApp(it.appIdentity, identity)
@@ -235,7 +247,9 @@ class LockRuntime(
                         identity = identity,
                         usedTodaySeconds = seconds,
                         limitMinutes = rule?.dailyLimitMinutes,
-                        alwaysAllowed = rule?.alwaysAllowed == true
+                        alwaysAllowed = rule?.alwaysAllowed == true,
+                        displayName = local.displayName.takeIf { it.isNotBlank() }
+                            ?: rule?.displayName?.takeIf { it.isNotBlank() }
                     )
                 )
             }

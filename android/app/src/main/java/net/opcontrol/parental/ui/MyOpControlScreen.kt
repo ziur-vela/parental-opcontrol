@@ -4,6 +4,7 @@
 package net.opcontrol.parental.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateFormat
@@ -66,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.AppUsageEntry
+import net.opcontrol.parental.core.AppUsageVisibility
 import net.opcontrol.parental.core.DurationText
 import net.opcontrol.parental.core.LockEngineReason
 import net.opcontrol.parental.core.LockEngineResult
@@ -761,7 +764,7 @@ private fun MostUsedCard(
                 fontSize = 14.sp
             )
             Spacer(Modifier.height(8.dp))
-            val usage = state?.appUsage.orEmpty().sortedByDescending { it.usedTodaySeconds ?: 0 }.take(4)
+            val usage = visibleAppUsage(state).sortedByDescending { it.usedTodaySeconds }.take(4)
             if (usage.isEmpty()) {
                 Text(
                     text = stringResourceCompat(R.string.kid_no_usage),
@@ -776,7 +779,7 @@ private fun MostUsedCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = appName(app.identity.orEmpty()),
+                        text = app.displayName?.takeIf { it.isNotBlank() } ?: appName(app.identity),
                         color = palette.text.lunaColor(),
                         fontFamily = LunaBodyFont,
                         fontWeight = FontWeight.SemiBold,
@@ -786,7 +789,7 @@ private fun MostUsedCard(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = formatDuration(app.usedTodaySeconds ?: 0),
+                        text = formatDuration(app.usedTodaySeconds),
                         color = palette.muted.lunaColor(),
                         fontFamily = LunaBodyFont,
                         fontSize = 12.sp
@@ -1232,8 +1235,8 @@ private fun ActivityTab(
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
-                val apps = state?.appUsage.orEmpty().sortedByDescending { it.usedTodaySeconds ?: 0 }
-                val total = apps.sumOf { it.usedTodaySeconds ?: 0 }
+                val apps = visibleAppUsage(state).sortedByDescending { it.usedTodaySeconds }
+                val total = apps.sumOf { it.usedTodaySeconds }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResourceCompat(R.string.kid_activity_total, formatDuration(total)),
@@ -1256,7 +1259,7 @@ private fun ActivityTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = appName(app.identity.orEmpty()),
+                            text = app.displayName?.takeIf { it.isNotBlank() } ?: appName(app.identity),
                             color = palette.text.lunaColor(),
                             fontFamily = LunaBodyFont,
                             fontWeight = FontWeight.SemiBold,
@@ -1266,7 +1269,7 @@ private fun ActivityTab(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = formatDuration(app.usedTodaySeconds ?: 0),
+                            text = formatDuration(app.usedTodaySeconds),
                             color = palette.muted.lunaColor(),
                             fontFamily = LunaBodyFont,
                             fontSize = 12.sp
@@ -1758,6 +1761,49 @@ private fun ClockIcon(size: androidx.compose.ui.unit.Dp) {
             cap = StrokeCap.Round
         )
     }
+}
+
+@Composable
+private fun visibleAppUsage(state: DeviceStateDto?): List<AppUsageEntry> {
+    val context = LocalContext.current
+    val usage = state?.appUsage.orEmpty()
+    val rules = state?.appRules.orEmpty()
+    return remember(usage, rules, context) {
+        val pm = context.packageManager
+        val launcherPackages = try {
+            pm.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                PackageManager.MATCH_DEFAULT_ONLY
+            ).mapNotNull { it.activityInfo?.packageName }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        val ruleLabels = rules.mapNotNull { rule ->
+            rule.appIdentity?.takeIf { it.isNotBlank() }?.let { it to (rule.displayName ?: "") }
+        }.toMap()
+        val entries = usage.map {
+            AppUsageEntry(
+                identity = it.identity.orEmpty(),
+                displayName = it.displayName,
+                usedTodaySeconds = it.usedTodaySeconds ?: 0,
+                limitMinutes = it.limitMinutes,
+                alwaysAllowed = it.alwaysAllowed == true
+            )
+        }
+        AppUsageVisibility.visibleUsages(
+            entries = entries,
+            launcherPackages = launcherPackages,
+            ownPackage = context.packageName,
+            ruleLabels = ruleLabels
+        ) { pkg -> packageLabel(pm, pkg) }
+    }
+}
+
+private fun packageLabel(pm: PackageManager, packageName: String): String? = try {
+    val info = pm.getApplicationInfo(packageName, 0)
+    pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+} catch (_: Exception) {
+    null
 }
 
 private fun appDisplayName(state: DeviceStateDto?, identity: String): String {

@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.telecom.TelecomManager
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -45,6 +46,9 @@ import net.opcontrol.parental.core.CallStateTracker
 import net.opcontrol.parental.core.DisplayMetricsInfo
 import net.opcontrol.parental.core.EnforcementSnapshot
 import net.opcontrol.parental.core.FullScreenDetector
+import net.opcontrol.parental.core.FullScreenInput
+import net.opcontrol.parental.core.FullScreenResult
+import net.opcontrol.parental.core.SystemBarWindow
 import net.opcontrol.parental.core.ScreenBounds
 import net.opcontrol.parental.core.LockOverlayPolicy
 import net.opcontrol.parental.core.NeverBlocked
@@ -84,6 +88,8 @@ class LockAccessibilityService : AccessibilityService() {
     private var tamperFallbackVisible = false
     private var lastForceStopKind: BlockOverlayKind = BlockOverlayKind.APP_BLOCKED
     private var lastForceStopLabel: String? = null
+    private var lastFullscreenLogged: Boolean? = null
+    private var lastFullscreenSource: String? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -539,17 +545,23 @@ class LockAccessibilityService : AccessibilityService() {
             val state = AppRepository.deviceState.value
             val foreground = currentForegroundPackage()
             val home = foreground != null && foreground in homePackages
+            val fullscreen = detectFullscreenState()
+            if (lastFullscreenLogged != fullscreen.fullscreen || lastFullscreenSource != fullscreen.source) {
+                lastFullscreenLogged = fullscreen.fullscreen
+                lastFullscreenSource = fullscreen.source
+                Log.d(FULLSCREEN_TAG, "fullscreen=${fullscreen.fullscreen} source=${fullscreen.source}")
+            }
             timerPill?.update(
                 result = result,
                 state = state,
                 foregroundIsHome = home,
-                fullscreen = isForegroundFullscreen()
+                fullscreen = fullscreen.fullscreen
             )
         } catch (_: Exception) {
         }
     }
 
-    private fun isForegroundFullscreen(): Boolean {
+    private fun detectFullscreenState(): FullScreenResult {
         return try {
             val wm = getSystemService(WindowManager::class.java)
             val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -562,35 +574,68 @@ class LockAccessibilityService : AccessibilityService() {
                 dm.widthPixels to dm.heightPixels
             }
             val display = DisplayMetricsInfo(width, height, statusBarHeight(), navigationBarHeight())
-            val appWindow = try {
-                windows?.firstOrNull {
-                    it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
-                } ?: windows?.firstOrNull {
-                    it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                        it.root?.packageName?.toString() == currentForegroundPackage()
+            val appWindows = ArrayList<AccessibilityWindowInfo>()
+            val barWindows = ArrayList<SystemBarWindow>()
+            var activeApp: AccessibilityWindowInfo? = null
+            try {
+                val all = windows ?: emptyList()
+                for (window in all) {
+                    when (window.type) {
+                        AccessibilityWindowInfo.TYPE_APPLICATION -> {
+                            val bounds = Rect()
+                            window.getBoundsInScreen(bounds)
+                            if (bounds.width() > 0 && bounds.height() > 0) appWindows.add(window)
+                            if (window.isActive) activeApp = window
+                        }
+                        AccessibilityWindowInfo.TYPE_SYSTEM -> {
+                            val bounds = Rect()
+                            window.getBoundsInScreen(bounds)
+                            barWindows.add(
+                                SystemBarWindow(
+                                    bounds = ScreenBounds(bounds.left, bounds.top, bounds.right, bounds.bottom),
+                                    visible = bounds.width() > 1 && bounds.height() > 1
+                                )
+                            )
+                        }
+                    }
                 }
             } catch (_: Exception) {
-                null
             }
-            val rect = Rect()
-            appWindow?.getBoundsInScreen(rect)
-            val bounds = if (rect.width() > 0 && rect.height() > 0) {
-                ScreenBounds(rect.left, rect.top, rect.right, rect.bottom)
-            } else {
-                val rootRect = Rect()
-                try {
-                    rootInActiveWindow?.getBoundsInScreen(rootRect)
-                } catch (_: Exception) {
+            if (activeApp == null) {
+                activeApp = appWindows.firstOrNull { window ->
+                    try { window.root?.packageName?.toString() == currentForegroundPackage() } catch (_: Exception) { false }
+                } ?: appWindows.firstOrNull()
+            }
+            val appBounds = activeApp?.let { window ->
+                val bounds = Rect()
+                window.getBoundsInScreen(bounds)
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    ScreenBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                } else {
+                    null
                 }
-                if (rootRect.width() > 0 && rootRect.height() > 0) {
-                    ScreenBounds(rootRect.left, rootRect.top, rootRect.right, rootRect.bottom)
+            } ?: rootInActiveWindow?.let { root ->
+                val bounds = Rect()
+                try { root.getBoundsInScreen(bounds) } catch (_: Exception) { return@let null }
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    ScreenBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
                 } else {
                     null
                 }
             }
-            FullScreenDetector.isFullscreen(bounds, display)
+            val multiWindow = appWindows.size > 1
+            FullScreenDetector.evaluate(
+                FullScreenInput(
+                    display = display,
+                    activeAppBounds = appBounds,
+                    applicationWindowCount = appWindows.size,
+                    multiWindow = multiWindow,
+                    systemBarWindows = barWindows,
+                    statusBarInsetsVisible = timerPill?.statusBarInsetsVisible()
+                )
+            )
         } catch (_: Exception) {
-            false
+            FullScreenResult(false, "error")
         }
     }
 
@@ -669,5 +714,6 @@ class LockAccessibilityService : AccessibilityService() {
         private const val LEFT_VERIFY_MS = 900L
         private const val TAMPER_BACK_RECHECK_MS = 400L
         private const val FORCE_STOP_FINISH_MS = 350L
+        private const val FULLSCREEN_TAG = "OpControlPill"
     }
 }

@@ -101,6 +101,47 @@ public static class AppUsageExclusions
         "explorador de archivos"
     };
 
+    private static readonly HashSet<string> AndroidSystemPackages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "com.android.systemui",
+        "com.android.settings.intelligence",
+        "com.android.providers.settings",
+        "com.android.phone",
+        "com.android.dialer",
+        "com.android.server.telecom",
+        "com.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.permissioncontroller",
+        "com.google.android.packageinstaller",
+        "net.opcontrol.parental"
+    };
+
+    private static readonly HashSet<string> AndroidLauncherPackages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "com.android.launcher",
+        "com.android.launcher2",
+        "com.android.launcher3",
+        "org.lineageos.trebuchet",
+        "com.google.android.apps.nexuslauncher",
+        "com.google.android.googlequicksearchbox",
+        "com.miui.home",
+        "com.sec.android.app.launcher",
+        "com.huawei.android.launcher",
+        "com.honor.launcher",
+        "com.oppo.launcher",
+        "com.coloros.launcher",
+        "com.vivo.launcher",
+        "com.oneplus.launcher",
+        "com.asus.launcher",
+        "com.motorola.launcher3"
+    };
+
+    private static readonly string[] AndroidDeviceIdentities =
+    {
+        "android:device",
+        "android:automation"
+    };
+
     public static bool IsExcluded(string? identity, string? displayName)
     {
         var executable = ExecutableName(identity);
@@ -108,6 +149,13 @@ public static class AppUsageExclusions
 
         if (executable.Length > 0 && OwnProcesses.Contains(executable)) return true;
         if (display.Contains("opcontrol", StringComparison.OrdinalIgnoreCase)) return true;
+
+        if (AndroidDeviceIdentities.Contains((identity ?? "").Trim(), StringComparer.OrdinalIgnoreCase))
+            return true;
+        var androidPackage = AndroidPackageName(identity);
+        if (androidPackage.Length > 0 &&
+            (AndroidSystemPackages.Contains(androidPackage) || AndroidLauncherPackages.Contains(androidPackage)))
+            return true;
 
         if (string.Equals(executable, "explorer.exe", StringComparison.OrdinalIgnoreCase))
             return !IsFileExplorerDisplay(display);
@@ -149,4 +197,13 @@ public static class AppUsageExclusions
         var value = (identity ?? "").Trim();
         return value.StartsWith("store:", StringComparison.OrdinalIgnoreCase) ? value[6..].Trim() : "";
     }
+
+    public static string AndroidPackageName(string? identity)
+    {
+        var value = (identity ?? "").Trim();
+        return value.StartsWith("android:", StringComparison.OrdinalIgnoreCase) ? value[8..].Trim() : "";
+    }
+
+    public static bool IsAndroidLauncherPackage(string? packageName) =>
+        !string.IsNullOrWhiteSpace(packageName) && AndroidLauncherPackages.Contains(packageName.Trim());
 }

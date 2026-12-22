@@ -374,11 +374,14 @@ else
             .Where(u => u.FamilyId == _familyId && u.ChildId == _childId && u.Active && u.StartUtc >= dayStart && u.StartUtc < dayEnd && u.AppIdentity != "")
             .Select(u => new { u.AppIdentity, u.AppDisplayName, u.DurationSeconds })
             .ToListAsync();
+        var installedNames = AppDisplayNames.FromInstalled(await db.InstalledApps.AsNoTracking()
+            .Where(a => a.FamilyId == _familyId && a.ChildId == _childId)
+            .ToListAsync());
         _topApps = intervals
             .Where(i => !AppUsageExclusions.IsExcluded(i.AppIdentity, i.AppDisplayName))
             .GroupBy(i => i.AppIdentity, StringComparer.OrdinalIgnoreCase)
             .Select(g => new AppRow(
-                g.Select(i => i.AppDisplayName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? g.Key,
+                AppDisplayNames.Resolve(g.Key, null, installedNames, g.Select(i => i.AppDisplayName)),
                 g.Sum(i => i.DurationSeconds)))
             .OrderByDescending(a => a.Seconds)
             .Take(4)

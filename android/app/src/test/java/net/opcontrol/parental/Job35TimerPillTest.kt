@@ -6,6 +6,8 @@ package net.opcontrol.parental
 import com.google.gson.Gson
 import net.opcontrol.parental.core.DisplayMetricsInfo
 import net.opcontrol.parental.core.FullScreenDetector
+import net.opcontrol.parental.core.FullScreenInput
+import net.opcontrol.parental.core.SystemBarWindow
 import net.opcontrol.parental.core.LockOverrideKind
 import net.opcontrol.parental.core.LockTimerChange
 import net.opcontrol.parental.core.LockTimerChangeKind
@@ -141,18 +143,80 @@ class Job35TimerPillTest {
     // ---- Full screen detection and pill visibility ----
 
     @Test
-    fun fullscreen_detector_handles_portrait_landscape_and_bars() {
+    fun fullscreen_detector_uses_hidden_system_bars_not_window_bounds() {
         val portrait = DisplayMetricsInfo(1080, 2400, 84, 126)
-        assertTrue(FullScreenDetector.isFullscreen(ScreenBounds(0, 0, 1080, 2400), portrait))
-        assertFalse(FullScreenDetector.isFullscreen(ScreenBounds(0, 84, 1080, 2274), portrait))
-        assertFalse(FullScreenDetector.isFullscreen(ScreenBounds(0, 0, 1080, 2274), portrait))
-        assertFalse(FullScreenDetector.isFullscreen(null, portrait))
-        assertFalse(FullScreenDetector.isFullscreen(ScreenBounds(0, 0, 1080, 2400), DisplayMetricsInfo(0, 0)))
+        val portraitBars = listOf(
+            SystemBarWindow(ScreenBounds(0, 0, 1080, 84)),
+            SystemBarWindow(ScreenBounds(0, 2274, 1080, 2400))
+        )
+        // Edge-to-edge launcher/app: window covers the display but bars are visible.
+        assertFalse(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 1,
+            systemBarWindows = portraitBars
+        )))
+        // Immersive portrait: bars hidden, app still covers the display.
+        assertTrue(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 1,
+            systemBarWindows = emptyList()
+        )))
+        // App hides only the status bar: still full screen for the pill.
+        assertTrue(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 1,
+            systemBarWindows = listOf(SystemBarWindow(ScreenBounds(0, 2274, 1080, 2400)))
+        )))
+        // Insets probe fallback when the windows list has no bar data.
+        assertFalse(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 1,
+            statusBarInsetsVisible = true
+        )))
+        assertTrue(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 1,
+            statusBarInsetsVisible = false
+        )))
 
         val landscape = DisplayMetricsInfo(2400, 1080, 84, 126)
-        assertTrue(FullScreenDetector.isFullscreen(ScreenBounds(0, 0, 2400, 1080), landscape))
-        assertFalse(FullScreenDetector.isFullscreen(ScreenBounds(0, 0, 2274, 1080), landscape))
-        assertFalse(FullScreenDetector.isFullscreen(ScreenBounds(0, 84, 2400, 1080), landscape))
+        assertTrue(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = landscape,
+            activeAppBounds = ScreenBounds(0, 0, 2400, 1080),
+            applicationWindowCount = 1,
+            systemBarWindows = emptyList(),
+            statusBarInsetsVisible = false
+        )))
+        // Split screen / multi-window: never full screen.
+        assertFalse(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 2,
+            systemBarWindows = emptyList()
+        )))
+        assertFalse(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 2400),
+            applicationWindowCount = 1,
+            multiWindow = true,
+            systemBarWindows = emptyList()
+        )))
+        assertFalse(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = ScreenBounds(0, 0, 1080, 1200),
+            applicationWindowCount = 1,
+            systemBarWindows = emptyList()
+        )))
+        assertFalse(FullScreenDetector.isFullscreen(FullScreenInput(
+            display = portrait,
+            activeAppBounds = null,
+            applicationWindowCount = 0
+        )))
     }
 
     @Test

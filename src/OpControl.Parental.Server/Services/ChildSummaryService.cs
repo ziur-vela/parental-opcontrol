@@ -66,6 +66,9 @@ public sealed class ChildSummaryService
             .Where(r => r.FamilyId == device.FamilyId && r.ChildId == device.ChildId)
             .OrderBy(r => r.DisplayName)
             .ToListAsync(ct);
+        var installedApps = AppDisplayNames.FromInstalled(await _db.InstalledApps.AsNoTracking()
+            .Where(a => a.FamilyId == device.FamilyId && a.ChildId == device.ChildId)
+            .ToListAsync(ct));
 
         var categories = await (from toggle in _db.ChildCategories.AsNoTracking()
                                 join category in _db.Categories.AsNoTracking() on toggle.CategoryKey equals category.Key
@@ -93,8 +96,8 @@ public sealed class ChildSummaryService
             .Where(i => i.StartUtc >= weekStart && i.StartUtc < dayEnd && !alwaysAllowed.Contains(i.AppIdentity.Trim()))
             .Sum(i => i.DurationSeconds);
 
-        var todayUsage = GroupUsage(intervals.Where(i => i.StartUtc >= dayStart && i.StartUtc < dayEnd), appRules);
-        var weekUsage = GroupUsage(intervals.Where(i => i.StartUtc >= weekStart && i.StartUtc < dayEnd), appRules);
+        var todayUsage = GroupUsage(intervals.Where(i => i.StartUtc >= dayStart && i.StartUtc < dayEnd), appRules, installedApps);
+        var weekUsage = GroupUsage(intervals.Where(i => i.StartUtc >= weekStart && i.StartUtc < dayEnd), appRules, installedApps);
         var todayByApp = todayUsage.ToDictionary(u => u.Identity.Trim(), u => u.Seconds, StringComparer.OrdinalIgnoreCase);
 
         var websites = siteRules.Select(r => new SummaryWebsiteDto(
@@ -203,7 +206,8 @@ public sealed class ChildSummaryService
 
     private static List<SummaryAppUsageDto> GroupUsage(
         IEnumerable<UsageRow> intervals,
-        IReadOnlyList<AppRule> rules)
+        IReadOnlyList<AppRule> rules,
+        IReadOnlyDictionary<string, string> installedNames)
     {
         var names = rules
             .GroupBy(r => r.AppIdentity.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -215,9 +219,8 @@ public sealed class ChildSummaryService
             .Select(g =>
             {
                 var identity = g.Key.Trim();
-                var display = names.GetValueOrDefault(identity)
-                    ?? g.Select(i => i.AppDisplayName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
-                    ?? identity;
+                var display = AppDisplayNames.Resolve(identity, names.GetValueOrDefault(identity), installedNames,
+                    g.Select(i => i.AppDisplayName));
                 return new SummaryAppUsageDto(identity, display, g.Sum(i => i.DurationSeconds));
             })
             .OrderByDescending(a => a.Seconds)

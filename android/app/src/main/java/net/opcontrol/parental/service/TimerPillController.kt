@@ -95,6 +95,52 @@ class TimerPillController(private val service: AccessibilityService) {
     private var downRawY = 0f
     private var downTimeMs = 0L
     private var dragging = false
+    private var probeView: View? = null
+    @Volatile private var probeStatusBarVisible: Boolean? = null
+
+    init {
+        attachInsetsProbe()
+    }
+
+    /** 1x1 invisible, non-touchable overlay only used to read real WindowInsets. */
+    private fun attachInsetsProbe() {
+        if (probeView != null) return
+        try {
+            val probe = View(service).apply {
+                alpha = 0f
+                setOnApplyWindowInsetsListener { _, insets ->
+                    probeStatusBarVisible = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        insets.isVisible(WindowInsets.Type.statusBars())
+                    } else {
+                        @Suppress("DEPRECATION")
+                        insets.systemWindowInsetTop > 0
+                    }
+                    insets
+                }
+            }
+            val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            val params = WindowManager.LayoutParams(
+                1,
+                1,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                flags,
+                PixelFormat.TRANSPARENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = 0
+                y = 0
+            }
+            windowManager.addView(probe, params)
+            probeView = probe
+            probe.post { try { probe.requestApplyInsets() } catch (_: Exception) {} }
+        } catch (ex: Exception) {
+            Log.w(TAG, "Could not add insets probe", ex)
+        }
+    }
+
+    fun statusBarInsetsVisible(): Boolean? = probeStatusBarVisible
 
     fun update(
         result: LockEngineResult?,
@@ -466,6 +512,15 @@ class TimerPillController(private val service: AccessibilityService) {
         hide()
         view = null
         params = null
+        val probe = probeView
+        probeView = null
+        if (probe != null) {
+            try {
+                windowManager.removeView(probe)
+            } catch (_: Exception) {
+            }
+        }
+        probeStatusBarVisible = null
     }
 
     private data class Metrics(val width: Int, val height: Int, val topInset: Int, val bottomInset: Int)
