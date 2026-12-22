@@ -4,6 +4,8 @@
 package net.opcontrol.parental.service
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -46,7 +48,11 @@ import net.opcontrol.parental.core.PillDragBounds
 import net.opcontrol.parental.core.PillMessage
 import net.opcontrol.parental.core.PillMessageKind
 import net.opcontrol.parental.core.PillPalette
+import net.opcontrol.parental.core.PillLaunch
+import net.opcontrol.parental.core.PillMetrics
 import net.opcontrol.parental.core.PillPolicy
+import net.opcontrol.parental.core.PillTapOutcome
+import net.opcontrol.parental.core.PillTapPolicy
 import net.opcontrol.parental.core.PillVisualPhase
 import net.opcontrol.parental.core.TimerPillPolicy
 import net.opcontrol.parental.storage.AppRepository
@@ -93,8 +99,16 @@ class TimerPillController(private val service: AccessibilityService) {
     private var warningDay: LocalDate? = null
     private var dragStartTop = 0
     private var downRawY = 0f
+    private var downRawX = 0f
     private var downTimeMs = 0L
     private var dragging = false
+    private var touchMoved = false
+    private var currentSettings = LockTimerSettings.Default
+    private var lastResult: LockEngineResult? = null
+    private var lastState: DeviceStateDto? = null
+    private var lastForegroundIsHome = false
+    private var lastFullscreen = false
+    private var touchViewWidthPx = 0
     private var probeView: View? = null
     @Volatile private var probeStatusBarVisible: Boolean? = null
 
@@ -108,6 +122,14 @@ class TimerPillController(private val service: AccessibilityService) {
         try {
             val probe = View(service).apply {
                 alpha = 0f
+                setBackgroundColor(Color.TRANSPARENT)
+                isFocusable = false
+                isFocusableInTouchMode = false
+                isClickable = false
+                isLongClickable = false
+                elevation = 0f
+                setDefaultFocusHighlightEnabled(false)
+                clipToOutline = false
                 setOnApplyWindowInsetsListener { _, insets ->
                     probeStatusBarVisible = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         insets.isVisible(WindowInsets.Type.statusBars())
@@ -163,7 +185,12 @@ class TimerPillController(private val service: AccessibilityService) {
         fullscreen: Boolean,
         nowMs: Long
     ) {
+        lastResult = result
+        lastState = state
+        lastForegroundIsHome = foregroundIsHome
+        lastFullscreen = fullscreen
         val settings = prefs.readSettings()
+        currentSettings = settings
         val kidTheme = prefs.kidTheme()
         val resolvedTheme = settings.resolveTheme(kidTheme)
         theme = resolvedTheme
@@ -372,6 +399,7 @@ class TimerPillController(private val service: AccessibilityService) {
         )
         val width = pill.measuredWidth.coerceAtLeast(1)
         val height = pill.measuredHeight.coerceAtLeast(1)
+        touchViewWidthPx = width
         val metrics = screenMetrics()
         val top = if (dragging && params != null) {
             params!!.y
@@ -395,6 +423,8 @@ class TimerPillController(private val service: AccessibilityService) {
                 gravity = Gravity.TOP or Gravity.START
                 this.x = x
                 this.y = top
+                alpha = 1f
+                dimAmount = 0f
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     layoutInDisplayCutoutMode =
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -430,14 +460,21 @@ class TimerPillController(private val service: AccessibilityService) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downRawY = event.rawY
+                downRawX = event.rawX
                 dragStartTop = current.y
                 downTimeMs = SystemClock.uptimeMillis()
                 dragging = false
+                touchMoved = false
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
-                if (!dragging && kotlin.math.abs(dy) > touchSlop) dragging = true
+                val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                if (distance > touchSlop) touchMoved = true
+                if (!currentSettings.lockPosition && !dragging && kotlin.math.abs(dy) > touchSlop) {
+                    dragging = true
+                }
                 if (dragging) {
                     val metrics = screenMetrics()
                     val newTop = PillDragBounds.clampTop(
@@ -466,28 +503,88 @@ class TimerPillController(private val service: AccessibilityService) {
                         metrics.bottomInset
                     )
                     prefs.setDragFraction(dragFraction)
-                } else if (SystemClock.uptimeMillis() - downTimeMs < 600L) {
-                    openMyOpControl()
+                    dragging = false
+                    return true
+                }
+                if (!touchMoved && SystemClock.uptimeMillis() - downTimeMs < 600L) {
+                    handleTap(view, event.x)
                 }
                 dragging = false
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 dragging = false
+                touchMoved = false
                 return true
             }
         }
         return false
     }
 
-    private fun openMyOpControl() {
-        try {
-            val intent = Intent(service, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+    private fun handleTap(view: View, x: Float) {
+        val display = lastDisplay
+        val width = view.width.toFloat().takeIf { it > 0f }
+            ?: touchViewWidthPx.toFloat().takeIf { it > 0f }
+            ?: return
+        val region = PillTapPolicy.regionForTap(display, x, width, density)
+        when (PillTapPolicy.outcome(display, region)) {
+            PillTapOutcome.REVEAL -> {
+                tucked = false
+                visibleSinceMs = System.currentTimeMillis()
+                refreshFromLast()
             }
-            service.startActivity(intent)
+            PillTapOutcome.OPEN_AND_TUCK -> {
+                tucked = true
+                visibleSinceMs = System.currentTimeMillis()
+                refreshFromLast()
+                openMyOpControl()
+            }
+            PillTapOutcome.RESTART_TUCK -> {
+                // Moon tap stays shown and restarts the tuck timer (TODO: Luna on Android).
+                tucked = false
+                visibleSinceMs = System.currentTimeMillis()
+                refreshFromLast()
+            }
+            PillTapOutcome.OPEN -> openMyOpControl()
+            PillTapOutcome.NONE -> Unit
+        }
+    }
+
+    private fun refreshFromLast() {
+        try {
+            updateInternal(lastResult, lastState, lastForegroundIsHome, lastFullscreen, System.currentTimeMillis())
         } catch (_: Exception) {
+        }
+    }
+
+    private fun openMyOpControl() {
+        val intent = Intent(service, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            flags = PillLaunch.launchIntentFlags()
+        }
+        try {
+            val pending = PendingIntent.getActivity(
+                service,
+                PillLaunch.PENDING_REQUEST_CODE,
+                intent,
+                PillLaunch.pendingIntentFlags()
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val options = ActivityOptions.makeBasic().apply {
+                    setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                }
+                pending.send(service, 0, null, null, null, null, options.toBundle())
+            } else {
+                pending.send()
+            }
+        } catch (_: Exception) {
+            try {
+                service.startActivity(intent)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -574,14 +671,16 @@ class TimerPillController(private val service: AccessibilityService) {
 private class PillView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
-    private val pillHeight = 46f * density
-    private val shadowOffset = 4f * density
+    private val pillHeight = PillMetrics.PILL_HEIGHT_DP * density
+    private val shadowOffset = PillMetrics.SHADOW_DP * density
     private val totalHeight = pillHeight + shadowOffset
-    private val faceSize = 30f * density
-    private val padLeft = 7f * density
-    private val gap = 8f * density
-    private val padRight = 18f * density
-    private val tuckWidth = padLeft + faceSize + padRight
+    private val faceSize = PillMetrics.FACE_SIZE_DP * density
+    private val padLeft = PillMetrics.PAD_LEFT_DP * density
+    private val gap = PillMetrics.GAP_DP * density
+    private val padRight = PillMetrics.PAD_RIGHT_DP * density
+    private val clockSize = PillMetrics.CLOCK_SIZE_DP * density
+    private val tuckedVisibleWidth = PillMetrics.tuckedVisibleWidthPx(density)
+    private val tuckedTouchWidth = PillMetrics.tuckedTouchTargetPx(density)
     private val borderWidth = 2f * density
 
     private val displayTypeface: Typeface = try {
@@ -611,6 +710,7 @@ private class PillView(context: Context) : View(context) {
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = borderWidth
+        strokeCap = Paint.Cap.BUTT
     }
     private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val faceStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -619,6 +719,18 @@ private class PillView(context: Context) : View(context) {
     private var labelWidth = 0f
     private var timeWidth = 0f
     private var messageWidth = 0f
+
+    init {
+        setBackgroundColor(Color.TRANSPARENT)
+        isFocusable = false
+        isFocusableInTouchMode = false
+        isClickable = false
+        isLongClickable = false
+        isHapticFeedbackEnabled = false
+        elevation = 0f
+        setDefaultFocusHighlightEnabled(false)
+        clipToOutline = false
+    }
 
     fun setState(state: PillRenderState) {
         if (render == state) return
@@ -647,10 +759,10 @@ private class PillView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val state = render
         val width = when (state?.mode) {
-            PillContentMode.TUCKED -> tuckWidth
-            PillContentMode.MESSAGE -> padLeft + faceSize + gap + messageWidth + padRight
-            PillContentMode.FULL -> padLeft + faceSize + gap + labelWidth + gap + timeWidth + padRight
-            null -> tuckWidth
+            PillContentMode.TUCKED -> tuckedTouchWidth
+            PillContentMode.MESSAGE -> PillMetrics.messageWidthPx(messageWidth, density)
+            PillContentMode.FULL -> PillMetrics.fullWidthPx(labelWidth, timeWidth, density)
+            null -> tuckedTouchWidth
         }
         setMeasuredDimension(width.toInt().coerceAtLeast(1), totalHeight.toInt().coerceAtLeast(1))
     }
@@ -662,49 +774,54 @@ private class PillView(context: Context) : View(context) {
         val palette: PillPalette = PillColors.colors(state.theme, state.phase)
         val accent = PillColors.accent(state.theme, state.messageKind)
         val radius = pillHeight / 2f
+        val pillLeft = if (state.mode == PillContentMode.TUCKED) width - tuckedVisibleWidth else 0f
 
-        val shadowPath = pillPath(0f, shadowOffset, width, pillHeight + shadowOffset, radius)
+        val shadowPath = pillPath(pillLeft, shadowOffset, width, pillHeight + shadowOffset, radius)
         fillPaint.color = palette.shadow
         canvas.drawPath(shadowPath, fillPaint)
 
-        val pillPath = pillPath(0f, 0f, width, pillHeight, radius)
+        val pillPath = pillPath(pillLeft, 0f, width, pillHeight, radius)
         fillPaint.color = palette.bg
         canvas.drawPath(pillPath, fillPaint)
-        if (palette.stars) drawStars(canvas, pillPath, width)
 
         strokePaint.color = if (state.mode == PillContentMode.MESSAGE) accent else palette.border
         val border = Path().apply {
             moveTo(width, 0f)
-            lineTo(radius, 0f)
-            arcTo(RectF(0f, 0f, radius * 2f, pillHeight), -90f, -180f, false)
+            lineTo(pillLeft + radius, 0f)
+            arcTo(RectF(pillLeft, 0f, pillLeft + radius * 2f, pillHeight), -90f, -180f, false)
             lineTo(width, pillHeight)
         }
         canvas.drawPath(border, strokePaint)
 
-        val faceX = padLeft
         val faceY = (pillHeight - faceSize) / 2f
+        val clockY = (pillHeight - clockSize) / 2f
         when (state.mode) {
-            PillContentMode.TUCKED -> drawClock(canvas, faceX, faceY, faceSize)
-            else -> drawFace(canvas, faceX, faceY, faceSize, state.phase)
-        }
-
-        val textStart = padLeft + faceSize + gap
-        val centerY = pillHeight / 2f
-        when (state.mode) {
+            PillContentMode.TUCKED -> {
+                val save = canvas.save()
+                canvas.clipPath(pillPath)
+                drawClock(canvas, pillLeft + padLeft + density, clockY, clockSize)
+                canvas.restoreToCount(save)
+            }
             PillContentMode.FULL -> {
+                drawFace(canvas, padLeft, faceY, faceSize, state.phase)
+                val textStart = padLeft + faceSize + gap
+                val centerY = pillHeight / 2f
                 labelPaint.color = palette.label
                 timePaint.color = palette.text
                 val labelY = centerY - (labelPaint.ascent() + labelPaint.descent()) / 2f
                 canvas.drawText(state.label, textStart, labelY, labelPaint)
                 val timeY = centerY - (timePaint.ascent() + timePaint.descent()) / 2f
                 canvas.drawText(state.time, textStart + labelWidth + gap, timeY, timePaint)
+                drawClock(canvas, width - padRight - clockSize, clockY, clockSize)
             }
             PillContentMode.MESSAGE -> {
+                drawFace(canvas, padLeft, faceY, faceSize, state.phase)
+                val textStart = padLeft + faceSize + gap
+                val centerY = pillHeight / 2f
                 messagePaint.color = accent
                 val y = centerY - (messagePaint.ascent() + messagePaint.descent()) / 2f
                 canvas.drawText(state.message, textStart, y, messagePaint)
             }
-            PillContentMode.TUCKED -> Unit
         }
     }
 
@@ -717,36 +834,6 @@ private class PillView(context: Context) : View(context) {
             Path.Direction.CW
         )
         return path
-    }
-
-    private fun drawStars(canvas: Canvas, clip: Path, width: Float) {
-        val save = canvas.save()
-        canvas.clipPath(clip)
-        val maxWidth = width.coerceAtLeast(60f * density).toInt()
-        for (i in 0 until 26) {
-            val x = 10f * density + ((i * 47) % maxWidth)
-            val y = when (i % 3) {
-                0 -> 9f * density
-                1 -> 21f * density
-                else -> 33f * density
-            }
-            val size = (1.15f + ((kotlin.math.sin(i * 2.1) + 1) * 0.25).toFloat()) * density
-            val alpha = when (i % 5) {
-                0 -> 235
-                1 -> 210
-                2 -> 200
-                else -> 170
-            }
-            val color = when (i % 5) {
-                0 -> Color.argb(alpha, 255, 255, 255)
-                1 -> Color.argb(alpha, 217, 210, 255)
-                2 -> Color.argb(alpha, 255, 246, 200)
-                else -> Color.argb(alpha, 255, 255, 255)
-            }
-            fillPaint.color = color
-            canvas.drawCircle(x, y, size, fillPaint)
-        }
-        canvas.restoreToCount(save)
     }
 
     private fun drawFace(canvas: Canvas, x: Float, y: Float, size: Float, phase: PillVisualPhase) {

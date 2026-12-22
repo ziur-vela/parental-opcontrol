@@ -1418,6 +1418,17 @@ private fun TimerTab(
                         )
                     }
                 }
+                TimerRow(
+                    palette = palette,
+                    title = stringResourceCompat(R.string.kid_timer_lock_position),
+                    hint = stringResourceCompat(R.string.kid_timer_lock_position_hint),
+                    control = {
+                        Switch(
+                            checked = settings.lockPosition,
+                            onCheckedChange = { onChange(settings.copy(lockPosition = it)) }
+                        )
+                    }
+                )
             }
         }
         TimerPreviewCard(palette, settings, kidTheme, language)

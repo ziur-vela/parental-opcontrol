@@ -289,4 +289,6 @@
     <string name="tile_label">My OpControl</string>
     <string name="kid_luna_android_soon">Luna Chat on Android is coming soon.</string>
     <string name="kid_messages_only">Messages go only to your parents</string>
+    <string name="kid_timer_lock_position">Lock pill position</string>
+    <string name="kid_timer_lock_position_hint">Dragging the pill is disabled. Taps still work.</string>
 </resources>

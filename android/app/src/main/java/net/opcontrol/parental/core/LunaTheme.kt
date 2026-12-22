@@ -106,9 +106,9 @@ object PillColors {
     fun colors(theme: String?, phase: PillVisualPhase): PillPalette {
         if (isNightTheme(theme)) {
             return when (phase) {
-                PillVisualPhase.WARN -> PillPalette(0xFF1B1442.toInt(), 0xFFFFB547.toInt(), 0xFFFFB547.toInt(), 0xFFC9C0F5.toInt(), 0xFF0E0A26.toInt(), true)
-                PillVisualPhase.LAST -> PillPalette(0xFF1B1442.toInt(), 0xFFFF8F80.toInt(), 0xFFFF8F80.toInt(), 0xFFC9C0F5.toInt(), 0xFF0E0A26.toInt(), true)
-                PillVisualPhase.NORMAL -> PillPalette(0xFF1B1442.toInt(), 0xFF4A3D94.toInt(), 0xFFFFF6C8.toInt(), 0xFFC9C0F5.toInt(), 0xFF0E0A26.toInt(), true)
+                PillVisualPhase.WARN -> PillPalette(0xFF1B1442.toInt(), 0xFFFFB547.toInt(), 0xFFFFB547.toInt(), 0xFFC9C0F5.toInt(), 0xFF0E0A26.toInt(), false)
+                PillVisualPhase.LAST -> PillPalette(0xFF1B1442.toInt(), 0xFFFF8F80.toInt(), 0xFFFF8F80.toInt(), 0xFFC9C0F5.toInt(), 0xFF0E0A26.toInt(), false)
+                PillVisualPhase.NORMAL -> PillPalette(0xFF1B1442.toInt(), 0xFF4A3D94.toInt(), 0xFFFFF6C8.toInt(), 0xFFC9C0F5.toInt(), 0xFF0E0A26.toInt(), false)
             }
         }
         return when (phase) {

@@ -18,7 +18,8 @@ data class LockTimerSettings(
     val daysFormat: Boolean = true,
     val look: String = MY_THEME,
     val tuck: Boolean = true,
-    val tuckAfterSeconds: Int = DEFAULT_TUCK_SECONDS
+    val tuckAfterSeconds: Int = DEFAULT_TUCK_SECONDS,
+    val lockPosition: Boolean = false
 ) {
     fun normalize(): LockTimerSettings {
         val normalizedLook = if (look == NIGHT || look == GRAY) look else MY_THEME

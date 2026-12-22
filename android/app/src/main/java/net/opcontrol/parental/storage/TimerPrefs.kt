@@ -19,7 +19,8 @@ class TimerPrefs(context: Context) {
         daysFormat = prefs.getBoolean(KEY_DAYS_FORMAT, true),
         look = prefs.getString(KEY_LOOK, LockTimerSettings.MY_THEME) ?: LockTimerSettings.MY_THEME,
         tuck = prefs.getBoolean(KEY_TUCK, true),
-        tuckAfterSeconds = prefs.getInt(KEY_TUCK_AFTER, LockTimerSettings.DEFAULT_TUCK_SECONDS)
+        tuckAfterSeconds = prefs.getInt(KEY_TUCK_AFTER, LockTimerSettings.DEFAULT_TUCK_SECONDS),
+        lockPosition = prefs.getBoolean(KEY_LOCK_POSITION, false)
     ).normalize()
 
     fun writeSettings(settings: LockTimerSettings) {
@@ -31,6 +32,7 @@ class TimerPrefs(context: Context) {
             .putString(KEY_LOOK, normalized.look)
             .putBoolean(KEY_TUCK, normalized.tuck)
             .putInt(KEY_TUCK_AFTER, normalized.tuckAfterSeconds)
+            .putBoolean(KEY_LOCK_POSITION, normalized.lockPosition)
             .apply()
     }
 
@@ -61,6 +63,7 @@ class TimerPrefs(context: Context) {
             .remove(KEY_LOOK)
             .remove(KEY_TUCK)
             .remove(KEY_TUCK_AFTER)
+            .remove(KEY_LOCK_POSITION)
             .remove(KEY_THEME)
             .remove(KEY_DRAG_FRACTION)
             .apply()
@@ -74,6 +77,7 @@ class TimerPrefs(context: Context) {
         const val KEY_LOOK = "timer_look"
         const val KEY_TUCK = "timer_tuck"
         const val KEY_TUCK_AFTER = "timer_tuck_after_seconds"
+        const val KEY_LOCK_POSITION = "timer_lock_position"
         const val KEY_THEME = "kid_theme"
         const val KEY_DRAG_FRACTION = "timer_pill_drag_fraction"
     }

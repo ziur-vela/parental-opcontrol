@@ -289,4 +289,6 @@
     <string name="tile_label">My OpControl</string>
     <string name="kid_luna_android_soon">Luna Chat en Android llegará pronto.</string>
     <string name="kid_messages_only">Los mensajes solo van a tus papás</string>
+    <string name="kid_timer_lock_position">Bloquear posición de la píldora</string>
+    <string name="kid_timer_lock_position_hint">Se desactiva arrastrar la píldora. Los toques siguen funcionando.</string>
 </resources>
