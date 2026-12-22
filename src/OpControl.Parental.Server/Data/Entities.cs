@@ -71,6 +71,7 @@ public class Device
     public bool NotifyOnline { get; set; }
     public bool ReduceMicrosoftBackgroundConnections { get; set; }
     public bool ForceStopBlockedApps { get; set; } = true;
+    public string TimerPillOnPhones { get; set; } = TimerPillPolicies.On;
     public bool HasCameraLightOrShutter { get; set; }
     public bool DeviceLockActive { get; set; }
     public DateTime? DeviceLockUntilUtc { get; set; }

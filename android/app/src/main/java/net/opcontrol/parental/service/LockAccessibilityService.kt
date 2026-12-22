@@ -13,13 +13,18 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.telecom.TelecomManager
+import android.util.DisplayMetrics
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +42,10 @@ import net.opcontrol.parental.core.BlockEnforcementEngine
 import net.opcontrol.parental.core.CallLockPolicy
 import net.opcontrol.parental.core.CallStateSource
 import net.opcontrol.parental.core.CallStateTracker
+import net.opcontrol.parental.core.DisplayMetricsInfo
 import net.opcontrol.parental.core.EnforcementSnapshot
+import net.opcontrol.parental.core.FullScreenDetector
+import net.opcontrol.parental.core.ScreenBounds
 import net.opcontrol.parental.core.LockOverlayPolicy
 import net.opcontrol.parental.core.NeverBlocked
 import net.opcontrol.parental.core.RemovalScreen
@@ -56,6 +64,7 @@ class LockAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var overlay: LockOverlayController? = null
     private var blockOverlay: BlockOverlayController? = null
+    private var timerPill: TimerPillController? = null
     private var callMonitor: CallStateMonitor? = null
     private var callTracker: CallStateTracker? = null
     private var audioFocus: AudioFocusSuppressor? = null
@@ -82,6 +91,7 @@ class LockAccessibilityService : AccessibilityService() {
                 callTracker?.refresh()
                 AppRepository.tickLock(Instant.now())
                 updateOverlay(forceReattach = false)
+                updateTimerPill()
             } catch (_: Exception) {
             }
             handler.postDelayed(this, 1_000L)
@@ -95,6 +105,7 @@ class LockAccessibilityService : AccessibilityService() {
         blockOverlay = BlockOverlayController(this) {
             performSafely(GLOBAL_ACTION_HOME)
         }
+        timerPill = TimerPillController(this)
         audioFocus = AudioFocusSuppressor(this)
         deviceOwner = DeviceOwnerEnforcer(this)
         forceStop = ForceStopAutomation(this, automatedVisitGuard) { pkg, success ->
@@ -137,11 +148,13 @@ class LockAccessibilityService : AccessibilityService() {
         scope.launch {
             AppRepository.lockResult.collect {
                 updateOverlay(forceReattach = false)
+                updateTimerPill()
             }
         }
         scope.launch {
             AppRepository.mainActivityVisibleFlow.collect {
                 updateOverlay(forceReattach = false)
+                updateTimerPill()
             }
         }
         handler.post(tickRunnable)
@@ -166,6 +179,7 @@ class LockAccessibilityService : AccessibilityService() {
         if (pkg != lastForegroundPackage) {
             lastForegroundPackage = pkg
             updateOverlay(forceReattach = true)
+            updateTimerPill()
         }
     }
 
@@ -194,8 +208,11 @@ class LockAccessibilityService : AccessibilityService() {
         }
         try { blockOverlay?.hide() } catch (_: Exception) {
         }
+        try { timerPill?.destroy() } catch (_: Exception) {
+        }
         overlay = null
         blockOverlay = null
+        timerPill = null
         super.onDestroy()
     }
 
@@ -513,6 +530,78 @@ class LockAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun updateTimerPill() {
+        try {
+            if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
+            val result = AppRepository.lockResult.value
+            val state = AppRepository.deviceState.value
+            val foreground = currentForegroundPackage()
+            val home = foreground != null && foreground in homePackages
+            timerPill?.update(
+                result = result,
+                state = state,
+                foregroundIsHome = home,
+                fullscreen = isForegroundFullscreen()
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isForegroundFullscreen(): Boolean {
+        return try {
+            val wm = getSystemService(WindowManager::class.java)
+            val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bounds = wm.currentWindowMetrics.bounds
+                bounds.width() to bounds.height()
+            } else {
+                val dm = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.getRealMetrics(dm)
+                dm.widthPixels to dm.heightPixels
+            }
+            val display = DisplayMetricsInfo(width, height, statusBarHeight(), navigationBarHeight())
+            val appWindow = try {
+                windows?.firstOrNull {
+                    it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
+                } ?: windows?.firstOrNull {
+                    it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                        it.root?.packageName?.toString() == currentForegroundPackage()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            val rect = Rect()
+            appWindow?.getBoundsInScreen(rect)
+            val bounds = if (rect.width() > 0 && rect.height() > 0) {
+                ScreenBounds(rect.left, rect.top, rect.right, rect.bottom)
+            } else {
+                val rootRect = Rect()
+                try {
+                    rootInActiveWindow?.getBoundsInScreen(rootRect)
+                } catch (_: Exception) {
+                }
+                if (rootRect.width() > 0 && rootRect.height() > 0) {
+                    ScreenBounds(rootRect.left, rootRect.top, rootRect.right, rootRect.bottom)
+                } else {
+                    null
+                }
+            }
+            FullScreenDetector.isFullscreen(bounds, display)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    private fun navigationBarHeight(): Int {
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
     private fun currentForegroundPackage(): String? {

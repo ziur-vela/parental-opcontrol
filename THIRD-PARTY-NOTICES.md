@@ -19,6 +19,11 @@ helper and client packages, and every transitive runtime package that is
 bundled. Do not hand-edit a package list here: run the build so the list is
 regenerated from the actual dependencies.
 
+The Android APK (My OpControl) bundles the Fredoka and Nunito fonts under
+`res/font/` with their SIL Open Font License 1.1 texts under `res/raw/`
+(`ofl_fredoka.txt`, `ofl_nunito.txt`). The same credits are part of the
+generated third-party component list.
+
 The OpControl and Parental OpControl names, logos and other brand assets remain
 copyright OpControl IT Solutions and are not covered by the PolyForm
 Noncommercial license for trademark use.

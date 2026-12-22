@@ -1,0 +1,113 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.service
+
+import android.content.Context
+import android.text.format.DateFormat
+import net.opcontrol.parental.R
+import net.opcontrol.parental.core.DurationText
+import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockEngineTimeKind
+import net.opcontrol.parental.core.LunaThemes
+import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.storage.TimerPrefs
+import java.util.Date
+
+data class TimerUiContent(
+    val hasData: Boolean,
+    val theme: String,
+    val locked: Boolean,
+    val title: String,
+    val timeLeftLabel: String,
+    val timeLeftText: String,
+    val progressPercent: Int?,
+    val nextLockText: String,
+    val notificationText: String
+)
+
+/** Shared text for the foreground notification and the home screen widget. */
+object TimerPresentationBuilder {
+    fun build(
+        context: Context,
+        state: DeviceStateDto?,
+        result: LockEngineResult?,
+        prefs: TimerPrefs,
+        nowMs: Long = System.currentTimeMillis()
+    ): TimerUiContent {
+        val theme = prefs.effectiveTheme()
+        if (state == null && result == null) {
+            return TimerUiContent(
+                hasData = false,
+                theme = theme,
+                locked = false,
+                title = context.getString(R.string.app_name),
+                timeLeftLabel = context.getString(R.string.widget_label),
+                timeLeftText = "--",
+                progressPercent = null,
+                nextLockText = "",
+                notificationText = context.getString(R.string.notification_text)
+            )
+        }
+        val locked = result?.isLocked == true
+        val daily = state?.dailyLimit
+        val dailyEnabled = daily?.enabled == true
+        val limitSeconds = (daily?.todayMinutes ?: result?.limitMinutes ?: 0) * 60
+        val usedSeconds = daily?.usedTodaySeconds ?: 0
+        val leftSeconds = when {
+            locked -> 0
+            dailyEnabled -> result?.limitRemainingSeconds
+                ?: (limitSeconds - usedSeconds).coerceAtLeast(0)
+            result?.hasPill == true && result.timeUntilLockSeconds != null -> result.timeUntilLockSeconds.coerceAtLeast(0)
+            else -> null
+        }
+        val leftText = leftSeconds?.let { DurationText.format(it) }
+            ?: context.getString(R.string.kid_no_limit)
+        val progress = if (dailyEnabled && limitSeconds > 0) {
+            ((usedSeconds.toFloat() / limitSeconds) * 100f).toInt().coerceIn(0, 100)
+        } else {
+            null
+        }
+        val nextLock = nextLockText(context, result, nowMs)
+        val title = context.getString(R.string.kid_tray_time, leftText)
+        return TimerUiContent(
+            hasData = true,
+            theme = theme,
+            locked = locked,
+            title = title,
+            timeLeftLabel = context.getString(R.string.widget_label),
+            timeLeftText = leftText,
+            progressPercent = progress,
+            nextLockText = nextLock,
+            notificationText = nextLock.ifBlank { title }
+        )
+    }
+
+    private fun nextLockText(context: Context, result: LockEngineResult?, nowMs: Long): String {
+        if (result == null) return ""
+        if (result.isLocked) {
+            return when (result.reason) {
+                net.opcontrol.parental.core.LockEngineReason.DAILY_LIMIT ->
+                    context.getString(R.string.kid_next_lock_daily)
+                net.opcontrol.parental.core.LockEngineReason.SCHEDULE -> {
+                    val name = result.scheduleName?.takeIf { it.isNotBlank() }
+                    if (name != null) context.getString(R.string.kid_reason_schedule, name)
+                    else context.getString(R.string.kid_status_locked)
+                }
+                else -> context.getString(R.string.kid_status_locked)
+            }
+        }
+        val lockAt = result.nextLockAtUtc ?: result.nextScheduleLockUtc
+        if (lockAt != null && lockAt.toEpochMilli() >= nowMs - 1000L) {
+            val time = DateFormat.getTimeFormat(context).format(Date.from(lockAt))
+            val until = context.getString(R.string.kid_next_lock_until, time)
+            val name = result.nextScheduleName?.takeIf { it.isNotBlank() }
+            val prefix = context.getString(R.string.kid_next_lock)
+            return if (name != null) "$prefix · $name · $until" else "$prefix · $until"
+        }
+        if (result.timeUntilLockSeconds != null && result.timeUntilLockKind == LockEngineTimeKind.DAILY_LIMIT) {
+            return context.getString(R.string.kid_next_lock_daily)
+        }
+        return context.getString(R.string.kid_no_locks)
+    }
+}

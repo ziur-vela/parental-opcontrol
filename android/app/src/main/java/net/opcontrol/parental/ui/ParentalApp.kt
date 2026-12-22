@@ -131,7 +131,7 @@ fun ParentalApp() {
                         )
                     }
                 )
-                else -> KidStatusScreen(
+                else -> MyOpControlScreen(
                     enrollment = current,
                     deviceState = deviceState,
                     lockResult = lockResult,
@@ -297,7 +297,7 @@ private fun enrollErrorMessage(kind: EnrollError): String = when (kind) {
 }
 
 @Composable
-private fun stringResourceCompat(id: Int, vararg args: Any): String {
+internal fun stringResourceCompat(id: Int, vararg args: Any): String {
     val context = LocalContext.current
     return if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
 }
@@ -669,7 +669,7 @@ private fun missingSetupText(status: DevicePermissions.SetupStatus): String {
 }
 
 @Composable
-private fun ParentSettingsScreen(
+internal fun ParentSettingsScreen(
     enrollment: LocalEnrollment,
     pinHash: String?,
     lockout: PinLockoutStore,
@@ -829,7 +829,7 @@ private fun SettingRow(label: String, value: String) {
 }
 
 @Composable
-private fun PinDialog(
+internal fun PinDialog(
     title: String,
     prompt: String,
     pinHash: String?,

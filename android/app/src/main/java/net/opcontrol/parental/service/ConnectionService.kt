@@ -41,6 +41,7 @@ import net.opcontrol.parental.core.LockTimerPolicy
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.core.WatchdogAction
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
 import net.opcontrol.parental.storage.DeviceStateDto
@@ -49,6 +50,7 @@ import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
+import net.opcontrol.parental.widget.MyOpControlWidgetProvider
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -68,6 +70,8 @@ class ConnectionService : Service() {
     private var lastSyncKick: Instant = Instant.EPOCH
     private var lastInventoryCheck: Instant = Instant.EPOCH
     private var packageReceiverRegistered = false
+    private var lastNotificationSignature: String? = null
+    private var lastNotificationMinute: Long = -1L
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -176,7 +180,24 @@ class ConnectionService : Service() {
                 } catch (_: Exception) {
                 }
             }
+            maybeUpdateTimerUi(now)
             delay(1000)
+        }
+    }
+
+    private fun maybeUpdateTimerUi(now: Instant) {
+        try {
+            val minute = now.epochSecond / 60
+            val state = AppRepository.deviceState.value
+            val result = AppRepository.lockResult.value
+            val signature = "${state?.serverUtc}|${state?.language}|${state?.theme}|${result?.isLocked}|${result?.timeUntilLockSeconds}|${result?.limitRemainingSeconds}|${result?.nextLockAtUtc}|${result?.activeOverride}|${result?.activeOverrideEndUtc}"
+            if (signature != lastNotificationSignature || minute != lastNotificationMinute) {
+                lastNotificationSignature = signature
+                lastNotificationMinute = minute
+                updateNotification()
+                MyOpControlWidgetProvider.updateAll(applicationContext)
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -440,22 +461,44 @@ class ConnectionService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val localized = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+        val state = AppRepository.deviceState.value
+        val result = AppRepository.lockResult.value
+        val localized = AppLanguage.localizedContext(this, state?.language)
+        val prefs = TimerPrefs(this)
+        val content = TimerPresentationBuilder.build(localized, state, result, prefs)
+        val palette = net.opcontrol.parental.core.LunaThemes.from(content.theme)
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         val contentIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingFlags)
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(this, 1, openIntent, pendingFlags)
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(localized.getString(R.string.notification_title))
-            .setContentText(localized.getString(R.string.notification_text))
+            .setColor(palette.accent)
+            .setContentTitle(if (content.hasData) content.title else localized.getString(R.string.notification_title))
+            .setContentText(if (content.hasData) content.notificationText else localized.getString(R.string.notification_text))
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
+        if (content.hasData) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    null,
+                    localized.getString(R.string.pill_open),
+                    openPending
+                ).build()
+            )
+            content.progressPercent?.let { percent ->
+                builder.setProgress(100, percent, false)
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }

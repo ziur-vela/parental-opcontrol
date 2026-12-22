@@ -1839,4 +1839,9 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Apps.ForceStopSaved" xml:space="preserve"><value>Force stop setting saved.</value></data>
   <data name="Devices.ForceStopBlockedApps" xml:space="preserve"><value>Force stop blocked apps</value></data>
   <data name="Devices.ForceStopBlockedAppsHelp" xml:space="preserve"><value>Android only. When a blocked app is opened, try to force stop it through the App info page under the block overlay. On by default.</value></data>
+  <data name="Devices.TimerPillOnPhones" xml:space="preserve"><value>Timer pill on phones</value></data>
+  <data name="Devices.TimerPillOnPhonesHelp" xml:space="preserve"><value>Android only. Show the lock timer pill on the phone: always, only on the home screen, or never. On by default.</value></data>
+  <data name="Devices.TimerPillOnPhonesOn" xml:space="preserve"><value>On</value></data>
+  <data name="Devices.TimerPillOnPhonesHome" xml:space="preserve"><value>Home screen only</value></data>
+  <data name="Devices.TimerPillOnPhonesOff" xml:space="preserve"><value>Off</value></data>
 </root>

@@ -1839,4 +1839,9 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Apps.ForceStopSaved" xml:space="preserve"><value>Ajuste de forzar detención guardado.</value></data>
   <data name="Devices.ForceStopBlockedApps" xml:space="preserve"><value>Forzar detención de apps bloqueadas</value></data>
   <data name="Devices.ForceStopBlockedAppsHelp" xml:space="preserve"><value>Solo Android. Cuando se abre una app bloqueada, intenta forzar su detención desde la página de información debajo del aviso de bloqueo. Activado por defecto.</value></data>
+  <data name="Devices.TimerPillOnPhones" xml:space="preserve"><value>Píldora del temporizador en teléfonos</value></data>
+  <data name="Devices.TimerPillOnPhonesHelp" xml:space="preserve"><value>Solo Android. Muestra la píldora del temporizador en el teléfono: siempre, solo en la pantalla de inicio o nunca. Activada por defecto.</value></data>
+  <data name="Devices.TimerPillOnPhonesOn" xml:space="preserve"><value>Sí</value></data>
+  <data name="Devices.TimerPillOnPhonesHome" xml:space="preserve"><value>Solo pantalla de inicio</value></data>
+  <data name="Devices.TimerPillOnPhonesOff" xml:space="preserve"><value>No</value></data>
 </root>

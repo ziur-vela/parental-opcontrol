@@ -967,6 +967,13 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<bool>("ScreenNoticeEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("TimerPillOnPhones")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("on");
+
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
                         .HasMaxLength(80)

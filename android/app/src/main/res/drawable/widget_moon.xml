@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Ziur / OpControl IT Solutions -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F6DC7E"
+        android:strokeColor="#E2BD52"
+        android:strokeWidth="5"
+        android:pathData="M54,6 A48,48 0 1,0 54,102 A48,48 0 1,0 54,6 Z" />
+    <path
+        android:fillColor="#ECC964"
+        android:pathData="M38,30 A7,7 0 1,0 38,44 A7,7 0 1,0 38,30 Z" />
+    <path
+        android:fillColor="#2B2F3A"
+        android:pathData="M40,46 A6,8 0 1,0 40,62 A6,8 0 1,0 40,46 Z" />
+    <path
+        android:fillColor="#2B2F3A"
+        android:pathData="M68,46 A6,8 0 1,0 68,62 A6,8 0 1,0 68,46 Z" />
+    <path
+        android:strokeColor="#2B2F3A"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M38,68 Q54,84 70,68" />
+</vector>

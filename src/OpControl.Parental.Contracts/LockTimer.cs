@@ -12,6 +12,21 @@ public enum LockTimerPhase
     Last
 }
 
+/// <summary>Parent setting for the phone timer pill: on, off, or home screen only.</summary>
+public static class TimerPillPolicies
+{
+    public const string On = "on";
+    public const string Off = "off";
+    public const string HomeOnly = "home";
+
+    public static string Normalize(string? value) => (value ?? "").Trim().ToLowerInvariant() switch
+    {
+        Off => Off,
+        HomeOnly or "home_only" or "home-only" or "homescreen" => HomeOnly,
+        _ => On
+    };
+}
+
 /// <summary>
 /// The child's own lock-timer display preferences. Stored per Windows user;
 /// they only change how the pill looks, never the schedule or the lock.

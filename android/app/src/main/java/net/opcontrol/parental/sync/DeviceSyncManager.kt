@@ -19,6 +19,7 @@ import net.opcontrol.parental.storage.AppInventoryRequest
 import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.BlockEventRequest
 import net.opcontrol.parental.storage.DeviceOverrideRequest
+import net.opcontrol.parental.storage.LunaThemeRequest
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.storage.TamperEventRequest
 import net.opcontrol.parental.storage.UsageBatchRequest
@@ -34,6 +35,16 @@ object DeviceSyncManager {
 
     fun kick() {
         scope.launch { syncAll() }
+    }
+
+    fun pushTheme(theme: String) {
+        scope.launch {
+            try {
+                post("api/device/luna/theme", LunaThemeRequest(theme))
+            } catch (ex: Exception) {
+                Log.w(TAG, "Theme sync failed", ex)
+            }
+        }
     }
 
     suspend fun syncAll() {

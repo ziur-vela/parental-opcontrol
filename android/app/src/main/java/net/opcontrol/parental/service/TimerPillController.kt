@@ -1,0 +1,823 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Build
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.FrameLayout
+import net.opcontrol.parental.MainActivity
+import net.opcontrol.parental.R
+import net.opcontrol.parental.core.LanguageResolution
+import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockEngineTimeKind
+import net.opcontrol.parental.core.LockOverrideKind
+import net.opcontrol.parental.core.LockTimerChangeKind
+import net.opcontrol.parental.core.LockTimerFormat
+import net.opcontrol.parental.core.LockTimerPhase
+import net.opcontrol.parental.core.LockTimerPolicy
+import net.opcontrol.parental.core.LockTimerSettings
+import net.opcontrol.parental.core.LockTimerSnapshot
+import net.opcontrol.parental.core.LockTimerStatus
+import net.opcontrol.parental.core.PillColors
+import net.opcontrol.parental.core.PillDecision
+import net.opcontrol.parental.core.PillDisplay
+import net.opcontrol.parental.core.PillDragBounds
+import net.opcontrol.parental.core.PillMessage
+import net.opcontrol.parental.core.PillMessageKind
+import net.opcontrol.parental.core.PillPalette
+import net.opcontrol.parental.core.PillPolicy
+import net.opcontrol.parental.core.PillVisualPhase
+import net.opcontrol.parental.core.TimerPillPolicy
+import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.storage.TimerPrefs
+import net.opcontrol.parental.ui.AppLanguage
+import java.time.Instant
+import java.time.LocalDate
+import java.util.Calendar
+import java.util.Date
+
+private enum class PillContentMode { FULL, TUCKED, MESSAGE }
+
+private data class PillRenderState(
+    val mode: PillContentMode,
+    val theme: String,
+    val phase: PillVisualPhase,
+    val label: String = "",
+    val time: String = "",
+    val message: String = "",
+    val messageKind: PillMessageKind = PillMessageKind.NEUTRAL
+)
+
+class TimerPillController(private val service: AccessibilityService) {
+    private val windowManager = service.getSystemService(WindowManager::class.java)
+    private val density = service.resources.displayMetrics.density
+    private val prefs = TimerPrefs(service)
+    private val touchSlop = ViewConfiguration.get(service).scaledTouchSlop
+    private var view: PillView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var attached = false
+    private var theme = "night"
+    private var dragFraction = prefs.dragFraction()
+    private var lastSnapshot: LockTimerSnapshot? = null
+    private var currentMessage: PillMessage? = null
+    private var lastMessageActive = false
+    private var visibleSinceMs = 0L
+    private var tucked = false
+    private var lastDisplay = PillDisplay.HIDDEN
+    private var lastPhase = LockTimerPhase.NORMAL
+    private var lastResultLocked = false
+    private var warnedThresholds = mutableSetOf<Int>()
+    private var warningTargetKey: String? = null
+    private var warningDay: LocalDate? = null
+    private var dragStartTop = 0
+    private var downRawY = 0f
+    private var downTimeMs = 0L
+    private var dragging = false
+
+    fun update(
+        result: LockEngineResult?,
+        state: DeviceStateDto?,
+        foregroundIsHome: Boolean,
+        fullscreen: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        try {
+            updateInternal(result, state, foregroundIsHome, fullscreen, nowMs)
+        } catch (ex: Exception) {
+            Log.w(TAG, "Timer pill update failed", ex)
+        }
+    }
+
+    private fun updateInternal(
+        result: LockEngineResult?,
+        state: DeviceStateDto?,
+        foregroundIsHome: Boolean,
+        fullscreen: Boolean,
+        nowMs: Long
+    ) {
+        val settings = prefs.readSettings()
+        val kidTheme = prefs.kidTheme()
+        val resolvedTheme = settings.resolveTheme(kidTheme)
+        theme = resolvedTheme
+        val ctx = AppLanguage.localizedContext(service, state?.language)
+        val language = LanguageResolution.effective(state?.language)
+        val policy = TimerPillPolicy.parse(state?.timerPillOnPhones)
+        val nowUtc = Instant.ofEpochMilli(nowMs)
+        val locked = result?.isLocked == true
+        val seconds = result?.timeUntilLockSeconds ?: 0
+        val hasCountdown = result?.hasPill == true && !locked && seconds > 0
+        val phase = if (hasCountdown) LockTimerFormat.phase(seconds.toLong()) else LockTimerPhase.NORMAL
+
+        val snapshot = snapshotOf(result, state)
+        val change = LockTimerStatus.detect(lastSnapshot, snapshot, nowUtc)
+        lastSnapshot = snapshot
+
+        val today = LocalDate.now()
+        if (today != warningDay) {
+            warningDay = today
+            warnedThresholds.clear()
+        }
+        val targetKey = "${result?.nextLockAtUtc}|${result?.nextScheduleLockUtc}|${result?.timeUntilLockKind}|${result?.limitMinutes}|${result?.isLocked}"
+        if (targetKey != warningTargetKey) {
+            warningTargetKey = targetKey
+            warnedThresholds.clear()
+        }
+
+        val holdMs = settings.tuckAfterSeconds.coerceAtLeast(5) * 1000L
+        var newMessage: PillMessage? = null
+        if (hasCountdown) {
+            for (minutes in LockTimerPolicy.PILL_ALERT_MINUTES) {
+                if (!LockTimerPolicy.isWarningDue(seconds, minutes)) continue
+                if (!warnedThresholds.add(minutes)) continue
+                val daily = result?.timeUntilLockKind == LockEngineTimeKind.DAILY_LIMIT
+                val text = if (daily) {
+                    ctx.getString(
+                        if (minutes == 1) R.string.notice_minutes_left_one else R.string.notice_minutes_left_many,
+                        minutes
+                    )
+                } else {
+                    ctx.getString(
+                        if (minutes == 1) R.string.notice_lock_in_one else R.string.notice_lock_in_many,
+                        minutes
+                    )
+                }
+                newMessage = PillMessage(text, PillMessageKind.WARNING, nowMs + holdMs)
+                break
+            }
+        }
+
+        if (newMessage == null && change.hasMessage && (settings.enabled || change.makesLockEarlier)) {
+            val at = change.atUtc?.let { formatTime(ctx, it) } ?: ""
+            val text = when (change.kind) {
+                LockTimerChangeKind.UNLOCKED -> ctx.getString(R.string.pill_msg_unlocked, at)
+                LockTimerChangeKind.BONUS_ADDED -> ctx.getString(R.string.pill_msg_bonus, change.minutes ?: 0)
+                LockTimerChangeKind.LOCK_TIME_CHANGED -> ctx.getString(R.string.pill_msg_lock_at, at)
+                LockTimerChangeKind.NO_LOCK_SCHEDULED -> ctx.getString(R.string.pill_msg_no_lock)
+                else -> null
+            }
+            if (!text.isNullOrBlank()) {
+                val kind = when (change.kind) {
+                    LockTimerChangeKind.UNLOCKED, LockTimerChangeKind.BONUS_ADDED -> PillMessageKind.GOOD
+                    LockTimerChangeKind.LOCK_TIME_CHANGED ->
+                        if (change.makesLockEarlier) PillMessageKind.WARNING else PillMessageKind.NEUTRAL
+                    else -> PillMessageKind.NEUTRAL
+                }
+                newMessage = PillMessage(text, kind, nowMs + holdMs)
+            }
+        }
+
+        if (newMessage == null && locked && !lastResultLocked) {
+            newMessage = PillMessage(
+                ctx.getString(R.string.pill_tooltip_lock_now),
+                PillMessageKind.WARNING,
+                nowMs + holdMs
+            )
+        }
+        lastResultLocked = locked
+
+        if (newMessage != null) {
+            currentMessage = newMessage
+            visibleSinceMs = nowMs
+            tucked = false
+        } else if (currentMessage != null && nowMs >= currentMessage!!.holdUntilMs) {
+            currentMessage = null
+            visibleSinceMs = nowMs
+            tucked = false
+        }
+
+        if (phase != lastPhase) {
+            if (phase != LockTimerPhase.NORMAL) {
+                tucked = false
+            } else if (lastPhase != LockTimerPhase.NORMAL) {
+                visibleSinceMs = nowMs
+                tucked = false
+            }
+            lastPhase = phase
+        }
+
+        val messageActive = currentMessage != null && nowMs < currentMessage!!.holdUntilMs
+        if (messageActive != lastMessageActive) {
+            visibleSinceMs = nowMs
+            tucked = false
+        }
+        lastMessageActive = messageActive
+
+        var decision = PillPolicy.decide(
+            nowMs = nowMs,
+            settings = settings,
+            policy = policy,
+            fullscreen = fullscreen,
+            foregroundIsHome = foregroundIsHome,
+            locked = locked,
+            hasCountdown = hasCountdown,
+            phase = phase,
+            message = currentMessage,
+            visibleSinceMs = visibleSinceMs,
+            tucked = tucked
+        )
+
+        if (lastDisplay == PillDisplay.HIDDEN && decision.display != PillDisplay.HIDDEN) {
+            visibleSinceMs = nowMs
+            tucked = false
+            decision = PillPolicy.decide(
+                nowMs = nowMs,
+                settings = settings,
+                policy = policy,
+                fullscreen = fullscreen,
+                foregroundIsHome = foregroundIsHome,
+                locked = locked,
+                hasCountdown = hasCountdown,
+                phase = phase,
+                message = currentMessage,
+                visibleSinceMs = visibleSinceMs,
+                tucked = tucked
+            )
+        }
+
+        if (decision.display == PillDisplay.TUCKED) tucked = true
+        if (decision.display == PillDisplay.HIDDEN) {
+            detachView()
+            lastDisplay = PillDisplay.HIDDEN
+            return
+        }
+
+        val render = when (decision.display) {
+            PillDisplay.MESSAGE -> PillRenderState(
+                mode = PillContentMode.MESSAGE,
+                theme = resolvedTheme,
+                phase = PillVisualPhase.NORMAL,
+                message = decision.message?.text.orEmpty(),
+                messageKind = decision.message?.kind ?: PillMessageKind.NEUTRAL
+            )
+            PillDisplay.TUCKED -> PillRenderState(
+                mode = PillContentMode.TUCKED,
+                theme = resolvedTheme,
+                phase = PillVisualPhase.NORMAL
+            )
+            else -> {
+                val visualPhase = when (phase) {
+                    LockTimerPhase.WARN -> PillVisualPhase.WARN
+                    LockTimerPhase.LAST -> PillVisualPhase.LAST
+                    else -> PillVisualPhase.NORMAL
+                }
+                val label = if (result?.timeUntilLockKind == LockEngineTimeKind.DAILY_LIMIT ||
+                    result?.timeUntilLockIsUsage == true
+                ) {
+                    ctx.getString(R.string.pill_left_today)
+                } else {
+                    ctx.getString(R.string.pill_lock_in)
+                }
+                PillRenderState(
+                    mode = PillContentMode.FULL,
+                    theme = resolvedTheme,
+                    phase = visualPhase,
+                    label = label,
+                    time = LockTimerFormat.format(seconds.toLong(), settings, language)
+                )
+            }
+        }
+
+        showOrUpdate(render)
+        lastDisplay = decision.display
+    }
+
+    private fun snapshotOf(result: LockEngineResult?, state: DeviceStateDto?): LockTimerSnapshot =
+        LockTimerSnapshot(
+            isLocked = result?.isLocked == true,
+            activeOverride = result?.activeOverride ?: LockOverrideKind.NONE,
+            activeOverrideEndUtc = result?.activeOverrideEndUtc,
+            bonusMinutes = state?.bonusMinutes ?: state?.devicePinBonusMinutes,
+            timeUntilLockSeconds = result?.timeUntilLockSeconds,
+            nextScheduleLockUtc = result?.nextScheduleLockUtc,
+            nextLockAtUtc = result?.nextLockAtUtc
+        )
+
+    private fun showOrUpdate(render: PillRenderState) {
+        val pill = view ?: PillView(service).also { created ->
+            created.setOnTouchListener { v, event -> handleTouch(v, event) }
+            view = created
+        }
+        pill.setState(render)
+        pill.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val width = pill.measuredWidth.coerceAtLeast(1)
+        val height = pill.measuredHeight.coerceAtLeast(1)
+        val metrics = screenMetrics()
+        val top = if (dragging && params != null) {
+            params!!.y
+        } else {
+            PillDragBounds.topForFraction(dragFraction, metrics.height, height, metrics.topInset, metrics.bottomInset)
+        }
+        val x = PillDragBounds.xPosition(metrics.width, width, dp(2f).toInt())
+        val existing = params
+        if (!attached || existing == null) {
+            val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            val layoutParams = WindowManager.LayoutParams(
+                width,
+                height,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                flags,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                this.x = x
+                this.y = top
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            try {
+                windowManager.addView(pill, layoutParams)
+                params = layoutParams
+                attached = true
+            } catch (ex: Exception) {
+                attached = false
+                Log.w(TAG, "Could not add timer pill overlay", ex)
+            }
+        } else {
+            if (existing.width != width || existing.height != height || existing.x != x || existing.y != top) {
+                existing.width = width
+                existing.height = height
+                existing.x = x
+                existing.y = top
+                try {
+                    windowManager.updateViewLayout(pill, existing)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun handleTouch(view: View, event: MotionEvent): Boolean {
+        val current = params ?: return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawY = event.rawY
+                dragStartTop = current.y
+                downTimeMs = SystemClock.uptimeMillis()
+                dragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = event.rawY - downRawY
+                if (!dragging && kotlin.math.abs(dy) > touchSlop) dragging = true
+                if (dragging) {
+                    val metrics = screenMetrics()
+                    val newTop = PillDragBounds.clampTop(
+                        dragStartTop + dy,
+                        metrics.height,
+                        current.height,
+                        metrics.topInset,
+                        metrics.bottomInset
+                    )
+                    current.y = newTop
+                    try {
+                        windowManager.updateViewLayout(view, current)
+                    } catch (_: Exception) {
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (dragging) {
+                    val metrics = screenMetrics()
+                    dragFraction = PillDragBounds.fractionForTop(
+                        current.y,
+                        metrics.height,
+                        current.height,
+                        metrics.topInset,
+                        metrics.bottomInset
+                    )
+                    prefs.setDragFraction(dragFraction)
+                } else if (SystemClock.uptimeMillis() - downTimeMs < 600L) {
+                    openMyOpControl()
+                }
+                dragging = false
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun openMyOpControl() {
+        try {
+            val intent = Intent(service, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            service.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun detachView() {
+        val pill = view ?: return
+        if (attached) {
+            try {
+                windowManager.removeView(pill)
+            } catch (_: Exception) {
+            }
+        }
+        attached = false
+    }
+
+    fun hide() {
+        detachView()
+        lastDisplay = PillDisplay.HIDDEN
+        currentMessage = null
+    }
+
+    fun destroy() {
+        hide()
+        view = null
+        params = null
+    }
+
+    private data class Metrics(val width: Int, val height: Int, val topInset: Int, val bottomInset: Int)
+
+    private fun screenMetrics(): Metrics {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val metrics = windowManager.currentWindowMetrics
+                val bounds = metrics.bounds
+                val insets = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars())
+                Metrics(
+                    bounds.width(),
+                    bounds.height(),
+                    insets.top + dp(4f).toInt(),
+                    insets.bottom + dp(4f).toInt()
+                )
+            } else {
+                val dm = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.getRealMetrics(dm)
+                Metrics(
+                    dm.widthPixels,
+                    dm.heightPixels,
+                    systemBarHeight("status_bar_height") + dp(4f).toInt(),
+                    systemBarHeight("navigation_bar_height") + dp(4f).toInt()
+                )
+            }
+        } catch (_: Exception) {
+            val dm = service.resources.displayMetrics
+            Metrics(dm.widthPixels, dm.heightPixels, 0, 0)
+        }
+    }
+
+    private fun systemBarHeight(name: String): Int {
+        val id = service.resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) service.resources.getDimensionPixelSize(id) else 0
+    }
+
+    private fun dp(value: Float): Float = value * density
+
+    private fun formatTime(ctx: Context, instant: Instant): String {
+        val calendar = Calendar.getInstance().apply { time = Date.from(instant) }
+        return android.text.format.DateFormat.getTimeFormat(ctx).format(calendar.time)
+    }
+
+    companion object {
+        private const val TAG = "OpControlTimerPill"
+    }
+}
+
+private class PillView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val scaledDensity = resources.displayMetrics.scaledDensity
+    private val pillHeight = 46f * density
+    private val shadowOffset = 4f * density
+    private val totalHeight = pillHeight + shadowOffset
+    private val faceSize = 30f * density
+    private val padLeft = 7f * density
+    private val gap = 8f * density
+    private val padRight = 18f * density
+    private val tuckWidth = padLeft + faceSize + padRight
+    private val borderWidth = 2f * density
+
+    private val displayTypeface: Typeface = try {
+        resources.getFont(R.font.fredoka)
+    } catch (_: Exception) {
+        Typeface.DEFAULT_BOLD
+    }
+    private val bodyTypeface: Typeface = try {
+        resources.getFont(R.font.nunito)
+    } catch (_: Exception) {
+        Typeface.DEFAULT_BOLD
+    }
+
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(bodyTypeface, Typeface.BOLD)
+        textSize = 13f * scaledDensity
+    }
+    private val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(displayTypeface, Typeface.BOLD)
+        textSize = 18f * scaledDensity
+    }
+    private val messagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(displayTypeface, Typeface.BOLD)
+        textSize = 15f * scaledDensity
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = borderWidth
+    }
+    private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val faceStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    private var render: PillRenderState? = null
+    private var labelWidth = 0f
+    private var timeWidth = 0f
+    private var messageWidth = 0f
+
+    fun setState(state: PillRenderState) {
+        if (render == state) return
+        render = state
+        when (state.mode) {
+            PillContentMode.FULL -> {
+                labelWidth = labelPaint.measureText(state.label)
+                timeWidth = timePaint.measureText(state.time)
+                messageWidth = 0f
+            }
+            PillContentMode.MESSAGE -> {
+                messageWidth = messagePaint.measureText(state.message)
+                labelWidth = 0f
+                timeWidth = 0f
+            }
+            PillContentMode.TUCKED -> {
+                labelWidth = 0f
+                timeWidth = 0f
+                messageWidth = 0f
+            }
+        }
+        requestLayout()
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val state = render
+        val width = when (state?.mode) {
+            PillContentMode.TUCKED -> tuckWidth
+            PillContentMode.MESSAGE -> padLeft + faceSize + gap + messageWidth + padRight
+            PillContentMode.FULL -> padLeft + faceSize + gap + labelWidth + gap + timeWidth + padRight
+            null -> tuckWidth
+        }
+        setMeasuredDimension(width.toInt().coerceAtLeast(1), totalHeight.toInt().coerceAtLeast(1))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val state = render ?: return
+        val width = width.toFloat()
+        val palette: PillPalette = PillColors.colors(state.theme, state.phase)
+        val accent = PillColors.accent(state.theme, state.messageKind)
+        val radius = pillHeight / 2f
+
+        val shadowPath = pillPath(0f, shadowOffset, width, pillHeight + shadowOffset, radius)
+        fillPaint.color = palette.shadow
+        canvas.drawPath(shadowPath, fillPaint)
+
+        val pillPath = pillPath(0f, 0f, width, pillHeight, radius)
+        fillPaint.color = palette.bg
+        canvas.drawPath(pillPath, fillPaint)
+        if (palette.stars) drawStars(canvas, pillPath, width)
+
+        strokePaint.color = if (state.mode == PillContentMode.MESSAGE) accent else palette.border
+        val border = Path().apply {
+            moveTo(width, 0f)
+            lineTo(radius, 0f)
+            arcTo(RectF(0f, 0f, radius * 2f, pillHeight), -90f, -180f, false)
+            lineTo(width, pillHeight)
+        }
+        canvas.drawPath(border, strokePaint)
+
+        val faceX = padLeft
+        val faceY = (pillHeight - faceSize) / 2f
+        when (state.mode) {
+            PillContentMode.TUCKED -> drawClock(canvas, faceX, faceY, faceSize)
+            else -> drawFace(canvas, faceX, faceY, faceSize, state.phase)
+        }
+
+        val textStart = padLeft + faceSize + gap
+        val centerY = pillHeight / 2f
+        when (state.mode) {
+            PillContentMode.FULL -> {
+                labelPaint.color = palette.label
+                timePaint.color = palette.text
+                val labelY = centerY - (labelPaint.ascent() + labelPaint.descent()) / 2f
+                canvas.drawText(state.label, textStart, labelY, labelPaint)
+                val timeY = centerY - (timePaint.ascent() + timePaint.descent()) / 2f
+                canvas.drawText(state.time, textStart + labelWidth + gap, timeY, timePaint)
+            }
+            PillContentMode.MESSAGE -> {
+                messagePaint.color = accent
+                val y = centerY - (messagePaint.ascent() + messagePaint.descent()) / 2f
+                canvas.drawText(state.message, textStart, y, messagePaint)
+            }
+            PillContentMode.TUCKED -> Unit
+        }
+    }
+
+    private fun pillPath(left: Float, top: Float, right: Float, bottom: Float, radius: Float): Path {
+        val path = Path()
+        val r = radius.coerceAtMost((bottom - top) / 2f)
+        path.addRoundRect(
+            RectF(left, top, right, bottom),
+            floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r),
+            Path.Direction.CW
+        )
+        return path
+    }
+
+    private fun drawStars(canvas: Canvas, clip: Path, width: Float) {
+        val save = canvas.save()
+        canvas.clipPath(clip)
+        val maxWidth = width.coerceAtLeast(60f * density).toInt()
+        for (i in 0 until 26) {
+            val x = 10f * density + ((i * 47) % maxWidth)
+            val y = when (i % 3) {
+                0 -> 9f * density
+                1 -> 21f * density
+                else -> 33f * density
+            }
+            val size = (1.15f + ((kotlin.math.sin(i * 2.1) + 1) * 0.25).toFloat()) * density
+            val alpha = when (i % 5) {
+                0 -> 235
+                1 -> 210
+                2 -> 200
+                else -> 170
+            }
+            val color = when (i % 5) {
+                0 -> Color.argb(alpha, 255, 255, 255)
+                1 -> Color.argb(alpha, 217, 210, 255)
+                2 -> Color.argb(alpha, 255, 246, 200)
+                else -> Color.argb(alpha, 255, 255, 255)
+            }
+            fillPaint.color = color
+            canvas.drawCircle(x, y, size, fillPaint)
+        }
+        canvas.restoreToCount(save)
+    }
+
+    private fun drawFace(canvas: Canvas, x: Float, y: Float, size: Float, phase: PillVisualPhase) {
+        val save = canvas.save()
+        canvas.translate(x, y)
+        val scale = size / 172f
+        canvas.scale(scale, scale)
+        when (phase) {
+            PillVisualPhase.WARN -> drawGrimace(canvas)
+            PillVisualPhase.LAST -> drawFear(canvas)
+            PillVisualPhase.NORMAL -> drawCalm(canvas)
+        }
+        canvas.restoreToCount(save)
+    }
+
+    private fun moonBase(canvas: Canvas) {
+        facePaint.color = Color.parseColor("#f6dc7e")
+        canvas.drawCircle(86f, 86f, 83f, facePaint)
+        faceStroke.color = Color.parseColor("#e2bd52")
+        faceStroke.strokeWidth = 4f
+        canvas.drawCircle(86f, 86f, 83f, faceStroke)
+        facePaint.color = Color.parseColor("#ecc964")
+        canvas.drawCircle(52f, 48f, 11f, facePaint)
+    }
+
+    private fun eye(canvas: Canvas, cx: Float, cy: Float, rx: Float, ry: Float) {
+        facePaint.color = Color.parseColor("#2b2f3a")
+        canvas.drawOval(RectF(cx - rx, cy - ry, cx + rx, cy + ry), facePaint)
+    }
+
+    private fun drawCalm(canvas: Canvas) {
+        moonBase(canvas)
+        eye(canvas, 64f, 78f, 9f, 12f)
+        eye(canvas, 108f, 78f, 9f, 12f)
+        val mouth = Path().apply {
+            moveTo(60f, 106f)
+            cubicTo(74f, 124f, 98f, 124f, 112f, 106f)
+        }
+        faceStroke.color = Color.parseColor("#2b2f3a")
+        faceStroke.strokeWidth = 9f
+        faceStroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawPath(mouth, faceStroke)
+    }
+
+    private fun drawGrimace(canvas: Canvas) {
+        moonBase(canvas)
+        eye(canvas, 62f, 70f, 10f, 14f)
+        eye(canvas, 110f, 70f, 10f, 14f)
+        facePaint.color = Color.WHITE
+        canvas.drawRoundRect(RectF(42f, 100f, 130f, 136f), 16f, 16f, facePaint)
+        faceStroke.color = Color.parseColor("#2b2f3a")
+        faceStroke.strokeWidth = 7f
+        canvas.drawRoundRect(RectF(42f, 100f, 130f, 136f), 16f, 16f, faceStroke)
+        faceStroke.strokeWidth = 5f
+        canvas.drawLine(45f, 118f, 127f, 118f, faceStroke)
+        canvas.drawLine(64f, 103f, 64f, 133f, faceStroke)
+        canvas.drawLine(86f, 103f, 86f, 133f, faceStroke)
+        canvas.drawLine(108f, 103f, 108f, 133f, faceStroke)
+    }
+
+    private fun drawFear(canvas: Canvas) {
+        val rect = RectF(3f, 3f, 169f, 169f)
+        val gradient = LinearGradient(3f, 3f, 3f, 169f, intArrayOf(
+            Color.parseColor("#5b9be8"),
+            Color.parseColor("#a9cdf2"),
+            Color.parseColor("#f6dc7e"),
+            Color.parseColor("#f6dc7e")
+        ), floatArrayOf(0f, 0.48f, 0.62f, 1f), Shader.TileMode.CLAMP)
+        facePaint.shader = gradient
+        canvas.drawOval(rect, facePaint)
+        facePaint.shader = null
+        faceStroke.color = Color.parseColor("#e2bd52")
+        faceStroke.strokeWidth = 4f
+        canvas.drawOval(rect, faceStroke)
+        faceStroke.color = Color.parseColor("#2b2f3a")
+        faceStroke.strokeWidth = 8f
+        faceStroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(40f, 52f, 72f, 40f, faceStroke)
+        canvas.drawLine(132f, 52f, 100f, 40f, faceStroke)
+        facePaint.color = Color.WHITE
+        canvas.drawOval(RectF(43f, 60f, 77f, 100f), facePaint)
+        canvas.drawOval(RectF(95f, 60f, 129f, 100f), facePaint)
+        faceStroke.strokeWidth = 5f
+        canvas.drawOval(RectF(43f, 60f, 77f, 100f), faceStroke)
+        canvas.drawOval(RectF(95f, 60f, 129f, 100f), faceStroke)
+        eye(canvas, 60f, 82f, 8f, 8f)
+        eye(canvas, 112f, 82f, 8f, 8f)
+        facePaint.color = Color.parseColor("#2b2f3a")
+        canvas.drawOval(RectF(68f, 112f, 104f, 152f), facePaint)
+        facePaint.color = Color.parseColor("#e8706a")
+        canvas.drawOval(RectF(75f, 132f, 97f, 148f), facePaint)
+    }
+
+    private fun drawClock(canvas: Canvas, x: Float, y: Float, size: Float) {
+        val save = canvas.save()
+        canvas.translate(x, y)
+        val scale = size / 172f
+        canvas.scale(scale, scale)
+        facePaint.color = Color.parseColor("#f6dc7e")
+        canvas.drawCircle(86f, 86f, 82f, facePaint)
+        faceStroke.color = Color.parseColor("#2b2f3a")
+        faceStroke.strokeWidth = 9f
+        faceStroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawCircle(86f, 86f, 82f, faceStroke)
+        canvas.drawLine(86f, 18f, 86f, 32f, faceStroke)
+        canvas.drawLine(86f, 140f, 86f, 154f, faceStroke)
+        canvas.drawLine(18f, 86f, 32f, 86f, faceStroke)
+        canvas.drawLine(140f, 86f, 154f, 86f, faceStroke)
+        val calendar = Calendar.getInstance()
+        val hourAngle = ((calendar.get(Calendar.HOUR) % 12) + calendar.get(Calendar.MINUTE) / 60f) * 30f
+        val minuteAngle = calendar.get(Calendar.MINUTE) * 6f
+        faceStroke.strokeWidth = 11f
+        val hour = pointOnCircle(86f, 86f, 40f, hourAngle)
+        val minute = pointOnCircle(86f, 86f, 56f, minuteAngle)
+        canvas.drawLine(86f, 86f, hour.x, hour.y, faceStroke)
+        canvas.drawLine(86f, 86f, minute.x, minute.y, faceStroke)
+        facePaint.color = Color.parseColor("#2b2f3a")
+        canvas.drawCircle(86f, 86f, 8f, facePaint)
+        canvas.restoreToCount(save)
+    }
+
+    private fun pointOnCircle(cx: Float, cy: Float, radius: Float, degrees: Float): android.graphics.PointF {
+        val radians = Math.toRadians((degrees - 90f).toDouble())
+        return android.graphics.PointF(
+            cx + radius * kotlin.math.cos(radians).toFloat(),
+            cy + radius * kotlin.math.sin(radians).toFloat()
+        )
+    }
+}

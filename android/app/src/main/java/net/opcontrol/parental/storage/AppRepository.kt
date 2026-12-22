@@ -160,7 +160,21 @@ object AppRepository {
             _enrollment.value = updated
         }
         _lockResult.value = lockRuntime.compute(Instant.now())
+        val prefs = TimerPrefs(appContext)
+        if (!prefs.hasLocalTheme() && !effective.theme.isNullOrBlank()) {
+            prefs.setKidTheme(effective.theme)
+        }
     }
+
+    fun setKidTheme(theme: String): String {
+        val normalized = net.opcontrol.parental.core.LunaThemes.normalize(theme)
+        TimerPrefs(appContext).setKidTheme(normalized)
+        _deviceState.value = _deviceState.value?.copy(theme = normalized)
+        return normalized
+    }
+
+    fun effectiveTimerTheme(): String =
+        TimerPrefs(appContext).effectiveTheme()
 
     fun setConnection(state: ConnectionState, heartbeatUtc: Instant? = null) {
         val previous = _connection.value
@@ -452,6 +466,7 @@ object AppRepository {
             .remove(KEY_FORCE_STOP_LAST_UTC)
             .remove(KEY_FORCE_STOP_LOG)
             .apply()
+        TimerPrefs(appContext).clear()
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
 

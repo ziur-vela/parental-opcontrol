@@ -1,0 +1,1812 @@
+// Copyright (c) 2026 Ziur / OpControl IT Solutions
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+package net.opcontrol.parental.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import net.opcontrol.parental.R
+import net.opcontrol.parental.core.DurationText
+import net.opcontrol.parental.core.LockEngineReason
+import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockEngineTimeKind
+import net.opcontrol.parental.core.LockOverrideKind
+import net.opcontrol.parental.core.LockTimerFormat
+import net.opcontrol.parental.core.LockTimerPhase
+import net.opcontrol.parental.core.LockTimerSettings
+import net.opcontrol.parental.core.LunaPalette
+import net.opcontrol.parental.core.LunaThemes
+import net.opcontrol.parental.core.PillColors
+import net.opcontrol.parental.core.PillMessageKind
+import net.opcontrol.parental.core.TimerPillPolicy
+import net.opcontrol.parental.service.ConnectionService
+import net.opcontrol.parental.service.DevicePermissions
+import net.opcontrol.parental.service.DnsVpnService
+import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.ConnectionState
+import net.opcontrol.parental.storage.ConnectionUiState
+import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.storage.LocalEnrollment
+import net.opcontrol.parental.storage.PinLockoutStore
+import net.opcontrol.parental.storage.TimerPrefs
+import net.opcontrol.parental.sync.DeviceSyncManager
+import net.opcontrol.parental.ui.theme.LunaBodyFont
+import net.opcontrol.parental.ui.theme.LunaDisplayFont
+import net.opcontrol.parental.ui.theme.LunaTheme
+import net.opcontrol.parental.ui.theme.highlight
+import net.opcontrol.parental.ui.theme.lunaColor
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.util.Calendar
+import java.util.Date
+
+private enum class KidTab { HOME, SCHEDULE, RULES, ACTIVITY, MESSAGES, TIMER }
+private enum class KidPinAction { PARENT_AREA, OPEN_SETUP }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MyOpControlScreen(
+    enrollment: LocalEnrollment,
+    deviceState: DeviceStateDto?,
+    lockResult: LockEngineResult?,
+    connection: ConnectionUiState,
+    vpnActive: Boolean
+) {
+    val context = LocalContext.current
+    val lockout = remember { PinLockoutStore(context) }
+    val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    val prefs = remember(context) { TimerPrefs(context) }
+
+    var settings by remember { mutableStateOf(prefs.readSettings()) }
+    var kidTheme by remember { mutableStateOf(prefs.kidTheme()) }
+    var tab by rememberSaveable { mutableStateOf("home") }
+    var now by remember { mutableStateOf(Instant.now()) }
+    var pinAction by remember { mutableStateOf<KidPinAction?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
+    var setupStatus by remember { mutableStateOf(DevicePermissions.status(context)) }
+    var showLunaInfo by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now = Instant.now()
+            AppRepository.tickLock(now)
+            setupStatus = DevicePermissions.status(context)
+        }
+    }
+
+    // Live language and server theme changes.
+    LaunchedEffect(deviceState?.language, deviceState?.theme) {
+        if (!prefs.hasLocalTheme() && !deviceState?.theme.isNullOrBlank()) {
+            kidTheme = LunaThemes.normalize(deviceState?.theme)
+        }
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    var notificationAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!notificationAsked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationAsked = true
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    if (showSetup) {
+        SetupChecklistScreen(firstRun = false, onDone = { showSetup = false })
+        return
+    }
+    if (showSettings) {
+        ParentSettingsScreen(
+            enrollment = enrollment,
+            pinHash = deviceState?.overridePinHash,
+            lockout = lockout,
+            onBack = { showSettings = false },
+            onOpenSetup = {
+                showSettings = false
+                showSetup = true
+            },
+            onUnenroll = {
+                DnsVpnService.stop(context.applicationContext)
+                ConnectionService.stop(context.applicationContext)
+                AppRepository.unenroll()
+                showSettings = false
+            }
+        )
+        return
+    }
+
+    val effectiveTheme = settings.resolveTheme(kidTheme)
+    val palette = LunaThemes.from(effectiveTheme)
+    val currentTab = parseTab(tab)
+
+    LunaTheme(effectiveTheme) {
+        Box(modifier = Modifier.fillMaxSize().background(palette.bg.lunaColor())) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 18.dp)
+            ) {
+                Header(
+                    palette = palette,
+                    onToggleTheme = {
+                        val next = LunaThemes.toggle(kidTheme)
+                        kidTheme = next
+                        prefs.setKidTheme(next)
+                        AppRepository.setKidTheme(next)
+                        DeviceSyncManager.pushTheme(next)
+                    }
+                )
+                Spacer(Modifier.height(14.dp))
+
+                val state = deviceState
+                if (state == null && lockResult == null) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_no_data),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    GreetingRow(
+                        palette = palette,
+                        name = state?.childName.orEmpty(),
+                        locked = lockResult?.isLocked == true,
+                        online = connection.state == ConnectionState.ONLINE
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TabChips(palette = palette, selected = currentTab, onSelect = { tab = it.name.lowercase() })
+                    Spacer(Modifier.height(14.dp))
+
+                    when (currentTab) {
+                        KidTab.HOME -> HomeTab(
+                            palette = palette,
+                            state = state,
+                            result = lockResult,
+                            connection = connection,
+                            vpnActive = vpnActive,
+                            setupOk = setupStatus.allDone,
+                            now = now,
+                            timeFormat = timeFormat,
+                            formatDuration = { formatDuration(it) },
+                            appName = { appDisplayName(state, it) },
+                            onOpenTab = { tab = it.name.lowercase() },
+                            onSetup = { pinAction = KidPinAction.OPEN_SETUP },
+                            onLuna = { showLunaInfo = true }
+                        )
+                        KidTab.SCHEDULE -> ScheduleTab(palette, state, timeFormat)
+                        KidTab.RULES -> RulesTab(palette, state)
+                        KidTab.ACTIVITY -> ActivityTab(palette, state, appName = { appDisplayName(state, it) })
+                        KidTab.MESSAGES -> MessagesTab(palette)
+                        KidTab.TIMER -> TimerTab(
+                            palette = palette,
+                            settings = settings,
+                            kidTheme = kidTheme,
+                            language = deviceState?.language,
+                            parentPolicy = TimerPillPolicy.parse(deviceState?.timerPillOnPhones),
+                            onChange = { updated ->
+                                val normalized = updated.normalize()
+                                settings = normalized
+                                prefs.writeSettings(normalized)
+                                DeviceSyncManager.kick()
+                            }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Footer(
+                    palette = palette,
+                    updatedUtc = deviceState?.serverUtc?.let { net.opcontrol.parental.core.TimeUtils.parseServerInstant(it) },
+                    timeFormat = timeFormat,
+                    onParents = { pinAction = KidPinAction.PARENT_AREA }
+                )
+            }
+
+            pinAction?.let { action ->
+                val title = if (action == KidPinAction.OPEN_SETUP) {
+                    stringResourceCompat(R.string.setup_title)
+                } else {
+                    stringResourceCompat(R.string.parent_pin_title)
+                }
+                PinDialog(
+                    title = title,
+                    prompt = stringResourceCompat(R.string.parent_pin_prompt),
+                    pinHash = deviceState?.overridePinHash,
+                    lockout = lockout,
+                    onDismiss = { pinAction = null },
+                    onVerified = {
+                        pinAction = null
+                        when (action) {
+                            KidPinAction.PARENT_AREA -> showSettings = true
+                            KidPinAction.OPEN_SETUP -> showSetup = true
+                        }
+                    }
+                )
+            }
+
+            if (showLunaInfo) {
+                AlertDialog(
+                    onDismissRequest = { showLunaInfo = false },
+                    title = { Text(stringResourceCompat(R.string.kid_luna_chat)) },
+                    text = { Text(stringResourceCompat(R.string.kid_luna_android_soon)) },
+                    confirmButton = {
+                        TextButton(onClick = { showLunaInfo = false }) {
+                            Text(stringResourceCompat(R.string.setup_done))
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun parseTab(value: String): KidTab = when (value.lowercase()) {
+    "schedule" -> KidTab.SCHEDULE
+    "rules" -> KidTab.RULES
+    "activity" -> KidTab.ACTIVITY
+    "messages" -> KidTab.MESSAGES
+    "timer" -> KidTab.TIMER
+    else -> KidTab.HOME
+}
+
+@Composable
+private fun Header(palette: LunaPalette, onToggleTheme: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        MoonFace(size = 34.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResourceCompat(R.string.kid_window_title),
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp
+            )
+            Text(
+                text = stringResourceCompat(R.string.kid_view_only),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.5.sp
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(palette.surface2.lunaColor())
+                .clickable(onClick = onToggleTheme),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "◐",
+                color = palette.text.lunaColor(),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GreetingRow(palette: LunaPalette, name: String, locked: Boolean, online: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (name.isBlank()) stringResourceCompat(R.string.kid_greeting_plain)
+            else stringResourceCompat(R.string.kid_greeting, name),
+            color = palette.text.lunaColor(),
+            fontFamily = LunaDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 25.sp,
+            modifier = Modifier.weight(1f)
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TagPill(
+                text = if (locked) stringResourceCompat(R.string.kid_status_locked)
+                else stringResourceCompat(R.string.kid_status_unlocked),
+                background = if (locked) palette.danger else palette.success,
+                foreground = if (palette.key == LunaThemes.GRAY) Color.White else palette.accentInk.lunaColor()
+            )
+            TagPill(
+                text = if (online) stringResourceCompat(R.string.kid_status_online)
+                else stringResourceCompat(R.string.kid_status_offline),
+                background = palette.surface2,
+                foreground = palette.muted.lunaColor()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TabChips(palette: LunaPalette, selected: KidTab, onSelect: (KidTab) -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val tabs = listOf(
+            KidTab.HOME to R.string.kid_nav_home,
+            KidTab.SCHEDULE to R.string.kid_nav_schedule,
+            KidTab.RULES to R.string.kid_nav_rules,
+            KidTab.ACTIVITY to R.string.kid_nav_activity,
+            KidTab.MESSAGES to R.string.kid_nav_messages,
+            KidTab.TIMER to R.string.kid_nav_timer
+        )
+        tabs.forEach { (tab, label) ->
+            val active = tab == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (active) palette.surface2.lunaColor() else Color.Transparent)
+                    .border(
+                        width = if (active) 2.dp else 0.dp,
+                        color = if (active) palette.accent.lunaColor() else Color.Transparent,
+                        shape = RoundedCornerShape(50)
+                    )
+                    .clickable { onSelect(tab) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = stringResourceCompat(label),
+                    color = if (active) palette.text.lunaColor() else palette.muted.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Footer(
+    palette: LunaPalette,
+    updatedUtc: Instant?,
+    timeFormat: java.text.DateFormat,
+    onParents: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = if (updatedUtc != null) {
+                stringResourceCompat(R.string.kid_updated, timeFormat.format(Date.from(updatedUtc)))
+            } else {
+                stringResourceCompat(R.string.kid_updated_never)
+            },
+            color = palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontSize = 10.5.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResourceCompat(R.string.kid_view_only),
+            color = palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        TextButton(onClick = onParents) {
+            Text(
+                text = stringResourceCompat(R.string.parent_area_button),
+                color = palette.accent.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeTab(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    result: LockEngineResult?,
+    connection: ConnectionUiState,
+    vpnActive: Boolean,
+    setupOk: Boolean,
+    now: Instant,
+    timeFormat: java.text.DateFormat,
+    formatDuration: (Int) -> String,
+    appName: (String) -> String,
+    onOpenTab: (KidTab) -> Unit,
+    onSetup: () -> Unit,
+    onLuna: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TimeLeftCard(palette, state, result, formatDuration)
+        NextLockCard(palette, state, result, now, timeFormat, formatDuration, onOpenTab)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SmallActionButton(
+                text = stringResourceCompat(R.string.kid_view_schedule),
+                palette = palette,
+                primary = false,
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenTab(KidTab.SCHEDULE) }
+            )
+            SmallActionButton(
+                text = stringResourceCompat(R.string.kid_view_rules),
+                palette = palette,
+                primary = false,
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenTab(KidTab.RULES) }
+            )
+        }
+        MostUsedCard(palette, state, appName, formatDuration)
+        RulesSummaryCard(palette, state)
+        MessagesCard(palette, state, onLuna)
+        if (!setupOk) {
+            LunaCard(palette) {
+                Column {
+                    Text(
+                        text = stringResourceCompat(R.string.setup_required_title),
+                        color = palette.accent.lunaColor(),
+                        fontFamily = LunaDisplayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResourceCompat(R.string.setup_required_body, stringResourceCompat(R.string.setup_title)),
+                        color = palette.text.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SmallActionButton(
+                        text = stringResourceCompat(R.string.setup_open_button),
+                        palette = palette,
+                        primary = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onSetup
+                    )
+                }
+            }
+        }
+        if (connection.state == ConnectionState.OFFLINE) {
+            Text(
+                text = stringResourceCompat(R.string.kid_status_offline),
+                color = palette.danger.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 11.sp
+            )
+        }
+        if (vpnActive) {
+            Text(
+                text = stringResourceCompat(R.string.website_filter_active),
+                color = palette.success.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeLeftCard(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    result: LockEngineResult?,
+    formatDuration: (Int) -> String
+) {
+    val daily = state?.dailyLimit
+    val enabled = daily?.enabled == true
+    val limitMinutes = daily?.todayMinutes ?: result?.limitMinutes ?: 0
+    val used = daily?.usedTodaySeconds ?: 0
+    val left = result?.limitRemainingSeconds ?: (limitMinutes * 60 - used).coerceAtLeast(0)
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_time_left),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (enabled) formatDuration(left) else stringResourceCompat(R.string.kid_no_limit),
+                color = if (enabled) palette.highlight() else palette.muted.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 32.sp
+            )
+            if (enabled) {
+                Spacer(Modifier.height(8.dp))
+                LunaProgress(palette, used.toFloat(), (limitMinutes * 60).coerceAtLeast(1).toFloat())
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResourceCompat(
+                        R.string.kid_used_of,
+                        formatDuration(used),
+                        formatDuration(limitMinutes * 60)
+                    ),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 11.5.sp
+                )
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResourceCompat(R.string.kid_used_no_limit, formatDuration(used)),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 11.5.sp
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResourceCompat(R.string.kid_resets_midnight),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextLockCard(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    result: LockEngineResult?,
+    now: Instant,
+    timeFormat: java.text.DateFormat,
+    formatDuration: (Int) -> String,
+    onOpenSchedule: (KidTab) -> Unit
+) {
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_next_lock),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            if (result?.isLocked == true) {
+                Text(
+                    text = stringResourceCompat(R.string.kid_status_locked),
+                    color = palette.danger.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp
+                )
+                Text(
+                    text = lockedReasonText(palette, result, state),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 11.sp
+                )
+            } else if (result?.timeUntilLockSeconds != null && result.timeUntilLockSeconds > 0) {
+                Text(
+                    text = formatDuration(result.timeUntilLockSeconds),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp
+                )
+                val detail = when {
+                    result.timeUntilLockKind == LockEngineTimeKind.DAILY_LIMIT ->
+                        stringResourceCompat(R.string.kid_next_lock_daily)
+                    result.nextLockAtUtc != null ->
+                        stringResourceCompat(R.string.kid_next_lock_until, timeFormat.format(Date.from(result.nextLockAtUtc)))
+                    else -> stringResourceCompat(R.string.kid_next_lock)
+                }
+                Text(
+                    text = detail,
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 11.sp
+                )
+            } else {
+                Text(
+                    text = stringResourceCompat(R.string.kid_no_locks),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+            }
+
+            val overrideEnd = result?.activeOverrideEndUtc
+            if (result?.activeOverride == LockOverrideKind.BONUS && overrideEnd != null && overrideEnd.isAfter(now)) {
+                Spacer(Modifier.height(6.dp))
+                val bonusMinutes = state?.bonusMinutes ?: state?.devicePinBonusMinutes ?: 0
+                val parent = state?.parentDisplayName?.takeIf { it.isNotBlank() }
+                    ?: stringResourceCompat(R.string.kid_your_parents)
+                Text(
+                    text = stringResourceCompat(
+                        R.string.kid_bonus_active,
+                        bonusMinutes,
+                        parent,
+                        timeFormat.format(Date.from(overrideEnd))
+                    ),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            } else if (result?.activeOverride == LockOverrideKind.UNLOCK && overrideEnd != null && overrideEnd.isAfter(now)) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResourceCompat(
+                        R.string.kid_parent_unlock,
+                        timeFormat.format(Date.from(overrideEnd))
+                    ),
+                    color = palette.success.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            SmallActionButton(
+                text = stringResourceCompat(R.string.kid_view_schedule),
+                palette = palette,
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenSchedule(KidTab.SCHEDULE) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun lockedReasonText(palette: LunaPalette, result: LockEngineResult, state: DeviceStateDto?): String {
+    val context = LocalContext.current
+    return when (result.reason) {
+        LockEngineReason.SCHEDULE -> context.getString(
+            R.string.kid_reason_schedule,
+            result.scheduleName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.lock_a_schedule)
+        )
+        LockEngineReason.DAILY_LIMIT -> context.getString(R.string.kid_next_lock_daily)
+        LockEngineReason.LOCK_NOW -> context.getString(
+            R.string.lock_reason_manual,
+            state?.parentDisplayName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.lock_a_parent)
+        )
+        LockEngineReason.NONE -> context.getString(R.string.kid_status_locked)
+    }
+}
+
+@Composable
+private fun MostUsedCard(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    appName: (String) -> String,
+    formatDuration: (Int) -> String
+) {
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_most_used),
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            val usage = state?.appUsage.orEmpty().sortedByDescending { it.usedTodaySeconds ?: 0 }.take(4)
+            if (usage.isEmpty()) {
+                Text(
+                    text = stringResourceCompat(R.string.kid_no_usage),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 12.sp
+                )
+            }
+            usage.forEach { app ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = appName(app.identity.orEmpty()),
+                        color = palette.text.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = formatDuration(app.usedTodaySeconds ?: 0),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RulesSummaryCard(palette: LunaPalette, state: DeviceStateDto?) {
+    val websites = state?.websiteRules.orEmpty()
+    val apps = state?.appRules.orEmpty()
+    val blockedSites = websites.count { it.isBlocked == true }
+    val blockedApps = apps.count { it.isBlocked == true }
+    val limits = apps.count { it.dailyLimitMinutes != null }
+    val allowed = websites.count { it.isBlocked != true } + apps.count { it.alwaysAllowed == true }
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_my_rules),
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Stat(palette, blockedSites.toString(), stringResourceCompat(R.string.kid_blocked_sites), Modifier.weight(1f))
+                Stat(palette, blockedApps.toString(), stringResourceCompat(R.string.kid_blocked_apps), Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Stat(palette, limits.toString(), stringResourceCompat(R.string.kid_app_limits), Modifier.weight(1f))
+                Stat(palette, allowed.toString(), stringResourceCompat(R.string.kid_always_allowed), Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(palette: LunaPalette, value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(vertical = 3.dp)) {
+        Text(
+            text = value,
+            color = palette.highlight(),
+            fontFamily = LunaDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp
+        )
+        Text(
+            text = label,
+            color = palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+private fun MessagesCard(palette: LunaPalette, state: DeviceStateDto?, onLuna: () -> Unit) {
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_messages),
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResourceCompat(R.string.kid_no_messages),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            if (state?.lunaEnabled == true) {
+                SmallActionButton(
+                    text = stringResourceCompat(R.string.kid_luna_chat),
+                    palette = palette,
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onLuna
+                )
+            } else {
+                Text(
+                    text = stringResourceCompat(R.string.kid_luna_soon),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            SmallActionButton(
+                text = stringResourceCompat(R.string.kid_message_parents),
+                palette = palette,
+                primary = true,
+                enabled = false,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {}
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResourceCompat(R.string.kid_messages_soon),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleTab(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    timeFormat: java.text.DateFormat
+) {
+    val daily = state?.dailyLimit
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenTitle(
+            palette,
+            stringResourceCompat(R.string.kid_schedule_eyebrow),
+            stringResourceCompat(R.string.kid_schedule_title)
+        )
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_schedule_daily),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                if (daily?.enabled == true) {
+                    val limit = daily.todayMinutes ?: 0
+                    val used = daily.usedTodaySeconds ?: 0
+                    Text(
+                        text = stringResourceCompat(R.string.kid_schedule_limit, limit),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResourceCompat(
+                            R.string.kid_used_of,
+                            formatDuration(used),
+                            formatDuration(limit * 60)
+                        ),
+                        color = palette.accent.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LunaProgress(palette, used.toFloat(), (limit * 60).coerceAtLeast(1).toFloat())
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResourceCompat(R.string.kid_schedule_runs_out),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 11.5.sp
+                    )
+                } else {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_schedule_off),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_schedule_locked_times),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                val schedules = state?.schedules.orEmpty().filter { it.isEnabled != false }
+                if (schedules.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_schedule_no_locks),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                schedules.forEach { schedule ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = schedule.name.orEmpty(),
+                                color = palette.text.lunaColor(),
+                                fontFamily = LunaBodyFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp
+                            )
+                            val daysText = daysLabel(schedule.daysMask ?: 0)
+                            Text(
+                                text = daysText,
+                                color = palette.muted.lunaColor(),
+                                fontFamily = LunaBodyFont,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                        Text(
+                            text = "${formatMinutes(schedule.startMinutes ?: 0, timeFormat)} – ${formatMinutes(schedule.endMinutes ?: 0, timeFormat)}",
+                            color = palette.muted.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_schedule_app_limits),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                val limits = state?.appRules.orEmpty().filter { it.dailyLimitMinutes != null }
+                if (limits.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_schedule_no_app_limits),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                limits.forEach { app ->
+                    val identity = app.appIdentity.orEmpty()
+                    val used = state?.appUsage.orEmpty().firstOrNull { it.identity == identity }?.usedTodaySeconds ?: 0
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text(
+                            text = app.displayName?.takeIf { it.isNotBlank() } ?: identity,
+                            color = palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${formatDuration(used)} / ${app.dailyLimitMinutes} min",
+                            color = palette.muted.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenTitle(
+            palette,
+            stringResourceCompat(R.string.kid_rules_eyebrow),
+            stringResourceCompat(R.string.kid_rules_title)
+        )
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_rules_categories),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                val categories = state?.categories.orEmpty().filter { it.enabled == true }
+                if (categories.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_rules_none),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        categories.forEach { category ->
+                            TagPill(
+                                text = localizedCategory(category.key, category.name),
+                                background = palette.surface2,
+                                foreground = palette.text.lunaColor()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val websites = state?.websiteRules.orEmpty()
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_rules_websites),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                if (websites.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_rules_none),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                RuleGroup(
+                    palette,
+                    stringResourceCompat(R.string.kid_rules_always_allowed_sites),
+                    websites.filter { it.isBlocked != true }.map { it.domain.orEmpty() }
+                )
+                RuleGroup(
+                    palette,
+                    stringResourceCompat(R.string.kid_rules_blocked_sites),
+                    websites.filter { it.isBlocked == true }.map { site ->
+                        val mode = if ((site.mode ?: 0) == 0) stringResourceCompat(R.string.kid_rules_always)
+                        else stringResourceCompat(R.string.kid_rules_scheduled)
+                        "${site.domain.orEmpty()} · $mode"
+                    }
+                )
+            }
+        }
+        val apps = state?.appRules.orEmpty()
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_rules_apps),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                if (apps.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_rules_none),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                RuleGroup(
+                    palette,
+                    stringResourceCompat(R.string.kid_rules_always_allowed_apps),
+                    apps.filter { it.alwaysAllowed == true }.map { it.displayName?.takeIf { name -> name.isNotBlank() } ?: it.appIdentity.orEmpty() }
+                )
+                RuleGroup(
+                    palette,
+                    stringResourceCompat(R.string.kid_rules_blocked_apps),
+                    apps.filter { it.isBlocked == true }.map { it.displayName?.takeIf { name -> name.isNotBlank() } ?: it.appIdentity.orEmpty() }
+                )
+            }
+        }
+        Text(
+            text = stringResourceCompat(R.string.kid_rules_always_allowed_note),
+            color = palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontSize = 11.5.sp
+        )
+        Text(
+            text = stringResourceCompat(R.string.kid_rules_ask_parents),
+            color = palette.accent.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
+private fun RuleGroup(palette: LunaPalette, title: String, items: List<String>) {
+    if (items.isEmpty()) return
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = title,
+        color = palette.muted.lunaColor(),
+        fontFamily = LunaBodyFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.5.sp
+    )
+    items.forEach { item ->
+        Text(
+            text = item,
+            color = palette.text.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontSize = 12.5.sp,
+            modifier = Modifier.padding(vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun ActivityTab(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    appName: (String) -> String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenTitle(
+            palette,
+            stringResourceCompat(R.string.kid_activity_eyebrow),
+            stringResourceCompat(R.string.kid_activity_title)
+        )
+        Text(
+            text = stringResourceCompat(R.string.kid_activity_today),
+            color = palette.accent.lunaColor(),
+            fontFamily = LunaDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_activity_apps),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                val apps = state?.appUsage.orEmpty().sortedByDescending { it.usedTodaySeconds ?: 0 }
+                val total = apps.sumOf { it.usedTodaySeconds ?: 0 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResourceCompat(R.string.kid_activity_total, formatDuration(total)),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 11.5.sp
+                )
+                if (apps.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResourceCompat(R.string.kid_activity_none),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                apps.take(8).forEach { app ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = appName(app.identity.orEmpty()),
+                            color = palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = formatDuration(app.usedTodaySeconds ?: 0),
+                            color = palette.muted.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessagesTab(palette: LunaPalette) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResourceCompat(R.string.kid_messages),
+            color = palette.text.lunaColor(),
+            fontFamily = LunaDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 22.sp
+        )
+        Text(
+            text = stringResourceCompat(R.string.kid_messages_only),
+            color = palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontSize = 11.5.sp
+        )
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_no_messages),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                SmallActionButton(
+                    text = stringResourceCompat(R.string.kid_message_parents),
+                    palette = palette,
+                    primary = true,
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {}
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResourceCompat(R.string.kid_messages_soon),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerTab(
+    palette: LunaPalette,
+    settings: LockTimerSettings,
+    kidTheme: String,
+    language: String?,
+    parentPolicy: TimerPillPolicy,
+    onChange: (LockTimerSettings) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenTitle(
+            palette,
+            stringResourceCompat(R.string.kid_timer_eyebrow),
+            stringResourceCompat(R.string.kid_timer_title)
+        )
+        LunaCard(palette) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (parentPolicy == TimerPillPolicy.OFF) {
+                    Text(
+                        text = stringResourceCompat(R.string.pill_disabled_by_parents),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    )
+                } else {
+                    TimerRow(
+                        palette = palette,
+                        title = stringResourceCompat(R.string.kid_timer_show),
+                        hint = stringResourceCompat(R.string.kid_timer_show_hint),
+                        control = {
+                            Switch(
+                                checked = settings.enabled,
+                                onCheckedChange = { onChange(settings.copy(enabled = it)) }
+                            )
+                        }
+                    )
+                }
+                val optionsAlpha = if (settings.enabled && parentPolicy != TimerPillPolicy.OFF) 1f else 0.45f
+                val optionsEnabled = settings.enabled && parentPolicy != TimerPillPolicy.OFF
+                Column(
+                    modifier = Modifier.alpha(optionsAlpha),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TimerRow(
+                        palette = palette,
+                        title = stringResourceCompat(R.string.kid_timer_look),
+                        hint = null,
+                        control = {
+                            Segmented(
+                                palette = palette,
+                                current = settings.look,
+                                options = listOf(
+                                    LockTimerSettings.MY_THEME to stringResourceCompat(R.string.kid_timer_my_theme),
+                                    LockTimerSettings.NIGHT to stringResourceCompat(R.string.kid_timer_night),
+                                    LockTimerSettings.GRAY to stringResourceCompat(R.string.kid_timer_gray)
+                                ),
+                                enabled = optionsEnabled,
+                                onSelect = { onChange(settings.copy(look = it)) }
+                            )
+                        }
+                    )
+                    TimerRow(
+                        palette = palette,
+                        title = stringResourceCompat(R.string.kid_timer_tuck),
+                        hint = stringResourceCompat(R.string.kid_timer_tuck_hint),
+                        control = {
+                            Switch(
+                                checked = settings.tuck,
+                                enabled = optionsEnabled,
+                                onCheckedChange = { onChange(settings.copy(tuck = it)) }
+                            )
+                        }
+                    )
+                    val tuckAlpha = if (settings.tuck && optionsEnabled) 1f else 0.45f
+                    Box(modifier = Modifier.alpha(tuckAlpha)) {
+                        TimerRow(
+                            palette = palette,
+                            title = stringResourceCompat(R.string.kid_timer_after),
+                            hint = null,
+                            control = {
+                                Segmented(
+                                    palette = palette,
+                                    current = settings.tuckAfterSeconds.toString(),
+                                    options = listOf("5" to "5 s", "10" to "10 s", "30" to "30 s"),
+                                    enabled = settings.tuck && optionsEnabled,
+                                    onSelect = { onChange(settings.copy(tuckAfterSeconds = it.toInt())) }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        TimerPreviewCard(palette, settings, kidTheme, language)
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_timer_good_to_know),
+                    color = if (palette.key == LunaThemes.GRAY) palette.text.lunaColor() else palette.accent.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResourceCompat(R.string.kid_timer_good_to_know_body),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerPreviewCard(
+    palette: LunaPalette,
+    settings: LockTimerSettings,
+    kidTheme: String,
+    language: String?
+) {
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_timer_preview),
+                color = if (palette.key == LunaThemes.GRAY) palette.text.lunaColor() else palette.accent.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(86.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF3B4A5E), Color(0xFF26303D))
+                        )
+                    )
+            ) {
+                if (settings.enabled) {
+                    val theme = settings.resolveTheme(kidTheme)
+                    val night = !theme.equals(LunaThemes.GRAY, ignoreCase = true)
+                    val bg = if (night) Color(0xFF1B1442) else Color.White
+                    val border = if (night) Color(0xFF4A3D94) else Color(0xFFD6DAE3)
+                    val labelColor = if (night) Color(0xFFC9C0F5) else Color(0xFF565C73)
+                    val timeColor = if (night) Color(0xFFFFF6C8) else Color(0xFF23273A)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 8.dp, bottom = 14.dp)
+                            .clip(RoundedCornerShape(topStart = 99.dp, bottomStart = 99.dp))
+                            .background(bg)
+                            .border(
+                                width = 2.dp,
+                                color = border,
+                                shape = RoundedCornerShape(topStart = 99.dp, bottomStart = 99.dp)
+                            )
+                            .padding(start = 7.dp, top = 5.dp, bottom = 5.dp, end = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (settings.tuck) {
+                            ClockIcon(28.dp)
+                        } else {
+                            MoonFace(26.dp)
+                            Text(
+                                text = stringResourceCompat(R.string.pill_lock_in),
+                                color = labelColor,
+                                fontFamily = LunaBodyFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = LockTimerFormat.format(1L * 86400 + 8 * 3600 + 45 * 60 + 52, settings, previewLanguage(language)),
+                                color = timeColor,
+                                fontFamily = LunaDisplayFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_timer_hidden),
+                        color = Color(0xFFC4C9D6),
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun previewLanguage(language: String?): String =
+    net.opcontrol.parental.core.LanguageResolution.effective(language)
+
+@Composable
+private fun TimerRow(
+    palette: LunaPalette,
+    title: String,
+    hint: String?,
+    control: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            if (!hint.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = hint,
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        control()
+    }
+}
+
+@Composable
+private fun Segmented(
+    palette: LunaPalette,
+    current: String,
+    options: List<Pair<String, String>>,
+    enabled: Boolean,
+    onSelect: (String) -> Unit
+) {
+    val onBackground = if (palette.key == LunaThemes.GRAY) palette.text else palette.accent
+    val onInk = if (palette.key == LunaThemes.GRAY) Color.White else palette.accentInk.lunaColor()
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (palette.key == LunaThemes.GRAY) Color.White else palette.surface.lunaColor())
+            .border(2.dp, palette.surface2.lunaColor(), RoundedCornerShape(50))
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEach { (value, label) ->
+            val on = value == current
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) onBackground.lunaColor() else Color.Transparent)
+                    .clickable(enabled = enabled) { onSelect(value) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = if (on) onInk else palette.muted.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenTitle(palette: LunaPalette, eyebrow: String, title: String) {
+    Column {
+        Text(
+            text = eyebrow.uppercase(),
+            color = palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = title,
+            color = palette.text.lunaColor(),
+            fontFamily = LunaDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 23.sp
+        )
+    }
+}
+
+@Composable
+private fun LunaCard(palette: LunaPalette, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface.lunaColor(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, palette.surface2.lunaColor(), RoundedCornerShape(20.dp))
+    ) {
+        Box(modifier = Modifier.padding(15.dp)) { content() }
+    }
+}
+
+@Composable
+private fun TagPill(text: String, background: Int, foreground: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(background.lunaColor())
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            color = foreground,
+            fontFamily = LunaBodyFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SmallActionButton(
+    text: String,
+    palette: LunaPalette,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val background = if (primary) palette.accent else palette.surface2
+    val content = if (primary) palette.accentInk.lunaColor() else palette.text.lunaColor()
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = background.lunaColor(),
+            contentColor = content,
+            disabledContainerColor = palette.surface2.lunaColor().copy(alpha = 0.55f),
+            disabledContentColor = palette.muted.lunaColor().copy(alpha = 0.7f)
+        ),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            color = if (enabled) content else palette.muted.lunaColor(),
+            fontFamily = LunaBodyFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
+private fun LunaProgress(palette: LunaPalette, value: Float, max: Float) {
+    val fraction = if (max <= 0f) 0f else (value / max).coerceIn(0f, 1f)
+    LinearProgressIndicator(
+        progress = { fraction },
+        color = palette.highlight(),
+        trackColor = palette.sunken.lunaColor(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(RoundedCornerShape(50))
+    )
+}
+
+@Composable
+private fun MoonFace(size: androidx.compose.ui.unit.Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val radius = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        drawCircle(color = Color(0xFFF6DC7E), radius = radius, center = center)
+        drawCircle(color = Color(0xFFE2BD52), radius = radius, center = center, style = Stroke(width = radius * 0.08f))
+        drawCircle(
+            color = Color(0xFFECC964),
+            radius = radius * 0.13f,
+            center = Offset(center.x - radius * 0.5f, center.y - radius * 0.55f)
+        )
+        val ink = Color(0xFF2B2F3A)
+        val eyeR = radius * 0.11f
+        val eyeY = center.y - radius * 0.1f
+        drawOval(
+            color = ink,
+            topLeft = Offset(center.x - radius * 0.38f, eyeY - eyeR * 1.25f),
+            size = Size(eyeR * 2f, eyeR * 2.5f)
+        )
+        drawOval(
+            color = ink,
+            topLeft = Offset(center.x + radius * 0.14f, eyeY - eyeR * 1.25f),
+            size = Size(eyeR * 2f, eyeR * 2.5f)
+        )
+        val mouth = Path().apply {
+            moveTo(center.x - radius * 0.34f, center.y + radius * 0.26f)
+            quadraticBezierTo(
+                center.x,
+                center.y + radius * 0.55f,
+                center.x + radius * 0.34f,
+                center.y + radius * 0.26f
+            )
+        }
+        drawPath(mouth, color = ink, style = Stroke(width = radius * 0.11f, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun ClockIcon(size: androidx.compose.ui.unit.Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val radius = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        drawCircle(color = Color(0xFFF6DC7E), radius = radius, center = center)
+        drawCircle(color = Color(0xFF2B2F3A), radius = radius, center = center, style = Stroke(width = radius * 0.12f))
+        val ink = Color(0xFF2B2F3A)
+        drawLine(ink, center, Offset(center.x, center.y - radius * 0.55f), strokeWidth = radius * 0.14f, cap = StrokeCap.Round)
+        drawLine(
+            ink,
+            center,
+            Offset(center.x + radius * 0.42f, center.y + radius * 0.28f),
+            strokeWidth = radius * 0.14f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun appDisplayName(state: DeviceStateDto?, identity: String): String {
+    val rule = state?.appRules.orEmpty().firstOrNull { it.appIdentity == identity }
+    val display = rule?.displayName?.takeIf { it.isNotBlank() }
+    if (display != null) return display
+    return identity.removePrefix("android:").ifBlank { identity }
+}
+
+private fun formatDuration(seconds: Int): String = DurationText.format(seconds)
+
+private fun formatMinutes(minutes: Int, format: java.text.DateFormat): String {
+    val total = if (minutes >= 1440) 0 else minutes.coerceAtLeast(0)
+    val calendar = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, total / 60)
+        set(Calendar.MINUTE, total % 60)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return format.format(calendar.time)
+}
+
+private fun dayName(day: Int): String = when (day) {
+    0 -> "Sun"
+    1 -> "Mon"
+    2 -> "Tue"
+    3 -> "Wed"
+    4 -> "Thu"
+    5 -> "Fri"
+    6 -> "Sat"
+    else -> ""
+}
+
+@Composable
+private fun daysLabel(mask: Int): String {
+    val days = (0 until 7).filter { (mask and (1 shl it)) != 0 }.map { dayName(it) }
+    if (days.isEmpty()) return ""
+    return if (days.size == 7) stringResourceCompat(R.string.kid_schedule_every_day) else days.joinToString(" · ")
+}
+
+@Composable
+private fun localizedCategory(key: String?, fallback: String?): String {
+    val name = when (key) {
+        "adult" -> R.string.kid_category_adult
+        "gambling" -> R.string.kid_category_gambling
+        "social" -> R.string.kid_category_social
+        "fakenews" -> R.string.kid_category_fakenews
+        "ai" -> R.string.kid_category_ai
+        else -> null
+    }
+    return if (name != null) stringResourceCompat(name) else fallback?.takeIf { it.isNotBlank() } ?: key.orEmpty()
+}
