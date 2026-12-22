@@ -732,6 +732,7 @@ public class LunaFamilySettings
     public string? LastTestError { get; set; }
     public int? MonthlyTokenCap { get; set; }
     public string HelplineText { get; set; } = "";
+    public string StagingReplyMode { get; set; } = "";
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 

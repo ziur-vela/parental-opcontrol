@@ -1851,4 +1851,17 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Luna.Child.AssistantSaved" xml:space="preserve"><value>Ajuste de asistente guardado.</value></data>
   <data name="Activity.LunaAssistantOn" xml:space="preserve"><value>Asistente del teléfono de Luna activado</value></data>
   <data name="Activity.LunaAssistantOff" xml:space="preserve"><value>Asistente del teléfono de Luna desactivado</value></data>
+  <data name="Luna.Staging.Badge" xml:space="preserve"><value>Proveedor simulado (pruebas)</value></data>
+  <data name="Luna.Staging.SelectNote" xml:space="preserve"><value>Solo pruebas: no se hacen llamadas externas de IA ni de moderación. Cada mensaje pasa por el flujo normal del servidor, límites, historial y alertas. Usa STAGING-UNSAFE para la ruta urgente/ayuda, STAGING-ALERT para una alerta a los papás y STAGING-IMAGE para una imagen de fracción.</value></data>
+  <data name="Luna.Staging.ReplyMode" xml:space="preserve"><value>Modo de respuesta</value></data>
+  <data name="Luna.Staging.ModeAuto" xml:space="preserve"><value>Respuesta automática (predeterminada)</value></data>
+  <data name="Luna.Staging.ModeOperator" xml:space="preserve"><value>Esperar respuesta de un operador (hasta {0} s)</value></data>
+  <data name="Luna.Staging.ModeNote" xml:space="preserve"><value>El modo operador retiene la solicitud hasta {0} segundos esperando una respuesta de la CLI o API de operador de pruebas; si nadie responde, usa la respuesta automática con "(no operator reply)".</value></data>
+  <data name="Luna.Provider.Staging" xml:space="preserve"><value>Staging (simulado)</value></data>
+  <data name="Luna.Staging.AutoReply" xml:space="preserve"><value>[staging] Luna recibió: {0}</value></data>
+  <data name="Luna.Staging.Title" xml:space="preserve"><value>Chat de staging</value></data>
+  <data name="Luna.Staging.Summary" xml:space="preserve"><value>[staging] Resumen simulado del chat.</value></data>
+  <data name="Luna.Staging.Profile" xml:space="preserve"><value>[staging] Perfil simulado del alumno.</value></data>
+  <data name="Luna.Error.StagingUnavailable" xml:space="preserve"><value>El proveedor de staging no está habilitado en este servidor.</value></data>
+  <data name="Luna.Setup.TestPassedSimulated" xml:space="preserve"><value>Prueba superada. Este es el proveedor simulado de staging; no se hacen llamadas externas de IA.</value></data>
 </root>

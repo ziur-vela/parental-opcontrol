@@ -24,7 +24,9 @@ data class LunaStatusDto(
     val notice: String? = null,
     val warning: String? = null,
     val childId: String? = null,
-    val gamesEnabled: Boolean = true
+    val gamesEnabled: Boolean = true,
+    val stagingSimulated: Boolean? = null,
+    val stagingReplyTimeoutSeconds: Int? = null
 )
 
 data class LunaChatDto(
@@ -148,6 +150,11 @@ object LunaApiContract {
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun replyTimeoutSeconds(status: LunaStatusDto): Int {
+        val signaled = status.stagingReplyTimeoutSeconds ?: 0
+        return if (signaled > 0) signaled.coerceIn(30, 300) else 0
     }
 
     fun tokenRefreshDue(

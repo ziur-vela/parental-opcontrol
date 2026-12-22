@@ -34,7 +34,13 @@ else
         <div class="luna-page-title">
             <LunaMoon State="MoonState" />
             <div>
-                <div class="eyebrow"><a href="@("/luna?child=" + _childId)">@L["Luna.Review.Breadcrumb", _childName]</a></div>
+                <div class="eyebrow">
+                    <a href="@("/luna?child=" + _childId)">@L["Luna.Review.Breadcrumb", _childName]</a>
+                    @if (_familySettings?.Simulated == true)
+                    {
+                        <span class="luna-badge" style="background:#ffb547;color:#15103a;margin-left:6px">@L["Luna.Staging.Badge"]</span>
+                    }
+                </div>
                 <h1>@L["Luna.Review.Title", _childName]</h1>
                 <p>@L["Luna.Review.Subtitle", _childName]</p>
             </div>

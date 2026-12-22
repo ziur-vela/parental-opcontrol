@@ -100,6 +100,15 @@ class Job36LunaChatTest {
         assertEquals("Luna is resting", response.notice)
 
         assertEquals("searching", LunaApiContract.parseActivity("""{"state":"searching"}""").state)
+        val staging = LunaApiContract.parseStatus(
+            """{"enabled":true,"childFirstName":"Ana","theme":"night","messagesLeftToday":5,""" +
+                """"dailyLimitReached":false,"language":"en","stagingSimulated":true,"stagingReplyTimeoutSeconds":75}"""
+        )
+        assertTrue(staging.stagingSimulated == true)
+        assertEquals(75, LunaApiContract.replyTimeoutSeconds(staging))
+        assertEquals(0, LunaApiContract.replyTimeoutSeconds(status))
+        assertEquals(30, LunaApiContract.replyTimeoutSeconds(status.copy(stagingReplyTimeoutSeconds = 5)))
+        assertEquals(300, LunaApiContract.replyTimeoutSeconds(status.copy(stagingReplyTimeoutSeconds = 900)))
         val token = LunaApiContract.parseToken("""{"token":"abc","expiresUtc":"2026-10-24T18:30:00Z"}""")
         assertEquals("abc", token.token)
         assertEquals("Luna.Error.Disabled", LunaApiContract.errorMessage("""{"error":"Luna.Error.Disabled"}"""))

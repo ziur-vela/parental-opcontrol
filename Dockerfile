@@ -30,6 +30,8 @@ WORKDIR /app
 COPY --from=build /app/publish .
 COPY --from=build /app/release-assets /app/release-assets
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY tools/luna-operator /app/luna-operator
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh /app/luna-operator \
+    && ln -s /app/luna-operator /usr/local/bin/luna-operator
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

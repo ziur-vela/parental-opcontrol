@@ -41,6 +41,10 @@ services:
       Releases__Path: /var/lib/opcontrol-parental/releases
       Updater__BaseUrl: http://updater:8098
       Updater__Secret: ${UPDATER_SECRET:?set UPDATER_SECRET in .env}
+      Luna__AllowStagingProvider: "${Luna__AllowStagingProvider:-false}"
+      Luna__StagingReplyMode: "${Luna__StagingReplyMode:-auto}"
+      Luna__StagingOperatorTimeoutSeconds: "${Luna__StagingOperatorTimeoutSeconds:-60}"
+      Luna__StagingOperatorToken: "${Luna__StagingOperatorToken:-}"
       TZ: UTC
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8096}:8080"

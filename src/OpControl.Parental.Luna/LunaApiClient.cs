@@ -45,7 +45,8 @@ public sealed class LunaApiClient : ILunaApiClient, IDisposable
 #if LUNA_DEV
     private const string DevServer = "http://100.109.25.49:8098";
 #endif
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private TimeSpan _requestTimeout = TimeSpan.FromSeconds(30);
     private string? _baseUrl;
     private string? _token;
     private DateTime _expiresUtc;
@@ -114,7 +115,14 @@ public sealed class LunaApiClient : ILunaApiClient, IDisposable
         }
     }
 
-    public Task<LunaStatusDto> GetStatusAsync(CancellationToken ct = default) => GetAsync<LunaStatusDto>("/api/luna/status", ct);
+    public async Task<LunaStatusDto> GetStatusAsync(CancellationToken ct = default)
+    {
+        var status = await GetAsync<LunaStatusDto>("/api/luna/status", ct);
+        _requestTimeout = status.StagingReplyTimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(Math.Clamp(status.StagingReplyTimeoutSeconds, 30, 300))
+            : TimeSpan.FromSeconds(30);
+        return status;
+    }
 
     public Task<List<LunaChatDto>> GetChatsAsync(bool includeHidden = false, CancellationToken ct = default) =>
         GetAsync<List<LunaChatDto>>("/api/luna/chats" + (includeHidden ? "?includeHidden=true" : ""), ct);
@@ -177,7 +185,9 @@ public sealed class LunaApiClient : ILunaApiClient, IDisposable
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         if (body is not null)
             request.Content = JsonContent.Create(body, options: Json);
-        var response = await _http.SendAsync(request, ct);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(_requestTimeout);
+        var response = await _http.SendAsync(request, timeoutCts.Token);
         if (!response.IsSuccessStatusCode)
         {
             var text = await response.Content.ReadAsStringAsync(ct);

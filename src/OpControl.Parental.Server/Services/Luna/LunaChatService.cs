@@ -20,10 +20,11 @@ public sealed class LunaChatService
     private readonly LockService _locks;
     private readonly AlertService _alerts;
     private readonly ILogger<LunaChatService> _logger;
+    private readonly LunaStagingOptions _staging;
 
     public LunaChatService(ParentalDbContext db, ILunaProviderFactory providers, LunaSettingsService settings,
         LunaUsageStore usage, LunaWebSearchGuard searchGuard, LunaActivityStore activity, LockService locks,
-        AlertService alerts, ILogger<LunaChatService> logger)
+        AlertService alerts, ILogger<LunaChatService> logger, LunaStagingOptions? staging = null)
     {
         _db = db;
         _providers = providers;
@@ -34,6 +35,7 @@ public sealed class LunaChatService
         _locks = locks;
         _alerts = alerts;
         _logger = logger;
+        _staging = staging ?? LunaStagingOptions.Disabled;
     }
 
     public async Task<LunaStatusDto> GetStatusAsync(LunaTokenContext ctx, CancellationToken ct = default)
@@ -47,9 +49,17 @@ public sealed class LunaChatService
         var left = LunaUsageStore.MessagesLeft(settings, usage);
         var lockState = await _locks.GetStateAsync(ctx.FamilyId, ctx.ChildId, device.TimeZoneId, ct);
         var (notice, warning) = StateText(child, settings, usage, left, lockState.IsLocked, language, now);
+        var stagingSimulated = LunaChatProviders.IsStaging(familySettings.ChatProvider);
+        var stagingReplyTimeoutSeconds = 0;
+        if (stagingSimulated && _staging.AllowStagingProvider
+            && LunaStagingOptions.ResolveReplyMode(familySettings.StagingReplyMode, _staging.DefaultReplyMode)
+                == LunaStagingOptions.OperatorMode)
+        {
+            stagingReplyTimeoutSeconds = _staging.OperatorTimeoutSeconds + LunaStagingOptions.ClientTimeoutBufferSeconds;
+        }
         return new LunaStatusDto(settings.Enabled, FirstName(child.Name), settings.Theme, left,
             usage.CooldownUntilUtc, left <= 0, language, HelplineFor(familySettings, language), notice, warning,
-            ctx.ChildId, settings.GamesEnabled);
+            ctx.ChildId, settings.GamesEnabled, stagingSimulated, stagingReplyTimeoutSeconds);
     }
 
     public async Task<LunaActivityDto> GetActivityAsync(LunaTokenContext ctx, Guid chatId, CancellationToken ct = default)
@@ -204,8 +214,10 @@ public sealed class LunaChatService
             moderator = _providers.GetModerator(familySettings);
             chatProvider = _providers.GetChat(familySettings.ChatProvider);
             var key = _providers.ChatKey(familySettings);
-            if (string.IsNullOrWhiteSpace(key)) throw new LunaProviderException("Luna.Error.ChatKeyMissing");
-            config = new LunaProviderConfig(familySettings.ChatProvider, familySettings.ChatModel, key);
+            if (!LunaChatProviders.IsStaging(familySettings.ChatProvider) && string.IsNullOrWhiteSpace(key))
+                throw new LunaProviderException("Luna.Error.ChatKeyMissing");
+            config = new LunaProviderConfig(familySettings.ChatProvider, familySettings.ChatModel, key ?? "",
+                familySettings.StagingReplyMode);
         }
         catch (LunaProviderException ex)
         {
@@ -293,7 +305,8 @@ public sealed class LunaChatService
                 LunaWebSearchGuard.MaxTotalResults, guard.ExcludedDomains);
         }
 
-        var request = new LunaChatRequest(system, history, LunaLimits.MaxOutputTokens, WebSearch: search);
+        var request = new LunaChatRequest(system, history, LunaLimits.MaxOutputTokens, WebSearch: search,
+            Language: language, ChildId: child.Id, ChildName: child.Name, DeviceId: device.Id, DeviceName: device.Name);
 
         if (search is not null)
             _activity.Set(ctx.ChildId, chatId,
@@ -696,7 +709,8 @@ public sealed class LunaChatService
     }
 
     private static LunaClassification Classify(LunaFamilySettings settings, LunaModerationResult result) =>
-        settings.Setup == LunaSetup.A || settings.ChatProvider == LunaChatProviders.OpenRouter
+        LunaChatProviders.IsStaging(settings.ChatProvider) || settings.Setup == LunaSetup.A
+            || settings.ChatProvider == LunaChatProviders.OpenRouter
             ? LunaSafety.ClassifyCategories(result.Categories, result.Flagged)
             : LunaSafety.ClassifyOpenAi(result.Scores);
 
@@ -868,7 +882,7 @@ public sealed class LunaChatService
         {
             var snippet = $"Child: {Truncate(childText, 400)}\nLuna: {Truncate(reply, 600)}";
             var result = await provider.CompleteAsync(config,
-                new LunaChatRequest(LunaPrompts.TitlePrompt, [new LunaChatTurn("user", snippet)], 40), ct);
+                new LunaChatRequest(LunaPrompts.TitlePrompt, [new LunaChatTurn("user", snippet)], 40, Language: language), ct);
             var (clean, kinds) = LunaSafety.StripConcernMarkers(result.Text);
             var title = CleanTitle(clean);
             if (kinds.Count > 0 || title.Length == 0)

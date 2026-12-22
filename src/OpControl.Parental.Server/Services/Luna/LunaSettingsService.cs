@@ -68,15 +68,17 @@ public sealed class LunaSettingsService
     private readonly ILunaZdrCatalog _zdr;
     private readonly ILogger<LunaSettingsService> _logger;
     private readonly AlertService? _alerts;
+    private readonly LunaStagingOptions _staging;
 
     public LunaSettingsService(ParentalDbContext db, ILunaProviderFactory providers, ILunaZdrCatalog zdr,
-        ILogger<LunaSettingsService> logger, AlertService? alerts = null)
+        ILogger<LunaSettingsService> logger, AlertService? alerts = null, LunaStagingOptions? staging = null)
     {
         _db = db;
         _providers = providers;
         _zdr = zdr;
         _logger = logger;
         _alerts = alerts;
+        _staging = staging ?? LunaStagingOptions.Disabled;
     }
 
     public async Task<LunaFamilySettings> EnsureAsync(Guid familyId, CancellationToken ct = default)
@@ -122,7 +124,11 @@ public sealed class LunaSettingsService
             settings.LastTestOk,
             settings.LastTestError,
             settings.MonthlyTokenCap,
-            settings.HelplineText);
+            settings.HelplineText,
+            LunaChatProviders.IsStaging(settings.ChatProvider),
+            _staging.AllowStagingProvider,
+            LunaStagingOptions.ResolveReplyMode(settings.StagingReplyMode, _staging.DefaultReplyMode),
+            _staging.OperatorTimeoutSeconds);
     }
 
     public async Task<LunaSettingsDto> SaveAsync(Guid familyId, LunaSettingsRequest request, CancellationToken ct = default)
@@ -130,11 +136,15 @@ public sealed class LunaSettingsService
         var settings = await EnsureAsync(familyId, ct);
         var setup = string.Equals(request.Setup, "A", StringComparison.OrdinalIgnoreCase) ? LunaSetup.A : LunaSetup.B;
         var provider = LunaChatProviders.Normalize(request.ChatProvider ?? "");
-        if (!LunaChatProviders.IsValid(provider))
+        var isStaging = LunaChatProviders.IsStaging(provider);
+        if (isStaging && !_staging.AllowStagingProvider)
+            throw new InvalidOperationException(AppText.Get("Luna.Error.StagingUnavailable"));
+        if (!isStaging && !LunaChatProviders.IsValid(provider))
             throw new InvalidOperationException(AppText.Get("Luna.Error.ProviderDown"));
 
         var model = (request.ChatModel ?? "").Trim();
         if (model.Length > 160) model = model[..160];
+        if (isStaging && model.Length == 0) model = LunaChatProviders.StagingDefaultModel;
         if (model.Length == 0)
             throw new InvalidOperationException(AppText.Get("Luna.Error.ModelMissing"));
 
@@ -158,12 +168,16 @@ public sealed class LunaSettingsService
             connectionChanged = true;
         }
 
-        var error = Validate(settings, setup, provider, model, chatKey, moderationKey);
+        var error = Validate(settings, setup, provider, model, chatKey, moderationKey, _staging.AllowStagingProvider);
         if (error is not null) throw new InvalidOperationException(AppText.Get(error));
 
         settings.Setup = setup;
         settings.ChatProvider = provider;
         settings.ChatModel = model;
+        if (request.StagingReplyMode is not null)
+            settings.StagingReplyMode = string.IsNullOrWhiteSpace(request.StagingReplyMode)
+                ? ""
+                : LunaStagingOptions.NormalizeReplyMode(request.StagingReplyMode);
         settings.MonthlyTokenCap = request.MonthlyTokenCap is > 0 ? request.MonthlyTokenCap : null;
         settings.HelplineText = string.IsNullOrWhiteSpace(request.HelplineText)
             ? AppText.Get(DefaultHelplineKey, AppCulture.English)
@@ -180,8 +194,10 @@ public sealed class LunaSettingsService
     }
 
     public static string? Validate(LunaFamilySettings settings, LunaSetup setup, string provider, string model,
-        string? chatKey, string? moderationKey)
+        string? chatKey, string? moderationKey, bool allowStagingProvider = false)
     {
+        if (LunaChatProviders.IsStaging(provider))
+            return allowStagingProvider ? null : "Luna.Error.StagingUnavailable";
         if (string.IsNullOrWhiteSpace(model)) return "Luna.Error.ModelMissing";
         if (string.IsNullOrWhiteSpace(chatKey)) return "Luna.Error.ChatKeyMissing";
         if (setup == LunaSetup.A)
@@ -205,7 +221,8 @@ public sealed class LunaSettingsService
         if (settings.LastTestOk != true) return false;
         var chatKey = _providers.ChatKey(settings);
         var moderationKey = _providers.ModerationKey(settings);
-        return Validate(settings, settings.Setup, settings.ChatProvider, settings.ChatModel, chatKey, moderationKey) is null;
+        return Validate(settings, settings.Setup, settings.ChatProvider, settings.ChatModel, chatKey, moderationKey,
+            _staging.AllowStagingProvider) is null;
     }
 
     public async Task<bool> IsReadyAsync(Guid familyId, CancellationToken ct = default)
@@ -259,12 +276,14 @@ public sealed class LunaSettingsService
         var settings = await EnsureAsync(familyId, ct);
         var chatKey = _providers.ChatKey(settings);
         var moderationKey = _providers.ModerationKey(settings);
-        var error = Validate(settings, settings.Setup, settings.ChatProvider, settings.ChatModel, chatKey, moderationKey);
+        var error = Validate(settings, settings.Setup, settings.ChatProvider, settings.ChatModel, chatKey, moderationKey,
+            _staging.AllowStagingProvider);
         if (error is not null)
             return await FailAsync(settings, error, ct);
 
+        var isStaging = LunaChatProviders.IsStaging(settings.ChatProvider);
         var zdrOk = true;
-        if (settings.Setup == LunaSetup.A || settings.ChatProvider == LunaChatProviders.OpenRouter)
+        if (!isStaging && (settings.Setup == LunaSetup.A || settings.ChatProvider == LunaChatProviders.OpenRouter))
         {
             var missing = await _zdr.MissingModelAsync(settings.ChatModel, ct);
             if (missing is not null)
@@ -282,7 +301,7 @@ public sealed class LunaSettingsService
         {
             var chat = _providers.GetChat(settings.ChatProvider);
             await chat.CompleteAsync(
-                new LunaProviderConfig(settings.ChatProvider, settings.ChatModel, chatKey!),
+                new LunaProviderConfig(settings.ChatProvider, settings.ChatModel, chatKey ?? "", settings.StagingReplyMode),
                 new LunaChatRequest(
                     "You are a setup health check. Reply with the single word OK.",
                     [new LunaChatTurn("user", "Reply with OK.")], 8),
@@ -299,7 +318,7 @@ public sealed class LunaSettingsService
             settings.UpdatedUtc = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
             _logger.LogInformation("Luna setup test passed for family {FamilyId}", familyId);
-            return new LunaTestResult(true, null, true, true, zdrOk);
+            return new LunaTestResult(true, null, true, true, zdrOk, Simulated: isStaging);
         }
         catch (LunaProviderException ex)
         {

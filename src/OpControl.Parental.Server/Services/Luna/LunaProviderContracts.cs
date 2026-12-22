@@ -21,7 +21,12 @@ public sealed record LunaChatRequest(
     IReadOnlyList<LunaChatTurn> Messages,
     int MaxTokens,
     bool Stricter = false,
-    LunaWebSearchOptions? WebSearch = null);
+    LunaWebSearchOptions? WebSearch = null,
+    string? Language = null,
+    Guid? ChildId = null,
+    string? ChildName = null,
+    Guid? DeviceId = null,
+    string? DeviceName = null);
 
 public sealed record LunaChatSource(string Url, string? Title = null, string? Site = null);
 
@@ -33,7 +38,7 @@ public sealed record LunaChatResult(
     int WebSearchRequests = 0,
     IReadOnlyList<string>? Queries = null);
 
-public sealed record LunaProviderConfig(string Provider, string Model, string ApiKey);
+public sealed record LunaProviderConfig(string Provider, string Model, string ApiKey, string? StagingReplyMode = null);
 
 public sealed record LunaModerationResult(
     bool Flagged,

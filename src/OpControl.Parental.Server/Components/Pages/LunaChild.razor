@@ -33,7 +33,13 @@ else
         <div class="luna-page-title">
             <LunaMoon State="MoonState" />
             <div>
-                <div class="eyebrow">@L["Luna.Child.Eyebrow"]</div>
+                <div class="eyebrow">
+                    @L["Luna.Child.Eyebrow"]
+                    @if (_familySettings?.Simulated == true)
+                    {
+                        <span class="luna-badge" style="background:#ffb547;color:#15103a;margin-left:6px">@L["Luna.Staging.Badge"]</span>
+                    }
+                </div>
                 <h1>@L["Luna.Child.Title", _childName]</h1>
                 <p>@Subtitle</p>
             </div>
@@ -655,7 +661,9 @@ else
             var setup = _familySettings.Setup;
             var provider = _familySettings.ChatProvider == LunaChatProviders.OpenRouter
                 ? "OpenRouter"
-                : _familySettings.ChatProvider;
+                : LunaChatProviders.IsStaging(_familySettings.ChatProvider)
+                    ? L["Luna.Provider.Staging"].Value
+                    : _familySettings.ChatProvider;
             var tested = _familySettings.LastTestOk == true
                 ? (_familySettings.LastTestUtc is { } at
                     && DashboardTime.Convert(at, _timeZone).Date == DashboardTime.Convert(DateTime.UtcNow, _timeZone).Date

@@ -22,6 +22,12 @@ using OpControl.Parental.Server.Hubs;
 using OpControl.Parental.Server.Services;
 using OpControl.Parental.Server.Services.Luna;
 
+if (args.Length > 0 && string.Equals(args[0], "luna-operator", StringComparison.OrdinalIgnoreCase))
+{
+    Environment.ExitCode = await LunaOperatorCli.RunAsync(args.Skip(1).ToArray());
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 var lunaFakeMode = builder.Configuration.GetValue<bool>(LunaFakeMode.ConfigurationKey);
@@ -186,6 +192,9 @@ builder.Services.AddHttpClient("webpush", client => client.Timeout = TimeSpan.Fr
 builder.Services.AddScoped<MessageService>();
 builder.Services.AddScoped<ChildSummaryService>();
 builder.Services.AddScoped<LunaTokenService>();
+var lunaStaging = LunaStagingOptions.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(lunaStaging);
+builder.Services.AddSingleton<LunaStagingOperator>();
 if (lunaFakeMode)
 {
     builder.Services.AddSingleton<ILunaProviderFactory, FakeLunaProviderFactory>();
@@ -1263,6 +1272,55 @@ app.MapPost("/api/luna/theme", async (LunaThemeRequest request, ClaimsPrincipal 
     return Results.Ok(new { ok = true });
 }).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = LunaTokenAuthenticationHandler.SchemeName });
 
+// Staging-only operator tools (only when Luna:AllowStagingProvider is true).
+app.MapGet("/api/staging/luna/pending", async (HttpContext context, LunaStagingOptions staging,
+    LunaStagingOperator queue, FamilyScope family, CancellationToken ct) =>
+{
+    if (!staging.AllowStagingProvider) return Results.NotFound();
+    if (!await StagingOperatorAuthorizedAsync(context, staging, family, ct)) return Results.Unauthorized();
+    var pending = queue.List().Select(p => new
+    {
+        id = p.Id,
+        childId = p.ChildId,
+        child = p.ChildName,
+        deviceId = p.DeviceId,
+        device = p.DeviceName,
+        text = p.Text,
+        receivedUtc = p.ReceivedUtc
+    }).ToList();
+    return Results.Ok(new { pending });
+});
+
+app.MapPost("/api/staging/luna/pending/{id:guid}/reply", async (Guid id, LunaStagingReplyRequest request,
+    HttpContext context, LunaStagingOptions staging, LunaStagingOperator queue, FamilyScope family, CancellationToken ct) =>
+{
+    if (!staging.AllowStagingProvider) return Results.NotFound();
+    if (!await StagingOperatorAuthorizedAsync(context, staging, family, ct)) return Results.Unauthorized();
+    var text = (request.Text ?? "").Trim();
+    if (text.Length == 0) return Results.BadRequest(new { error = "Text is required" });
+    if (text.Length > 2000) text = text[..2000];
+    return queue.TryReply(id, text)
+        ? Results.Ok(new { ok = true, id })
+        : Results.NotFound(new { error = "Pending message not found" });
+});
+
+async Task<bool> StagingOperatorAuthorizedAsync(HttpContext context, LunaStagingOptions staging, FamilyScope family,
+    CancellationToken ct)
+{
+    if (LunaStagingOperatorAuth.HasValidBearer(context, staging)) return true;
+    if (context.User.Identity?.IsAuthenticated != true) return false;
+    if (context.User.FindFirst(ParentalClaims.ServerAdmin)?.Value == "true") return true;
+    try
+    {
+        await family.RequireAsync(ParentPermissions.Luna, ct);
+        return true;
+    }
+    catch
+    {
+        return false;
+    }
+}
+
 app.MapPost("/api/luna/games/results", async (LunaGameResultRequest request, ClaimsPrincipal user, LunaGameService games, CancellationToken ct) =>
 {
     var context = LunaFromClaims(user);
@@ -1708,6 +1766,9 @@ app.MapPost("/api/devices/{deviceId:guid}/timezone", async (Guid deviceId, Devic
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { ok = true, timeZoneId = device.TimeZoneId, overrideId = device.TimeZoneOverrideId });
 }).RequireAuthorization();
+
+if (lunaStaging.AllowStagingProvider)
+    app.Logger.LogWarning("Luna staging simulated provider is ENABLED (Luna:AllowStagingProvider=true).");
 
 app.Run();
 

@@ -29,7 +29,13 @@ else
         <div class="luna-page-title">
             <LunaMoon State="MoonState" />
             <div>
-                <div class="eyebrow">@L["Luna.Setup.Eyebrow"]</div>
+                <div class="eyebrow">
+                    @L["Luna.Setup.Eyebrow"]
+                    @if (_simulated)
+                    {
+                        <span class="luna-badge" style="background:#ffb547;color:#15103a;margin-left:6px">@L["Luna.Staging.Badge"]</span>
+                    }
+                </div>
                 <h1>@L["Luna.Setup.Title"]</h1>
                 <p>@L["Luna.Setup.Subtitle"]</p>
             </div>
@@ -177,63 +183,81 @@ else
                 <div class="stack">
                     <label class="lbl">@L["Luna.Setup.ChatProvider"]</label>
                     <select @bind="_provider">
-                        @foreach (var provider in ProvidersB)
+                        @foreach (var provider in AvailableProvidersB)
                         {
                             <option value="@provider">@ProviderLabel(provider)</option>
                         }
                     </select>
                 </div>
-                <div class="stack">
-                    <label class="lbl">@L["Luna.Setup.ChatProviderKey"]</label>
-                    <div class="luna-key-row">
-                        @if (_hasChatKey && !_replaceChatKey)
-                        {
-                            <input class="luna-key-saved" readonly value="@L["Luna.Setup.KeySaved", _chatKeyLast4]" />
-                            <button type="button" class="btn" @onclick="() => _replaceChatKey = true">@L["Luna.Setup.Replace"]</button>
-                        }
-                        else
-                        {
-                            <input type="password" autocomplete="off" @bind="_chatKeyValue" />
-                            @if (_hasChatKey)
+                @if (_provider == LunaChatProviders.Staging)
+                {
+                    <div class="stack" style="grid-column: 1 / -1">
+                        <span><span class="luna-badge" style="background:#ffb547;color:#15103a">@L["Luna.Staging.Badge"]</span></span>
+                        <span class="muted small">@L["Luna.Staging.SelectNote"]</span>
+                    </div>
+                    <div class="stack">
+                        <label class="lbl">@L["Luna.Staging.ReplyMode"]</label>
+                        <select @bind="_stagingReplyMode">
+                            <option value="auto">@L["Luna.Staging.ModeAuto"]</option>
+                            <option value="operator">@L["Luna.Staging.ModeOperator", _stagingTimeoutSeconds]</option>
+                        </select>
+                        <span class="muted tiny">@L["Luna.Staging.ModeNote", _stagingTimeoutSeconds]</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="stack">
+                        <label class="lbl">@L["Luna.Setup.ChatProviderKey"]</label>
+                        <div class="luna-key-row">
+                            @if (_hasChatKey && !_replaceChatKey)
                             {
-                                <button type="button" class="btn" @onclick="() => _replaceChatKey = false">@L["Luna.Common.Cancel"]</button>
+                                <input class="luna-key-saved" readonly value="@L["Luna.Setup.KeySaved", _chatKeyLast4]" />
+                                <button type="button" class="btn" @onclick="() => _replaceChatKey = true">@L["Luna.Setup.Replace"]</button>
                             }
+                            else
+                            {
+                                <input type="password" autocomplete="off" @bind="_chatKeyValue" />
+                                @if (_hasChatKey)
+                                {
+                                    <button type="button" class="btn" @onclick="() => _replaceChatKey = false">@L["Luna.Common.Cancel"]</button>
+                                }
+                            }
+                        </div>
+                    </div>
+                    <div class="stack">
+                        <label class="lbl">@L["Luna.Setup.ModerationKey"]</label>
+                        <div class="luna-key-row">
+                            @if (_hasModerationKey && !_replaceModerationKey)
+                            {
+                                <input class="luna-key-saved" readonly value="@L["Luna.Setup.KeySaved", _moderationKeyLast4]" />
+                                <button type="button" class="btn" @onclick="() => _replaceModerationKey = true">@L["Luna.Setup.Replace"]</button>
+                            }
+                            else
+                            {
+                                <input type="password" autocomplete="off" @bind="_moderationKeyValue" />
+                                @if (_hasModerationKey)
+                                {
+                                    <button type="button" class="btn" @onclick="() => _replaceModerationKey = false">@L["Luna.Common.Cancel"]</button>
+                                }
+                            }
+                        </div>
+                        @if (_provider == LunaChatProviders.OpenAi)
+                        {
+                            <span class="muted tiny">@L["Luna.Setup.SafetyFilter"] · @L["Luna.Setup.SafetyFilterB"]</span>
                         }
                     </div>
-                </div>
-                <div class="stack">
-                    <label class="lbl">@L["Luna.Setup.ModerationKey"]</label>
-                    <div class="luna-key-row">
-                        @if (_hasModerationKey && !_replaceModerationKey)
-                        {
-                            <input class="luna-key-saved" readonly value="@L["Luna.Setup.KeySaved", _moderationKeyLast4]" />
-                            <button type="button" class="btn" @onclick="() => _replaceModerationKey = true">@L["Luna.Setup.Replace"]</button>
-                        }
-                        else
-                        {
-                            <input type="password" autocomplete="off" @bind="_moderationKeyValue" />
-                            @if (_hasModerationKey)
-                            {
-                                <button type="button" class="btn" @onclick="() => _replaceModerationKey = false">@L["Luna.Common.Cancel"]</button>
-                            }
-                        }
+                    <div class="stack">
+                        <label class="lbl">@L["Luna.Setup.ChatModel"]</label>
+                        <input @bind="_modelB" placeholder="@L["Luna.Setup.ModelId"]" />
                     </div>
-                    @if (_provider == LunaChatProviders.OpenAi)
-                    {
-                        <span class="muted tiny">@L["Luna.Setup.SafetyFilter"] · @L["Luna.Setup.SafetyFilterB"]</span>
-                    }
-                </div>
-                <div class="stack">
-                    <label class="lbl">@L["Luna.Setup.ChatModel"]</label>
-                    <input @bind="_modelB" placeholder="@L["Luna.Setup.ModelId"]" />
-                </div>
-                <div class="stack">
-                    <span class="lbl">@L["Luna.Setup.SafetyFilter"]</span>
-                    <span class="pill">@L["Luna.Setup.SafetyFilterB"]</span>
-                </div>
+                    <div class="stack">
+                        <span class="lbl">@L["Luna.Setup.SafetyFilter"]</span>
+                        <span class="pill">@L["Luna.Setup.SafetyFilterB"]</span>
+                    </div>
+                }
             }
         </div>
-        @if (_setup == "B")
+        @if (_setup == "B" && _provider != LunaChatProviders.Staging)
         {
             <details class="luna-setupb">
                 <summary>@L["Luna.SetupB.HowTo"]</summary>
@@ -347,8 +371,11 @@ else
 }
 
 @code {
-    private static readonly string[] ProvidersB =
-        [LunaChatProviders.OpenAi, LunaChatProviders.Anthropic, LunaChatProviders.Gemini, LunaChatProviders.DeepSeek];
+    private IEnumerable<string> AvailableProvidersB => _stagingAvailable
+        ? [LunaChatProviders.OpenAi, LunaChatProviders.Anthropic, LunaChatProviders.Gemini,
+            LunaChatProviders.DeepSeek, LunaChatProviders.Staging]
+        : [LunaChatProviders.OpenAi, LunaChatProviders.Anthropic, LunaChatProviders.Gemini,
+            LunaChatProviders.DeepSeek];
 
     private Guid _familyId;
     private Guid _parentId;
@@ -381,6 +408,10 @@ else
     private decimal _monthCost;
     private int _monthSearches;
     private bool _ready;
+    private bool _simulated;
+    private bool _stagingAvailable;
+    private string _stagingReplyMode = LunaStagingOptions.AutoMode;
+    private int _stagingTimeoutSeconds = LunaStagingOptions.DefaultOperatorTimeoutSeconds;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Utc;
 
     private LunaMoonState MoonState => LunaUi.HeaderMoon(_lastTestOk == true, _lastTestError, _ready);
@@ -438,11 +469,17 @@ else
 
     private void Apply(LunaSettingsDto dto)
     {
-        _setup = dto.Setup == "B" ? "B" : "A";
+        _simulated = dto.Simulated;
+        _stagingAvailable = dto.StagingAvailable;
+        _stagingReplyMode = LunaStagingOptions.NormalizeReplyMode(dto.StagingReplyMode);
+        _stagingTimeoutSeconds = dto.StagingOperatorTimeoutSeconds;
         _provider = dto.ChatProvider is LunaChatProviders.OpenAi or LunaChatProviders.Anthropic
             or LunaChatProviders.Gemini or LunaChatProviders.DeepSeek
             ? dto.ChatProvider
-            : LunaChatProviders.OpenAi;
+            : LunaChatProviders.IsStaging(dto.ChatProvider) && dto.StagingAvailable
+                ? LunaChatProviders.Staging
+                : LunaChatProviders.OpenAi;
+        _setup = dto.Setup == "B" || _provider == LunaChatProviders.Staging ? "B" : "A";
         _modelB = dto.ChatModel;
         var known = LunaModels.Find(dto.ChatModel);
         if (known is not null)
@@ -467,9 +504,13 @@ else
         _lastTestUtc = dto.LastTestUtc;
         _lastTestOk = dto.LastTestOk;
         _lastTestError = dto.LastTestError;
-        _ready = dto.LastTestOk == true && dto.HasChatKey
-            && (_setup == "A" || dto.HasModerationKey || _provider == LunaChatProviders.OpenAi);
+        _ready = IsReady(dto);
     }
+
+    private bool IsReady(LunaSettingsDto dto) =>
+        dto.LastTestOk == true && (LunaChatProviders.IsStaging(dto.ChatProvider)
+            ? dto.StagingAvailable
+            : dto.HasChatKey && (_setup == "A" || dto.HasModerationKey || _provider == LunaChatProviders.OpenAi));
 
     private void SetSetup(string setup) => _setup = setup;
 
@@ -497,7 +538,8 @@ else
                 string.IsNullOrWhiteSpace(_chatKeyValue) ? null : _chatKeyValue,
                 string.IsNullOrWhiteSpace(_moderationKeyValue) ? null : _moderationKeyValue,
                 _monthlyCap,
-                _helpline);
+                _helpline,
+                _provider == LunaChatProviders.Staging ? _stagingReplyMode : null);
             var dto = await settings.SaveAsync(_familyId, request);
             _chatKeyValue = "";
             _moderationKeyValue = "";
@@ -511,10 +553,9 @@ else
                 _lastTestUtc = DateTime.UtcNow;
                 _lastTestOk = _testResult.Ok;
                 _lastTestError = _testResult.Ok ? null : _testResult.Error;
-                _ready = _testResult.Ok && dto.HasChatKey
-                    && (_setup == "A" || dto.HasModerationKey || _provider == LunaChatProviders.OpenAi);
+                _ready = _testResult.Ok && IsReady(dto with { LastTestOk = true });
                 _notice = _testResult.Ok
-                    ? L["Luna.Setup.TestPassed"].Value
+                    ? L[_testResult.Simulated ? "Luna.Setup.TestPassedSimulated" : "Luna.Setup.TestPassed"].Value
                     : L["Luna.Setup.TestFailed", _testResult.Error ?? ""].Value;
             }
             await LoadUsageAsync();
@@ -566,6 +607,7 @@ else
         LunaChatProviders.Anthropic => "Anthropic",
         LunaChatProviders.Gemini => "Google Gemini",
         LunaChatProviders.DeepSeek => "DeepSeek",
+        LunaChatProviders.Staging => L["Luna.Provider.Staging"].Value,
         _ => provider
     };
 

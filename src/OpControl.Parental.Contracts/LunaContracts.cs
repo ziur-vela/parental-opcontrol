@@ -74,11 +74,16 @@ public static class LunaChatProviders
     public const string Gemini = "gemini";
     public const string DeepSeek = "deepseek";
     public const string OpenRouter = "openrouter";
+    public const string Staging = "staging-stub";
+    public const string StagingDefaultModel = "staging-simulated";
 
     public static readonly string[] All = [OpenAi, Anthropic, Gemini, DeepSeek, OpenRouter];
 
     public static bool IsValid(string? provider) =>
         !string.IsNullOrWhiteSpace(provider) && All.Contains(provider.Trim().ToLowerInvariant());
+
+    public static bool IsStaging(string? provider) =>
+        string.Equals(provider?.Trim(), Staging, StringComparison.OrdinalIgnoreCase);
 
     public static string Normalize(string provider) => provider.Trim().ToLowerInvariant();
 }
@@ -100,7 +105,11 @@ public sealed record LunaSettingsDto(
     bool? LastTestOk,
     string? LastTestError,
     int? MonthlyTokenCap,
-    string HelplineText);
+    string HelplineText,
+    bool Simulated = false,
+    bool StagingAvailable = false,
+    string StagingReplyMode = "auto",
+    int StagingOperatorTimeoutSeconds = 60);
 
 public sealed record LunaSettingsRequest(
     string Setup,
@@ -109,9 +118,10 @@ public sealed record LunaSettingsRequest(
     string? ChatKey,
     string? ModerationKey,
     int? MonthlyTokenCap,
-    string? HelplineText);
+    string? HelplineText,
+    string? StagingReplyMode = null);
 
-public sealed record LunaTestResult(bool Ok, string? Error, bool ChatOk = false, bool SafetyOk = false, bool ZdrOk = false);
+public sealed record LunaTestResult(bool Ok, string? Error, bool ChatOk = false, bool SafetyOk = false, bool ZdrOk = false, bool Simulated = false);
 
 public sealed record ChildLunaDto(
     Guid ChildId,
@@ -157,7 +167,9 @@ public sealed record LunaStatusDto(
     string? Notice,
     string? Warning,
     Guid? ChildId = null,
-    bool GamesEnabled = true);
+    bool GamesEnabled = true,
+    bool StagingSimulated = false,
+    int StagingReplyTimeoutSeconds = 0);
 
 public sealed record LunaChatDto(
     Guid Id,
@@ -277,3 +289,5 @@ public sealed record LunaGamesSummaryDto(
 public sealed record LunaGameAskRequest(string Text, string Game, string StateSummary, Guid? ChatId = null);
 
 public sealed record LunaGameAskResponse(string Text, bool Refused, string? Notice, Guid? ChatId = null);
+
+public sealed record LunaStagingReplyRequest(string? Text);

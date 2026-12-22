@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright (c) 2026 Ziur / OpControl IT Solutions
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Staging-only operator CLI for the simulated Luna provider.
+# Usage inside the web container:
+#   docker compose exec web /app/luna-operator list
+#   docker compose exec web /app/luna-operator reply <id> "text"
+exec dotnet /app/OpControl.Parental.Server.dll luna-operator "$@"

@@ -16,24 +16,55 @@ public sealed class LunaProviderFactory : ILunaProviderFactory
     private readonly IDataProtector _protector;
     private readonly OpenAiCompatibleChatProvider _openAiCompatible;
     private readonly AnthropicChatProvider _anthropic;
+    private readonly LunaStagingOptions _staging;
+    private readonly LunaStagingOperator _stagingOperator;
+    private readonly ILogger<LunaProviderFactory>? _logger;
 
-    public LunaProviderFactory(IHttpClientFactory http, IDataProtectionProvider protection)
+    public LunaProviderFactory(IHttpClientFactory http, IDataProtectionProvider protection,
+        LunaStagingOptions? staging = null, LunaStagingOperator? stagingOperator = null,
+        ILogger<LunaProviderFactory>? logger = null)
     {
         _http = http;
         _protector = protection.CreateProtector(KeyProtector);
         _openAiCompatible = new OpenAiCompatibleChatProvider(http);
         _anthropic = new AnthropicChatProvider(http);
+        _staging = staging ?? LunaStagingOptions.Disabled;
+        _stagingOperator = stagingOperator ?? new LunaStagingOperator();
+        _logger = logger;
     }
 
-    public ILunaChatProvider GetChat(string providerId) => providerId switch
+    public ILunaChatProvider GetChat(string providerId)
     {
-        LunaChatProviders.Anthropic => _anthropic,
-        LunaChatProviders.OpenAi or LunaChatProviders.DeepSeek or LunaChatProviders.Gemini or LunaChatProviders.OpenRouter => _openAiCompatible,
-        _ => throw new LunaProviderException("Luna.Error.ProviderDown")
-    };
+        if (LunaChatProviders.IsStaging(providerId))
+        {
+            if (!_staging.AllowStagingProvider)
+            {
+                _logger?.LogError("Refusing to use the staging-stub chat provider because {Key} is not enabled",
+                    LunaStagingOptions.AllowConfigurationKey);
+                throw new LunaProviderException("Luna.Error.StagingUnavailable");
+            }
+            return new StagingStubChatProvider(_staging, _stagingOperator);
+        }
+        return providerId switch
+        {
+            LunaChatProviders.Anthropic => _anthropic,
+            LunaChatProviders.OpenAi or LunaChatProviders.DeepSeek or LunaChatProviders.Gemini or LunaChatProviders.OpenRouter => _openAiCompatible,
+            _ => throw new LunaProviderException("Luna.Error.ProviderDown")
+        };
+    }
 
     public ILunaModerator GetModerator(LunaFamilySettings settings)
     {
+        if (LunaChatProviders.IsStaging(settings.ChatProvider))
+        {
+            if (!_staging.AllowStagingProvider)
+            {
+                _logger?.LogError("Refusing to use the staging-stub moderator because {Key} is not enabled",
+                    LunaStagingOptions.AllowConfigurationKey);
+                throw new LunaProviderException("Luna.Error.StagingUnavailable");
+            }
+            return new StagingStubModerator();
+        }
         if (settings.Setup == LunaSetup.A || settings.ChatProvider == LunaChatProviders.OpenRouter)
         {
             var key = ChatKey(settings) ?? "";

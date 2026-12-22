@@ -21,9 +21,14 @@ class LunaApiClient(
     private val baseUrl = serverUrl.trim().trimEnd('/')
     private var token: String? = null
     private var expiresUtc: String? = null
+    private var readTimeoutMs: Int = READ_TIMEOUT_MS
 
-    fun getStatus(): LunaStatusDto =
-        LunaApiContract.parseStatus(request("GET", LunaApiContract.STATUS_PATH))
+    fun getStatus(): LunaStatusDto {
+        val status = LunaApiContract.parseStatus(request("GET", LunaApiContract.STATUS_PATH))
+        val signaled = LunaApiContract.replyTimeoutSeconds(status)
+        readTimeoutMs = if (signaled > 0) signaled * 1000 else READ_TIMEOUT_MS
+        return status
+    }
 
     fun getChats(includeHidden: Boolean = false): List<LunaChatDto> =
         LunaApiContract.parseChats(request("GET", LunaApiContract.chatsPath(includeHidden)))
@@ -89,7 +94,7 @@ class LunaApiClient(
             (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                readTimeout = readTimeoutMs
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
                 if (!bearer.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $bearer")

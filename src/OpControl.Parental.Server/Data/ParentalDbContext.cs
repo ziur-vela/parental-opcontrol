@@ -545,6 +545,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.ModerationKeyProtected).HasMaxLength(2048);
             e.Property(x => x.LastTestError).HasMaxLength(500);
             e.Property(x => x.HelplineText).HasMaxLength(500).IsRequired();
+            e.Property(x => x.StagingReplyMode).HasMaxLength(16).IsRequired().HasDefaultValue("");
             e.HasIndex(x => x.LastTestOk);
         });
 
