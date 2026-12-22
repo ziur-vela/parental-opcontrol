@@ -5,6 +5,10 @@ package net.opcontrol.parental.service
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Intent
@@ -22,12 +26,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import net.opcontrol.parental.MainActivity
+import net.opcontrol.parental.R
+import net.opcontrol.parental.core.AppBlockDecision
 import net.opcontrol.parental.core.AppBlockReason
 import net.opcontrol.parental.core.AppBlockRules
 import net.opcontrol.parental.core.AppIdentity
+import net.opcontrol.parental.core.AutomatedVisitGuard
+import net.opcontrol.parental.core.BlockEnforcementEngine
 import net.opcontrol.parental.core.CallLockPolicy
 import net.opcontrol.parental.core.CallStateSource
 import net.opcontrol.parental.core.CallStateTracker
+import net.opcontrol.parental.core.EnforcementSnapshot
 import net.opcontrol.parental.core.LockOverlayPolicy
 import net.opcontrol.parental.core.NeverBlocked
 import net.opcontrol.parental.core.RemovalScreen
@@ -37,6 +47,7 @@ import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
+import net.opcontrol.parental.ui.AppLanguage
 import java.time.Instant
 import java.time.ZoneId
 
@@ -47,6 +58,11 @@ class LockAccessibilityService : AccessibilityService() {
     private var blockOverlay: BlockOverlayController? = null
     private var callMonitor: CallStateMonitor? = null
     private var callTracker: CallStateTracker? = null
+    private var audioFocus: AudioFocusSuppressor? = null
+    private var forceStop: ForceStopAutomation? = null
+    private var deviceOwner: DeviceOwnerEnforcer? = null
+    private val engine = BlockEnforcementEngine()
+    private val automatedVisitGuard = AutomatedVisitGuard()
     private var lastForegroundPackage: String? = null
     private var lastPhonePackagesTime = 0L
     private var phonePackages: Set<String> = LockOverlayPolicy.KNOWN_PHONE_PACKAGES
@@ -55,6 +71,10 @@ class LockAccessibilityService : AccessibilityService() {
     private var tamperScreen: RemovalScreen = RemovalScreen.NONE
     private var lastTamperReportKey: String? = null
     private var lastBlockedIdentity: String? = null
+    private var fallbackBlockedPackage: String? = null
+    private var tamperFallbackVisible = false
+    private var lastForceStopKind: BlockOverlayKind = BlockOverlayKind.APP_BLOCKED
+    private var lastForceStopLabel: String? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -73,11 +93,37 @@ class LockAccessibilityService : AccessibilityService() {
         AppRepository.init(applicationContext)
         overlay = LockOverlayController(this)
         blockOverlay = BlockOverlayController(this) {
-            try {
-                performGlobalAction(GLOBAL_ACTION_HOME)
-            } catch (_: Exception) {
-            }
+            performSafely(GLOBAL_ACTION_HOME)
         }
+        audioFocus = AudioFocusSuppressor(this)
+        deviceOwner = DeviceOwnerEnforcer(this)
+        forceStop = ForceStopAutomation(this, automatedVisitGuard) { pkg, success ->
+            handler.postDelayed({
+                try {
+                    if (!success && currentForegroundPackage() == pkg && isStillBlocked(pkg)) {
+                        fallbackBlockedPackage = pkg
+                        blockOverlay?.render(
+                            lastForceStopKind,
+                            lastForceStopLabel,
+                            shouldShow = true,
+                            forceReattach = true
+                        )
+                    } else {
+                        fallbackBlockedPackage = null
+                        blockOverlay?.render(
+                            lastForceStopKind,
+                            lastForceStopLabel,
+                            shouldShow = true,
+                            forceReattach = true,
+                            autoHideMs = BRIEF_OVERLAY_MS
+                        )
+                    }
+                    updateOverlay(forceReattach = true)
+                } catch (_: Exception) {
+                }
+            }, FORCE_STOP_FINISH_MS)
+        }
+        ensureBlockedChannel()
         callTracker = CallStateTracker(CallStateSource {
             callMonitor?.currentStatus() ?: net.opcontrol.parental.core.CallStatus.IDLE
         })
@@ -103,6 +149,7 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
         val pkg = event.packageName?.toString()
         if (pkg.isNullOrBlank()) return
         val ownOverlayEvent = pkg == packageName && !AppRepository.mainActivityVisible
@@ -133,6 +180,12 @@ class LockAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         checkAccessibilityTamperOnLeave()
         handler.removeCallbacks(tickRunnable)
+        try { forceStop?.cancel() } catch (_: Exception) {
+        }
+        try { audioFocus?.release() } catch (_: Exception) {
+        }
+        try { MediaControlBridge.updateTargets(null, false, emptySet()) } catch (_: Exception) {
+        }
         scope.cancel()
         try { callMonitor?.stop() } catch (_: Exception) {
         }
@@ -159,12 +212,13 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     private fun checkTamperWindow(event: AccessibilityEvent, pkg: String) {
+        if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
         val className = event.className?.toString()
             ?: try { rootInActiveWindow?.className?.toString() } catch (_: Exception) { null }
             ?: ""
         val texts = collectWindowTexts(event)
         val labels = listOf(
-            try { getString(net.opcontrol.parental.R.string.app_name) } catch (_: Exception) { "Parental OpControl" },
+            try { getString(R.string.app_name) } catch (_: Exception) { "Parental OpControl" },
             AppInventoryReporter.appLabel(this, packageName)
         )
         val detected = TamperGuard.detect(pkg, className, texts, packageName, labels)
@@ -219,22 +273,21 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     private fun updateOverlay(forceReattach: Boolean) {
+        val nowMs = System.currentTimeMillis()
+        if (automatedVisitGuard.isActive(nowMs)) return
         val result = AppRepository.lockResult.value
         val power = getSystemService(PowerManager::class.java)
         val keyguard = getSystemService(KeyguardManager::class.java)
         val interactive = power?.isInteractive ?: true
         val keyguardLocked = keyguard?.isKeyguardLocked == true
         val pkg = currentForegroundPackage()
-        val nowMillis = System.currentTimeMillis()
-        if (nowMillis - lastPhonePackagesTime > 30_000L) refreshPackages()
-
-        if (tamperScreen != RemovalScreen.NONE && AppRepository.isEnrolled()) {
-            overlay?.render(result, pkg, shouldShow = false, forceReattach = forceReattach)
-            blockOverlay?.render(BlockOverlayKind.TAMPER, null, shouldShow = true, forceReattach = forceReattach)
-            lastBlockedIdentity = null
-            return
+        if (nowMs - lastPhonePackagesTime > 30_000L) refreshPackages()
+        val now = Instant.now()
+        val state = AppRepository.adjustedDeviceState(now)
+        val neverBlockedFn: (String) -> Boolean = { candidate ->
+            NeverBlocked.isNeverBlocked(candidate, packageName, phonePackages, homePackages, imePackages)
         }
-
+        val tamperNow = tamperScreen != RemovalScreen.NONE && AppRepository.isEnrolled()
         val allowed = LockOverlayPolicy.isAllowedPackage(
             pkg,
             packageName,
@@ -245,49 +298,220 @@ class LockAccessibilityService : AccessibilityService() {
         )
         val callStatus = callTracker?.status() ?: net.opcontrol.parental.core.CallStatus.IDLE
         val callStepsAside = CallLockPolicy.shouldStepAside(callStatus, pkg, phonePackages)
-        val shouldShow = result?.isLocked == true && interactive && !keyguardLocked && !allowed && !callStepsAside
-        if (shouldShow) {
+        val lockRequested = result?.isLocked == true && interactive && !keyguardLocked && !allowed && !callStepsAside
+        val shouldShowLock = lockRequested && !tamperNow
+
+        val decision: AppBlockDecision = if (!tamperNow && !shouldShowLock && !pkg.isNullOrBlank()) {
+            AppBlockRules.evaluate(state, pkg, now, ZoneId.systemDefault(), neverBlockedFn)
+        } else {
+            AppBlockDecision.ALLOWED
+        }
+        val blockedPkg = if (decision.blocked) pkg else null
+        val forceStopEnabled = AppRepository.deviceState.value?.forceStopBlockedApps != false
+        val snapshot = EnforcementSnapshot(
+            nowMs = nowMs,
+            fullLockVisible = shouldShowLock,
+            foregroundPackage = pkg,
+            blockedPackage = if (!tamperNow && !shouldShowLock) blockedPkg else null,
+            blockedReason = decision.reason,
+            tamperScreen = if (tamperNow) tamperScreen else RemovalScreen.NONE,
+            forceStopEnabled = forceStopEnabled,
+            deviceOwner = deviceOwner?.isDeviceOwner() == true,
+            mediaControlAvailable = MediaControlBridge.isAvailable(),
+            ourPackage = packageName,
+            neverBlocked = neverBlockedFn,
+            stillBlocked = { candidate ->
+                AppBlockRules.evaluate(state, candidate, now, ZoneId.systemDefault(), neverBlockedFn).blocked
+            }
+        )
+        val actions = engine.evaluate(snapshot)
+
+        if (actions.suspendPackages.isNotEmpty()) {
+            actions.suspendPackages.forEach { deviceOwner?.suspendPackage(it) }
+        }
+        if (actions.unsuspendPackages.isNotEmpty()) {
+            actions.unsuspendPackages.forEach { deviceOwner?.unsuspendPackage(it) }
+        }
+        if (actions.requestAudioFocus) audioFocus?.request()
+        if (actions.pauseAllMedia) MediaControlBridge.pauseAll(phonePackages)
+        actions.pauseBlockedMedia?.let { MediaControlBridge.pausePackage(it, phonePackages) }
+        MediaControlBridge.updateTargets(
+            blockedPackage = if (!tamperNow && !shouldShowLock) blockedPkg else null,
+            lockActive = shouldShowLock,
+            phonePackages = phonePackages
+        )
+
+        if (actions.tamperNotification) showBlockedNotification(BlockOverlayKind.TAMPER, null)
+        if (actions.tamperBack) {
+            val ok = performSafely(GLOBAL_ACTION_BACK)
+            if (!ok) tamperFallbackVisible = true
+            handler.postDelayed({ updateOverlay(forceReattach = true) }, TAMPER_BACK_RECHECK_MS)
+        }
+        if (actions.tamperHome) {
+            performSafely(GLOBAL_ACTION_HOME)
+            if (actions.tamperBriefOverlay) {
+                tamperFallbackVisible = false
+                blockOverlay?.render(
+                    BlockOverlayKind.TAMPER,
+                    null,
+                    shouldShow = true,
+                    forceReattach = true,
+                    autoHideMs = BRIEF_OVERLAY_MS
+                )
+            }
+        }
+        if (actions.tamperFallbackOverlay) tamperFallbackVisible = true
+        if (tamperNow && tamperFallbackVisible) {
+            blockOverlay?.render(BlockOverlayKind.TAMPER, null, shouldShow = true, forceReattach = forceReattach)
+        } else if (!tamperNow && !actions.tamperBriefOverlay && tamperFallbackVisible) {
+            tamperFallbackVisible = false
+            blockOverlay?.render(BlockOverlayKind.TAMPER, null, shouldShow = false)
+        }
+
+        if (shouldShowLock) {
             blockOverlay?.render(BlockOverlayKind.APP_BLOCKED, null, shouldShow = false)
-            overlay?.render(result, pkg, true, forceReattach)
+            fallbackBlockedPackage = null
+            lastBlockedIdentity = null
+            overlay?.render(result, pkg, shouldShow = true, forceReattach = forceReattach)
+            return
+        }
+        overlay?.render(result, pkg, shouldShow = false, forceReattach = forceReattach)
+        if (tamperNow) return
+
+        if (blockedPkg == null) {
+            fallbackBlockedPackage = null
             lastBlockedIdentity = null
             return
         }
-        overlay?.render(result, pkg, false, forceReattach)
+        val label = AppInventoryReporter.appLabel(this, blockedPkg)
+        val kind = if (decision.reason == AppBlockReason.TIME_LIMIT) {
+            BlockOverlayKind.TIME_LIMIT
+        } else {
+            BlockOverlayKind.APP_BLOCKED
+        }
+        val identity = AppIdentity.forPackage(blockedPkg)
+        if (lastBlockedIdentity != identity) {
+            lastBlockedIdentity = identity
+            AppRepository.appendBlockEvent(
+                BlockEventDto(
+                    ruleType = "app",
+                    identity = identity,
+                    displayName = label,
+                    occurredUtc = now.toString()
+                )
+            )
+            DeviceSyncManager.kick()
+        }
+        if (actions.showBlockedNotification) showBlockedNotification(kind, label)
+        if (actions.leaveBlockedApp) {
+            val backOk = performSafely(GLOBAL_ACTION_BACK)
+            val homeOk = performSafely(GLOBAL_ACTION_HOME)
+            if (!backOk && !homeOk) {
+                fallbackBlockedPackage = blockedPkg
+                blockOverlay?.render(kind, label, shouldShow = true, forceReattach = true)
+            } else {
+                if (actions.showBriefOverlay) {
+                    blockOverlay?.render(
+                        kind,
+                        label,
+                        shouldShow = true,
+                        forceReattach = true,
+                        autoHideMs = BRIEF_OVERLAY_MS
+                    )
+                }
+                handler.postDelayed({ verifyLeftBlocked(blockedPkg, kind, label) }, LEFT_VERIFY_MS)
+            }
+        }
+        if (actions.startForceStop != null) {
+            startForceStopAutomation(actions.startForceStop, kind, label)
+        } else if (fallbackBlockedPackage == blockedPkg) {
+            blockOverlay?.render(kind, label, shouldShow = true, forceReattach = forceReattach)
+        }
+    }
 
+    private fun verifyLeftBlocked(blockedPkg: String, kind: BlockOverlayKind, label: String?) {
+        try {
+            if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
+            if (forceStop?.isRunning() == true) return
+            if (currentForegroundPackage() != blockedPkg) return
+            val now = Instant.now()
+            val state = AppRepository.adjustedDeviceState(now)
+            val decision = AppBlockRules.evaluate(state, blockedPkg, now, ZoneId.systemDefault()) { candidate ->
+                NeverBlocked.isNeverBlocked(candidate, packageName, phonePackages, homePackages, imePackages)
+            }
+            if (decision.blocked) {
+                fallbackBlockedPackage = blockedPkg
+                blockOverlay?.render(kind, label, shouldShow = true, forceReattach = true)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isStillBlocked(pkg: String): Boolean {
         val now = Instant.now()
         val state = AppRepository.adjustedDeviceState(now)
-        val decision = AppBlockRules.evaluate(
-            state,
-            pkg,
-            now,
-            ZoneId.systemDefault()
-        ) { candidate ->
+        return AppBlockRules.evaluate(state, pkg, now, ZoneId.systemDefault()) { candidate ->
             NeverBlocked.isNeverBlocked(candidate, packageName, phonePackages, homePackages, imePackages)
+        }.blocked
+    }
+
+    private fun startForceStopAutomation(pkg: String, kind: BlockOverlayKind, label: String?) {
+        if (forceStop?.isRunning() == true) return
+        fallbackBlockedPackage = null
+        lastForceStopKind = kind
+        lastForceStopLabel = label
+        blockOverlay?.render(kind, label, shouldShow = true, forceReattach = true)
+        forceStop?.start(pkg)
+    }
+
+    private fun ensureBlockedChannel() {
+        try {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            val localized = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+            val channel = NotificationChannel(
+                BLOCKED_CHANNEL_ID,
+                localized.getString(R.string.blocked_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            manager.createNotificationChannel(channel)
+        } catch (_: Exception) {
         }
-        if (decision.blocked && !pkg.isNullOrBlank()) {
-            val label = AppInventoryReporter.appLabel(this, pkg)
-            val kind = if (decision.reason == AppBlockReason.TIME_LIMIT) {
-                BlockOverlayKind.TIME_LIMIT
-            } else {
-                BlockOverlayKind.APP_BLOCKED
-            }
-            blockOverlay?.render(kind, label, shouldShow = true, forceReattach = forceReattach)
-            val identity = AppIdentity.forPackage(pkg)
-            if (lastBlockedIdentity != identity) {
-                lastBlockedIdentity = identity
-                AppRepository.appendBlockEvent(
-                    BlockEventDto(
-                        ruleType = "app",
-                        identity = identity,
-                        displayName = label,
-                        occurredUtc = now.toString()
-                    )
+    }
+
+    private fun showBlockedNotification(kind: BlockOverlayKind, label: String?) {
+        try {
+            ensureBlockedChannel()
+            val ctx = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+            val text = when (kind) {
+                BlockOverlayKind.APP_BLOCKED -> ctx.getString(R.string.app_blocked_title)
+                BlockOverlayKind.TIME_LIMIT -> ctx.getString(
+                    R.string.app_time_limit_title,
+                    label?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.app_unknown_name)
                 )
-                DeviceSyncManager.kick()
+                BlockOverlayKind.TAMPER -> ctx.getString(R.string.tamper_remove_title)
             }
-        } else {
-            blockOverlay?.render(BlockOverlayKind.APP_BLOCKED, null, shouldShow = false)
-            lastBlockedIdentity = null
+            val launchIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val contentIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingFlags)
+            val notification = Notification.Builder(this, BLOCKED_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(ctx.getString(R.string.app_name))
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent)
+                .build()
+            getSystemService(NotificationManager::class.java)?.notify(BLOCKED_NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun performSafely(action: Int): Boolean {
+        return try {
+            performGlobalAction(action)
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -347,5 +571,14 @@ class LockAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             emptySet()
         }
+    }
+
+    companion object {
+        private const val BLOCKED_CHANNEL_ID = "blocked_apps"
+        private const val BLOCKED_NOTIFICATION_ID = 2001
+        private const val BRIEF_OVERLAY_MS = 2_500L
+        private const val LEFT_VERIFY_MS = 900L
+        private const val TAMPER_BACK_RECHECK_MS = 400L
+        private const val FORCE_STOP_FINISH_MS = 350L
     }
 }

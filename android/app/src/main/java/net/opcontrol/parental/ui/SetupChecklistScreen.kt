@@ -217,6 +217,13 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             buttonText = context.getString(R.string.setup_open_device_admin),
             onOpen = { DeviceSettings.requestDeviceAdmin(context) }
         )
+        SetupItem(
+            title = context.getString(R.string.setup_media_title),
+            body = context.getString(R.string.setup_media_body),
+            done = status.mediaListener,
+            buttonText = context.getString(R.string.setup_open_media),
+            onOpen = { DeviceSettings.openNotificationListenerSettings(context) }
+        )
 
         Spacer(Modifier.height(20.dp))
         Button(

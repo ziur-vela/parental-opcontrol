@@ -70,6 +70,7 @@ public class Device
     public bool NotifyOffline { get; set; } = true;
     public bool NotifyOnline { get; set; }
     public bool ReduceMicrosoftBackgroundConnections { get; set; }
+    public bool ForceStopBlockedApps { get; set; } = true;
     public bool HasCameraLightOrShutter { get; set; }
     public bool DeviceLockActive { get; set; }
     public DateTime? DeviceLockUntilUtc { get; set; }

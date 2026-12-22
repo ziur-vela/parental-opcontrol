@@ -150,6 +150,11 @@ else
                             option++;
                             <label class="dv-opt" title="@L["Devices.ReduceMicrosoftBackgroundHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ReduceMicrosoftBackground"]</span><input type="checkbox" checked="@reduceMicrosoft" @onchange="e => SetReduceMicrosoftAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(reduceMicrosoft ? "on" : "")">@(reduceMicrosoft ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
+                        @if (device.Platform == DevicePlatform.Android && _forceStopBlockedApps.TryGetValue(device.DeviceId, out var forceStopBlocked))
+                        {
+                            option++;
+                            <label class="dv-opt" title="@L["Devices.ForceStopBlockedAppsHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ForceStopBlockedApps"]</span><input type="checkbox" checked="@forceStopBlocked" @onchange="e => SetForceStopBlockedAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(forceStopBlocked ? "on" : "")">@(forceStopBlocked ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                        }
                         <a class="dv-pair" href="/add-device">+ @L["Devices.FmPair"]</a>
                     </div>
                 </div>
@@ -371,6 +376,7 @@ else
     private Dictionary<Guid, bool> _notifyOffline = [];
     private Dictionary<Guid, bool> _notifyOnline = [];
     private Dictionary<Guid, bool> _reduceMicrosoft = [];
+    private Dictionary<Guid, bool> _forceStopBlockedApps = [];
     private Dictionary<Guid, string> _childNames = [];
     private Dictionary<Guid, string?> _timeZoneOverrides = [];
     private Dictionary<Guid, string> _reportedZoneDisplay = [];
@@ -490,6 +496,23 @@ else
         catch (Exception ex) { _error = ex.Message; }
     }
 
+    private async Task SetForceStopBlockedAsync(Guid deviceId, bool enabled)
+    {
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var row = await db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == _familyId);
+            if (row is null) return;
+            row.ForceStopBlockedApps = enabled;
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<LockService>().PublishDeviceStateAsync(_familyId, row.ChildId);
+            _error = null;
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
     private async Task SetTimeZoneAsync(DeviceStatusDto device, string? zoneId)
     {
         try
@@ -568,6 +591,7 @@ else
         _notifyOffline = devices.ToDictionary(d => d.Id, d => d.NotifyOffline);
         _notifyOnline = devices.ToDictionary(d => d.Id, d => d.NotifyOnline);
         _reduceMicrosoft = devices.ToDictionary(d => d.Id, d => d.ReduceMicrosoftBackgroundConnections);
+        _forceStopBlockedApps = devices.ToDictionary(d => d.Id, d => d.ForceStopBlockedApps);
         _timeZoneOverrides = devices.ToDictionary(d => d.Id, d => d.TimeZoneOverrideId);
         _reportedZoneDisplay = devices.ToDictionary(d => d.Id, d => TimeZoneResolver.DisplayName(d.ReportedTimeZoneId ?? d.TimeZoneId));
         _metrics = devices

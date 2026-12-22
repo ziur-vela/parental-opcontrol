@@ -8,6 +8,8 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -43,8 +45,16 @@ class BlockOverlayController(
     private var attached = false
     private var currentKey: String? = null
     private var lastLanguage: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var autoHideRunnable: Runnable? = null
 
-    fun render(kind: BlockOverlayKind, label: String?, shouldShow: Boolean, forceReattach: Boolean = false) {
+    fun render(
+        kind: BlockOverlayKind,
+        label: String?,
+        shouldShow: Boolean,
+        forceReattach: Boolean = false,
+        autoHideMs: Long? = null
+    ) {
         if (!shouldShow) {
             hide()
             return
@@ -65,9 +75,21 @@ class BlockOverlayController(
                 rebuild(kind, label)
             }
         }
+        cancelAutoHide()
+        if (autoHideMs != null && autoHideMs > 0) {
+            val runnable = Runnable { hide() }
+            autoHideRunnable = runnable
+            handler.postDelayed(runnable, autoHideMs)
+        }
+    }
+
+    private fun cancelAutoHide() {
+        autoHideRunnable?.let { handler.removeCallbacks(it) }
+        autoHideRunnable = null
     }
 
     fun hide() {
+        cancelAutoHide()
         if (attached) {
             try {
                 root?.let { windowManager.removeView(it) }

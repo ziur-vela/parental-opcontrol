@@ -111,6 +111,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.CameraNoticeEnabled).HasDefaultValue(true);
             e.Property(x => x.NotifyOffline).HasDefaultValue(true);
             e.Property(x => x.NotifyOnline).HasDefaultValue(false);
+            e.Property(x => x.ForceStopBlockedApps).HasDefaultValue(true);
             e.Property(x => x.ClientLanguage).HasMaxLength(16);
             e.Property(x => x.CredentialHash).HasMaxLength(64);
             e.Property(x => x.ClientVersion).HasMaxLength(40);

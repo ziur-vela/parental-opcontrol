@@ -148,4 +148,14 @@
     <string name="setup_device_admin_body">Helps block uninstall. A child could still deactivate it from Device admin settings, so removing the app should be done by a parent.</string>
     <string name="setup_open_device_admin">Turn on device admin</string>
     <string name="setup_device_admin_explanation">Lets Parental OpControl make removing the app harder for a child. A parent should remove the app.</string>
+    <string name="media_listener_label">Media control for blocked apps</string>
+    <string name="blocked_channel_name">Blocked apps</string>
+    <string name="setup_media_title">Stop media of blocked apps</string>
+    <string name="setup_media_body">Lets Parental OpControl pause music and video from blocked apps, even when they keep playing in the background. Optional but recommended.</string>
+    <string name="setup_open_media">Allow media control</string>
+    <string name="parent_settings_diagnostics">Diagnostics</string>
+    <string name="diagnostics_force_stop">Force stop blocked apps: %1$d ok, %2$d failed</string>
+    <string name="diagnostics_force_stop_last">Last: %1$s · %2$s · %3$s</string>
+    <string name="diagnostics_force_stop_ok">ok</string>
+    <string name="diagnostics_force_stop_failed">failed</string>
 </resources>

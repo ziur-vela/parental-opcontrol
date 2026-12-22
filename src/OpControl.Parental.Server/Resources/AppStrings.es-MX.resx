@@ -1834,4 +1834,9 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Error.LockUntilFuture" xml:space="preserve"><value>Elige una hora en el futuro.</value></data>
   <data name="Error.NoAndroidDevices" xml:space="preserve"><value>Este hijo no tiene dispositivos Android.</value></data>
   <data name="Error.LockTimePast" xml:space="preserve"><value>Elige una hora más tarde hoy.</value></data>
+  <data name="Apps.ForceStopTitle" xml:space="preserve"><value>Forzar detención de apps bloqueadas (Android)</value></data>
+  <data name="Apps.ForceStopHelp" xml:space="preserve"><value>Cuando se abre una app bloqueada, Android abre su página de información detrás del aviso de bloqueo y toca Forzar detención. Desactívalo si el teléfono muestra la página de Ajustes demasiado tiempo.</value></data>
+  <data name="Apps.ForceStopSaved" xml:space="preserve"><value>Ajuste de forzar detención guardado.</value></data>
+  <data name="Devices.ForceStopBlockedApps" xml:space="preserve"><value>Forzar detención de apps bloqueadas</value></data>
+  <data name="Devices.ForceStopBlockedAppsHelp" xml:space="preserve"><value>Solo Android. Cuando se abre una app bloqueada, intenta forzar su detención desde la página de información debajo del aviso de bloqueo. Activado por defecto.</value></data>
 </root>

@@ -868,6 +868,12 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<Guid>("FamilyId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("ForceStopBlockedApps")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+
                     b.Property<bool>("HasCameraLightOrShutter")
                         .HasColumnType("boolean");
 

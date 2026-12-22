@@ -143,7 +143,8 @@ public sealed class LockService
             DevicePinUnlockUntilUtc = device.PinUnlockUntilUtc,
             DevicePinBonusStartUtc = device.PinBonusStartUtc,
             DevicePinBonusUntilUtc = device.PinBonusUntilUtc,
-            DevicePinBonusMinutes = device.PinBonusMinutes
+            DevicePinBonusMinutes = device.PinBonusMinutes,
+            ForceStopBlockedApps = device.ForceStopBlockedApps
         };
     }
 

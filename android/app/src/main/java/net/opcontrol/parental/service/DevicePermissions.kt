@@ -100,6 +100,26 @@ object DevicePermissions {
         return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun hasNotificationListenerAccess(context: Context): Boolean {
+        return try {
+            val expected = ComponentName(context, MediaControlListenerService::class.java)
+            val flatFull = expected.flattenToString()
+            val flatShort = expected.flattenToShortString()
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                "enabled_notification_listeners"
+            ) ?: return false
+            enabled.split(':').any { item ->
+                val trimmed = item.trim()
+                trimmed.equals(flatFull, ignoreCase = true) ||
+                    trimmed.equals(flatShort, ignoreCase = true) ||
+                    ComponentName.unflattenFromString(trimmed) == expected
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isDeviceAdminActive(context: Context): Boolean {
         return try {
             val dpm = context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
@@ -149,7 +169,8 @@ object DevicePermissions {
         val privateDnsHostname: String?,
         val alwaysOnVpn: Boolean,
         val phoneState: Boolean = false,
-        val deviceAdmin: Boolean = false
+        val deviceAdmin: Boolean = false,
+        val mediaListener: Boolean = false
     ) {
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
@@ -181,7 +202,8 @@ object DevicePermissions {
             privateDnsHostname = privateDns.serverName,
             alwaysOnVpn = isAlwaysOnVpnEnabled(context),
             phoneState = hasPhoneStatePermission(context),
-            deviceAdmin = isDeviceAdminActive(context)
+            deviceAdmin = isDeviceAdminActive(context),
+            mediaListener = hasNotificationListenerAccess(context)
         )
     }
 }

@@ -172,7 +172,8 @@ public sealed record DeviceStateDto(
     DateTime? DevicePinUnlockUntilUtc = null,
     DateTime? DevicePinBonusStartUtc = null,
     DateTime? DevicePinBonusUntilUtc = null,
-    int? DevicePinBonusMinutes = null);
+    int? DevicePinBonusMinutes = null,
+    bool ForceStopBlockedApps = true);
 
 public sealed record DailyLimitDto(
     bool Enabled,

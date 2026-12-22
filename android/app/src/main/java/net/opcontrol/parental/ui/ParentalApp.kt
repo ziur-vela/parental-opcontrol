@@ -723,6 +723,50 @@ private fun ParentSettingsScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+        val forceStopStats = AppRepository.forceStopStats()
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = NightSurface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResourceCompat(R.string.parent_settings_diagnostics),
+                    color = NightText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResourceCompat(
+                        R.string.diagnostics_force_stop,
+                        forceStopStats.successCount,
+                        forceStopStats.failureCount
+                    ),
+                    color = NightMuted,
+                    fontSize = 14.sp
+                )
+                if (!forceStopStats.lastPackage.isNullOrBlank() && !forceStopStats.lastOccurredUtc.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResourceCompat(
+                            R.string.diagnostics_force_stop_last,
+                            forceStopStats.lastPackage,
+                            if (forceStopStats.lastSuccess) {
+                                stringResourceCompat(R.string.diagnostics_force_stop_ok)
+                            } else {
+                                stringResourceCompat(R.string.diagnostics_force_stop_failed)
+                            },
+                            forceStopStats.lastOccurredUtc
+                        ),
+                        color = NightMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
         Button(
             onClick = onOpenSetup,
             colors = ButtonDefaults.buttonColors(

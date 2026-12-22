@@ -47,6 +47,20 @@ else
         <div class="alert danger">@_error</div>
     }
 
+    @if (_hasAndroidDevices)
+    {
+        <section class="card">
+            <div class="card-title-row">
+                <h2>@L["Apps.ForceStopTitle"]</h2>
+            </div>
+            <label class="check">
+                <input type="checkbox" checked="@_forceStopBlockedApps" @onchange="e => SetForceStopAsync((bool)(e.Value ?? false))" />
+                @L["Apps.ForceStopTitle"]
+            </label>
+            <p class="muted tiny">@L["Apps.ForceStopHelp"]</p>
+        </section>
+    }
+
     <section class="card">
         <div class="card-title-row">
             <h2>@L["Apps.NewToReview"]</h2>
@@ -328,6 +342,8 @@ else
     private List<AppRow> _installed = [];
     private List<AppRow> _newApps = [];
     private List<AppRow> _filtered = [];
+    private bool _hasAndroidDevices;
+    private bool _forceStopBlockedApps = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -371,7 +387,11 @@ else
         var rulesService = scope.ServiceProvider.GetRequiredService<RuleService>();
         _history = await rulesService.GetHistoryAsync(_familyId, child.Id, 80);
 
-        var devices = await db.Devices.AsNoTracking().Where(d => d.ChildId == child.Id).ToDictionaryAsync(d => d.Id, d => d.Name);
+        var deviceRows = await db.Devices.AsNoTracking().Where(d => d.ChildId == child.Id).ToListAsync();
+        var devices = deviceRows.ToDictionary(d => d.Id, d => d.Name);
+        var androidDevices = deviceRows.Where(d => d.Platform == DevicePlatform.Android).ToList();
+        _hasAndroidDevices = androidDevices.Count > 0;
+        _forceStopBlockedApps = _hasAndroidDevices && androidDevices.All(d => d.ForceStopBlockedApps);
         var rows = await db.InstalledApps.AsNoTracking()
             .Where(a => a.FamilyId == _familyId && a.ChildId == child.Id && a.RemovedUtc == null)
             .OrderByDescending(a => a.LastSeenUtc)
@@ -510,6 +530,29 @@ else
             await rules.AddItemBonusAsync(_familyId, _childId, parentId, "app", identity, minutes);
             await db.SaveChangesAsync();
         }, L["Apps.BonusToast", minutes, name]);
+    }
+
+    private async Task SetForceStopAsync(bool enabled)
+    {
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var devices = await db.Devices
+                .Where(d => d.FamilyId == _familyId && d.ChildId == _childId && d.Platform == DevicePlatform.Android)
+                .ToListAsync();
+            foreach (var device in devices) device.ForceStopBlockedApps = enabled;
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<LockService>().PublishDeviceStateAsync(_familyId, _childId);
+            _error = null;
+            _toast = L["Apps.ForceStopSaved"];
+            _toastError = false;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
     }
 
     private async Task MarkReviewedAsync(ParentalDbContext db, string identity)

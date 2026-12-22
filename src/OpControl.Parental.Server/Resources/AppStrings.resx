@@ -1834,4 +1834,9 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Error.LockUntilFuture" xml:space="preserve"><value>Choose a time in the future.</value></data>
   <data name="Error.NoAndroidDevices" xml:space="preserve"><value>This child has no Android devices.</value></data>
   <data name="Error.LockTimePast" xml:space="preserve"><value>Pick a time later today.</value></data>
+  <data name="Apps.ForceStopTitle" xml:space="preserve"><value>Force stop blocked apps (Android)</value></data>
+  <data name="Apps.ForceStopHelp" xml:space="preserve"><value>When a blocked app is opened, Android opens its App info page behind the block overlay and taps Force stop. Turn this off if the phone shows the Settings page for too long.</value></data>
+  <data name="Apps.ForceStopSaved" xml:space="preserve"><value>Force stop setting saved.</value></data>
+  <data name="Devices.ForceStopBlockedApps" xml:space="preserve"><value>Force stop blocked apps</value></data>
+  <data name="Devices.ForceStopBlockedAppsHelp" xml:space="preserve"><value>Android only. When a blocked app is opened, try to force stop it through the App info page under the block overlay. On by default.</value></data>
 </root>

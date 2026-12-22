@@ -107,7 +107,8 @@ data class DeviceStateDto(
     val devicePinUnlockUntilUtc: String? = null,
     val devicePinBonusStartUtc: String? = null,
     val devicePinBonusUntilUtc: String? = null,
-    val devicePinBonusMinutes: Int? = null
+    val devicePinBonusMinutes: Int? = null,
+    val forceStopBlockedApps: Boolean? = null
 )
 
 data class EnrollRequest(

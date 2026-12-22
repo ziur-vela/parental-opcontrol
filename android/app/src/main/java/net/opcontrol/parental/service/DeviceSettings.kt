@@ -64,6 +64,28 @@ object DeviceSettings {
         }
     }
 
+    fun openNotificationListenerSettings(context: Context) {
+        try {
+            val component = android.content.ComponentName(context, MediaControlListenerService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val detail = Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS").apply {
+                    putExtra("android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME", component.flattenToString())
+                }
+                try {
+                    start(context, detail)
+                    return
+                } catch (_: Exception) {
+                }
+            }
+            start(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                start(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun requestIgnoreBatteryOptimizations(context: Context) {
         try {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {

@@ -148,4 +148,14 @@
     <string name="setup_device_admin_body">Ayuda a bloquear la desinstalación. Un niño aún podría desactivarlo desde los ajustes de Administrador del dispositivo, así que un papá o mamá debería quitar la aplicación.</string>
     <string name="setup_open_device_admin">Activar administrador del dispositivo</string>
     <string name="setup_device_admin_explanation">Permite que Parental OpControl dificulte que un niño quite la aplicación. Un papá o mamá debería quitar la aplicación.</string>
+    <string name="media_listener_label">Control de medios para apps bloqueadas</string>
+    <string name="blocked_channel_name">Apps bloqueadas</string>
+    <string name="setup_media_title">Detener medios de apps bloqueadas</string>
+    <string name="setup_media_body">Permite que Parental OpControl pause música y video de apps bloqueadas, aunque sigan sonando en segundo plano. Es opcional pero recomendado.</string>
+    <string name="setup_open_media">Permitir control de medios</string>
+    <string name="parent_settings_diagnostics">Diagnóstico</string>
+    <string name="diagnostics_force_stop">Forzar detención de apps bloqueadas: %1$d ok, %2$d fallidas</string>
+    <string name="diagnostics_force_stop_last">Última: %1$s · %2$s · %3$s</string>
+    <string name="diagnostics_force_stop_ok">ok</string>
+    <string name="diagnostics_force_stop_failed">falló</string>
 </resources>

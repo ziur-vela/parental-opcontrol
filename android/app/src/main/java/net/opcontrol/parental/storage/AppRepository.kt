@@ -445,8 +445,59 @@ object AppRepository {
             .remove(KEY_VPN_ARMED)
             .remove(KEY_PRIVATE_DNS_HOST)
             .remove(KEY_INVENTORY_HASH)
+            .remove(KEY_FORCE_STOP_OK)
+            .remove(KEY_FORCE_STOP_FAILED)
+            .remove(KEY_FORCE_STOP_LAST_PACKAGE)
+            .remove(KEY_FORCE_STOP_LAST_SUCCESS)
+            .remove(KEY_FORCE_STOP_LAST_UTC)
+            .remove(KEY_FORCE_STOP_LOG)
             .apply()
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    fun recordForceStopResult(packageName: String, success: Boolean, nowUtc: Instant = Instant.now()) {
+        if (!initialized) return
+        val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+        val ok = prefs.getInt(KEY_FORCE_STOP_OK, 0) + if (success) 1 else 0
+        val failed = prefs.getInt(KEY_FORCE_STOP_FAILED, 0) + if (success) 0 else 1
+        val recent = forceStopLog().toMutableList()
+        recent.add(ForceStopLogEntry(nowUtc.toString(), packageName, success))
+        while (recent.size > FORCE_STOP_LOG_MAX) recent.removeAt(0)
+        val encoded = recent.joinToString("\n") { entry ->
+            "${entry.occurredUtc}|${entry.packageName}|${if (entry.success) "1" else "0"}"
+        }
+        prefs.edit()
+            .putInt(KEY_FORCE_STOP_OK, ok)
+            .putInt(KEY_FORCE_STOP_FAILED, failed)
+            .putString(KEY_FORCE_STOP_LAST_PACKAGE, packageName)
+            .putBoolean(KEY_FORCE_STOP_LAST_SUCCESS, success)
+            .putString(KEY_FORCE_STOP_LAST_UTC, nowUtc.toString())
+            .putString(KEY_FORCE_STOP_LOG, encoded)
+            .apply()
+    }
+
+    fun forceStopStats(): ForceStopStats {
+        if (!initialized) return ForceStopStats()
+        val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+        return ForceStopStats(
+            successCount = prefs.getInt(KEY_FORCE_STOP_OK, 0),
+            failureCount = prefs.getInt(KEY_FORCE_STOP_FAILED, 0),
+            lastPackage = prefs.getString(KEY_FORCE_STOP_LAST_PACKAGE, null),
+            lastSuccess = prefs.getBoolean(KEY_FORCE_STOP_LAST_SUCCESS, false),
+            lastOccurredUtc = prefs.getString(KEY_FORCE_STOP_LAST_UTC, null),
+            recent = forceStopLog()
+        )
+    }
+
+    private fun forceStopLog(): List<ForceStopLogEntry> {
+        val raw = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_FORCE_STOP_LOG, "") ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return raw.split('\n').mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size != 3) return@mapNotNull null
+            ForceStopLogEntry(parts[0], parts[1], parts[2] == "1")
+        }
     }
 
     fun batteryPromptDone(): Boolean =
@@ -463,4 +514,26 @@ object AppRepository {
     private const val KEY_VPN_ARMED = "vpn_armed"
     private const val KEY_PRIVATE_DNS_HOST = "last_private_dns_hostname"
     private const val KEY_INVENTORY_HASH = "app_inventory_hash"
+    private const val KEY_FORCE_STOP_OK = "force_stop_ok_count"
+    private const val KEY_FORCE_STOP_FAILED = "force_stop_failed_count"
+    private const val KEY_FORCE_STOP_LAST_PACKAGE = "force_stop_last_package"
+    private const val KEY_FORCE_STOP_LAST_SUCCESS = "force_stop_last_success"
+    private const val KEY_FORCE_STOP_LAST_UTC = "force_stop_last_utc"
+    private const val KEY_FORCE_STOP_LOG = "force_stop_log"
+    private const val FORCE_STOP_LOG_MAX = 10
 }
+
+data class ForceStopLogEntry(
+    val occurredUtc: String,
+    val packageName: String,
+    val success: Boolean
+)
+
+data class ForceStopStats(
+    val successCount: Int = 0,
+    val failureCount: Int = 0,
+    val lastPackage: String? = null,
+    val lastSuccess: Boolean = false,
+    val lastOccurredUtc: String? = null,
+    val recent: List<ForceStopLogEntry> = emptyList()
+)
