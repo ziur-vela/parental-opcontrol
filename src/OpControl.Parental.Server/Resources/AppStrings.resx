@@ -1579,6 +1579,13 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.Battery" xml:space="preserve"><value>Battery</value></data>
   <data name="Devices.Uptime" xml:space="preserve"><value>Uptime</value></data>
   <data name="Devices.Temperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="Devices.TempSourceProcessor" xml:space="preserve"><value>Processor</value></data>
+  <data name="Devices.TempSourceSystem" xml:space="preserve"><value>System</value></data>
+  <data name="Devices.TempSourceBattery" xml:space="preserve"><value>Battery</value></data>
+  <data name="Devices.TempSourceDisk" xml:space="preserve"><value>Disk</value></data>
+  <data name="Devices.TemperatureUnavailable" xml:space="preserve"><value>Not available on this device</value></data>
+  <data name="Devices.TemperatureHot" xml:space="preserve"><value>Hot</value></data>
+  <data name="Devices.GpuUsage" xml:space="preserve"><value>GPU use: {0}%</value></data>
   <data name="Devices.Capacity" xml:space="preserve"><value>{0} / {1} GB</value></data>
   <data name="Devices.BatteryNoBattery" xml:space="preserve"><value>No battery</value></data>
   <data name="Devices.BatteryOnBattery" xml:space="preserve"><value>On battery</value></data>

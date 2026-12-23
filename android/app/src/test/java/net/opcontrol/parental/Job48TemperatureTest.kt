@@ -4,6 +4,7 @@
 package net.opcontrol.parental
 
 import com.google.gson.Gson
+import net.opcontrol.parental.core.DeviceNamePolicy
 import net.opcontrol.parental.core.GpuUsagePolicy
 import net.opcontrol.parental.core.TemperaturePolicy
 import net.opcontrol.parental.core.ThermalZoneTracker
@@ -132,6 +133,18 @@ class Job48TemperatureTest {
         assertTrue(reader.contains("/sys/class/thermal"))
         assertTrue(reader.contains("gpubusy"))
         assertTrue(reader.contains("isCpuZoneType"))
+    }
+
+    @Test
+    fun default_device_name_does_not_repeat_the_maker_already_in_the_model() {
+        assertEquals("Motorola edge 20 pro", DeviceNamePolicy.defaultName("Motorola", "motorola edge 20 pro"))
+        assertEquals("Motorola moto g05", DeviceNamePolicy.defaultName("motorola", "moto g05"))
+        assertEquals("Samsung SM-S921B", DeviceNamePolicy.defaultName("samsung", "SM-S921B"))
+        assertEquals("Motorola", DeviceNamePolicy.defaultName(" motorola ", ""))
+        assertEquals("Pixel 9", DeviceNamePolicy.defaultName("", "Pixel 9"))
+        val root = listOf(File("src/main"), File("android/app/src/main")).first { it.exists() }
+        val app = File(root, "java/net/opcontrol/parental/ui/ParentalApp.kt").readText()
+        assertTrue(app.contains("DeviceNamePolicy.defaultName"))
     }
 
     @Test

@@ -1579,6 +1579,13 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.Battery" xml:space="preserve"><value>Batería</value></data>
   <data name="Devices.Uptime" xml:space="preserve"><value>Tiempo encendido</value></data>
   <data name="Devices.Temperature" xml:space="preserve"><value>Temperatura</value></data>
+  <data name="Devices.TempSourceProcessor" xml:space="preserve"><value>Procesador</value></data>
+  <data name="Devices.TempSourceSystem" xml:space="preserve"><value>Sistema</value></data>
+  <data name="Devices.TempSourceBattery" xml:space="preserve"><value>Batería</value></data>
+  <data name="Devices.TempSourceDisk" xml:space="preserve"><value>Disco</value></data>
+  <data name="Devices.TemperatureUnavailable" xml:space="preserve"><value>No disponible en este dispositivo</value></data>
+  <data name="Devices.TemperatureHot" xml:space="preserve"><value>Caliente</value></data>
+  <data name="Devices.GpuUsage" xml:space="preserve"><value>Uso de GPU: {0}%</value></data>
   <data name="Devices.Capacity" xml:space="preserve"><value>{0} / {1} GB</value></data>
   <data name="Devices.BatteryNoBattery" xml:space="preserve"><value>Sin batería</value></data>
   <data name="Devices.BatteryOnBattery" xml:space="preserve"><value>Con batería</value></data>

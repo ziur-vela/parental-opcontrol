@@ -92,7 +92,6 @@ import net.opcontrol.parental.ui.theme.ParentalTheme
 import java.time.Duration
 import java.time.Instant
 import java.util.Date
-import java.util.Locale
 
 private enum class PinAction { PARENT_AREA, OPEN_SETUP }
 
@@ -158,10 +157,7 @@ private fun EnrollmentScreen(pendingLink: EnrollLink?) {
     var server by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     val defaultDeviceName = remember {
-        val manufacturer = Build.MANUFACTURER.orEmpty().trim()
-            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
-        val model = Build.MODEL.orEmpty().trim()
-        listOf(manufacturer, model).filter { it.isNotEmpty() }.joinToString(" ")
+        net.opcontrol.parental.core.DeviceNamePolicy.defaultName(Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty())
     }
     var deviceName by rememberSaveable { mutableStateOf(defaultDeviceName) }
     var busy by remember { mutableStateOf(false) }
