@@ -627,6 +627,8 @@ public sealed record SummaryVisitDto(string Domain, DateTime VisitedUtc, bool Bl
 
 public sealed record SummaryHistoryDto(string Kind, int? Minutes, DateTime CreatedUtc);
 
+public sealed record SummaryDayUsageDto(string Date, int Day, int Seconds, int LimitMinutes);
+
 /// <summary>Read-only, per-child summary for the child's "My OpControl" window.</summary>
 public sealed record ChildSummaryDto(
     Guid ChildId,
@@ -648,7 +650,8 @@ public sealed record ChildSummaryDto(
     IReadOnlyList<SummaryHistoryDto> History,
     IReadOnlyList<ChildMessageDto> RecentMessages,
     int UnreadMessages,
-    string Theme = "night");
+    string Theme = "night",
+    IReadOnlyList<SummaryDayUsageDto>? Days = null);
 
 public sealed record ParentMessageRequest(
     string Text,

@@ -260,6 +260,12 @@
     <string name="kid_activity_blocked">BLOQUEADO</string>
     <string name="kid_activity_history">Bloqueos y tiempo extra</string>
     <string name="kid_activity_none">No hay nada todavía.</string>
+    <string name="kid_activity_week">Esta semana</string>
+    <string name="kid_activity_days">Tiempo por día</string>
+    <string name="kid_activity_day_limit">%1$s / %2$d min</string>
+    <string name="kid_activity_locked">Bloqueado</string>
+    <string name="kid_activity_unlocked">Desbloqueado</string>
+    <string name="kid_activity_bonus_minutes">+%1$d min extra</string>
     <string name="kid_timer_eyebrow">Temporizador</string>
     <string name="kid_timer_title">Tu temporizador de bloqueo</string>
     <string name="kid_timer_show">Mostrar el temporizador de bloqueo</string>

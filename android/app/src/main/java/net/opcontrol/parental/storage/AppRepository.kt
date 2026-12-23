@@ -561,6 +561,7 @@ object AppRepository {
             }
         }
         UpdateStore.clear(appContext)
+        ChildSummaryStore(appContext).clear()
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
 

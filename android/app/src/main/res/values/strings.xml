@@ -260,6 +260,12 @@
     <string name="kid_activity_blocked">BLOCKED</string>
     <string name="kid_activity_history">Locks and bonus time</string>
     <string name="kid_activity_none">Nothing yet.</string>
+    <string name="kid_activity_week">This week</string>
+    <string name="kid_activity_days">Screen time by day</string>
+    <string name="kid_activity_day_limit">%1$s / %2$d min</string>
+    <string name="kid_activity_locked">Locked</string>
+    <string name="kid_activity_unlocked">Unlocked</string>
+    <string name="kid_activity_bonus_minutes">+%1$d min bonus</string>
     <string name="kid_timer_eyebrow">Timer</string>
     <string name="kid_timer_title">Your lock timer</string>
     <string name="kid_timer_show">Show the lock timer</string>

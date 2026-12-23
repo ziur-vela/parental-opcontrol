@@ -154,11 +154,26 @@ public sealed class ChildSummaryService
             .FirstOrDefaultAsync(s => s.FamilyId == device.FamilyId && s.ChildId == device.ChildId, ct);
         var theme = LunaThemes.Normalize(childLuna?.Theme);
 
-        var localDay = TimeZoneInfo.ConvertTimeFromUtc(now, tz).DayOfWeek;
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(now, tz);
+        var localDay = localNow.DayOfWeek;
         var weekdays = Enumerable.Range(0, 7)
             .Select(day => new SummaryWeekdayDto(day, limit is null ? 0 : MinutesForDay(limit, (DayOfWeek)day)))
             .ToList();
         var todayMinutes = limit is { Enabled: true } ? MinutesForDay(limit, localDay) : 0;
+        var daysSinceMonday = ((int)localDay + 6) % 7;
+        var localWeekStart = DateTime.SpecifyKind(localNow.Date.AddDays(-daysSinceMonday), DateTimeKind.Unspecified);
+        var days = new List<SummaryDayUsageDto>();
+        for (var offset = 0; offset < 7; offset++)
+        {
+            var localDate = localWeekStart.AddDays(offset);
+            var (dayStartUtc, dayEndUtc) = UsageService.LocalDayBounds(tz, DateOnly.FromDateTime(localDate));
+            var daySeconds = intervals
+                .Where(i => i.StartUtc >= dayStartUtc && i.StartUtc < dayEndUtc
+                    && i.CountsTowardLimit && !alwaysAllowed.Contains(i.AppIdentity.Trim()))
+                .Sum(i => i.DurationSeconds);
+            var dayLimit = limit is { Enabled: true } ? MinutesForDay(limit, localDate.DayOfWeek) : 0;
+            days.Add(new SummaryDayUsageDto(localDate.ToString("yyyy-MM-dd"), (int)localDate.DayOfWeek, daySeconds, dayLimit));
+        }
 
         return new ChildSummaryDto(
             child.Id,
@@ -180,7 +195,8 @@ public sealed class ChildSummaryService
             history,
             recentDtos,
             unread,
-            theme);
+            theme,
+            days);
     }
 
     public static DateTime LocalWeekStartUtc(TimeZoneInfo tz, DateTime nowUtc)

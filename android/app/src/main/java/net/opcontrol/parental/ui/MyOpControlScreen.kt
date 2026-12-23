@@ -109,6 +109,8 @@ import net.opcontrol.parental.service.ConnectionService
 import net.opcontrol.parental.service.DevicePermissions
 import net.opcontrol.parental.service.DnsVpnService
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.ChildSummaryDto
+import net.opcontrol.parental.storage.ChildSummaryStore
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.ConnectionUiState
 import net.opcontrol.parental.storage.DeviceStateDto
@@ -116,7 +118,11 @@ import net.opcontrol.parental.storage.ChildMessageDto
 import net.opcontrol.parental.storage.LocalEnrollment
 import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.PinLockoutStore
+import net.opcontrol.parental.storage.SummaryAppUsageDto
+import net.opcontrol.parental.storage.SummaryHistoryDto
+import net.opcontrol.parental.storage.SummaryVisitDto
 import net.opcontrol.parental.storage.TimerPrefs
+import net.opcontrol.parental.sync.ChildSummaryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.ui.theme.LunaBodyFont
 import net.opcontrol.parental.ui.theme.LunaDisplayFont
@@ -126,8 +132,10 @@ import net.opcontrol.parental.ui.theme.lunaColor
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private enum class KidTab { HOME, SCHEDULE, RULES, ACTIVITY, MESSAGES, TIMER }
@@ -161,6 +169,18 @@ fun MyOpControlScreen(
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var setupStatus by remember { mutableStateOf(DevicePermissions.status(context)) }
     var chatScrollRequest by remember { mutableStateOf(0) }
+    val summaryStore = remember { ChildSummaryStore(context) }
+    var childSummary by remember { mutableStateOf(summaryStore.load()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            try {
+                ChildSummaryReporter.fetch(context)?.let { childSummary = it }
+            } catch (_: Exception) {
+            }
+            delay(60_000)
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -322,7 +342,7 @@ fun MyOpControlScreen(
                         )
                         KidTab.SCHEDULE -> ScheduleTab(palette, state, timeFormat)
                         KidTab.RULES -> RulesTab(palette, state, setupStatus)
-                        KidTab.ACTIVITY -> ActivityTab(palette, state, appName = { appDisplayName(state, it) })
+                        KidTab.ACTIVITY -> ActivityTab(palette, state, summary = childSummary, appName = { appDisplayName(state, it) })
                         KidTab.MESSAGES -> Unit
                         KidTab.TIMER -> TimerTab(
                             palette = palette,
@@ -1464,21 +1484,92 @@ private fun RuleGroup(palette: LunaPalette, title: String, items: List<String>) 
 private fun ActivityTab(
     palette: LunaPalette,
     state: DeviceStateDto?,
+    summary: ChildSummaryDto?,
     appName: (String) -> String
 ) {
+    val context = LocalContext.current
+    val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    var week by rememberSaveable { mutableStateOf(false) }
+    val locale = AppLanguage.localeForLanguage(state?.language)
+    val dayFormatter = remember(locale) { DateTimeFormatter.ofPattern("EEE d", locale) }
+    val localFallbackToday = visibleAppUsage(state).map {
+        SummaryAppUsageDto(it.identity, it.displayName, it.usedTodaySeconds)
+    }
+    val apps = if (week) summary?.appsWeek.orEmpty() else (summary?.appsToday ?: localFallbackToday)
+    val visits = summary?.visits.orEmpty()
+    val history = summary?.history.orEmpty()
+    val days = summary?.days.orEmpty()
+    val visitRows = visits
+        .mapNotNull { visit -> visit.domain?.takeIf { it.isNotBlank() }?.let { it to (visit.blocked == true) } }
+        .groupBy({ it.first }, { it.second })
+        .map { (domain, blocked) -> Triple(domain, blocked.size, blocked.any { it }) }
+        .sortedByDescending { it.second }
+        .take(8)
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenTitle(
             palette,
             stringResourceCompat(R.string.kid_activity_eyebrow),
             stringResourceCompat(R.string.kid_activity_title)
         )
-        Text(
-            text = stringResourceCompat(R.string.kid_activity_today),
-            color = palette.accent.lunaColor(),
-            fontFamily = LunaDisplayFont,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp
+        Segmented(
+            palette = palette,
+            current = if (week) "week" else "today",
+            options = listOf(
+                "today" to stringResourceCompat(R.string.kid_activity_today),
+                "week" to stringResourceCompat(R.string.kid_activity_week)
+            ),
+            enabled = true,
+            onSelect = { week = it == "week" }
         )
+
+        if (week && days.isNotEmpty()) {
+            LunaCard(palette) {
+                Column {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_activity_days),
+                        color = palette.text.lunaColor(),
+                        fontFamily = LunaDisplayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    days.forEach { day ->
+                        val label = try {
+                            LocalDate.parse(day.date.orEmpty()).format(dayFormatter)
+                        } catch (_: Exception) {
+                            day.date.orEmpty()
+                        }
+                        val seconds = day.seconds ?: 0
+                        val limit = day.limitMinutes ?: 0
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = palette.text.lunaColor(),
+                                fontFamily = LunaBodyFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = if (limit > 0) {
+                                    stringResourceCompat(R.string.kid_activity_day_limit, formatDuration(seconds), limit)
+                                } else {
+                                    formatDuration(seconds)
+                                },
+                                color = palette.muted.lunaColor(),
+                                fontFamily = LunaBodyFont,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         LunaCard(palette) {
             Column {
                 Text(
@@ -1488,8 +1579,7 @@ private fun ActivityTab(
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
-                val apps = visibleAppUsage(state).sortedByDescending { it.usedTodaySeconds }
-                val total = apps.sumOf { it.usedTodaySeconds }
+                val total = apps.sumOf { it.seconds ?: 0 }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResourceCompat(R.string.kid_activity_total, formatDuration(total)),
@@ -1506,13 +1596,14 @@ private fun ActivityTab(
                         fontSize = 12.sp
                     )
                 }
-                apps.take(8).forEach { app ->
+                apps.sortedByDescending { it.seconds ?: 0 }.take(8).forEach { app ->
+                    val identity = app.identity.orEmpty()
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = app.displayName?.takeIf { it.isNotBlank() } ?: appName(app.identity),
+                            text = app.displayName?.takeIf { it.isNotBlank() } ?: appName(identity),
                             color = palette.text.lunaColor(),
                             fontFamily = LunaBodyFont,
                             fontWeight = FontWeight.SemiBold,
@@ -1522,10 +1613,116 @@ private fun ActivityTab(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = formatDuration(app.usedTodaySeconds),
+                            text = formatDuration(app.seconds ?: 0),
                             color = palette.muted.lunaColor(),
                             fontFamily = LunaBodyFont,
                             fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_activity_websites),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                if (visitRows.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_activity_none),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                visitRows.forEach { (domain, count, blocked) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = domain,
+                            color = palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (count > 1) {
+                            Text(
+                                text = "×$count",
+                                color = palette.muted.lunaColor(),
+                                fontFamily = LunaBodyFont,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                        }
+                        if (blocked) {
+                            Text(
+                                text = stringResourceCompat(R.string.kid_activity_blocked),
+                                color = palette.danger.lunaColor(),
+                                fontFamily = LunaDisplayFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        LunaCard(palette) {
+            Column {
+                Text(
+                    text = stringResourceCompat(R.string.kid_activity_history),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                if (history.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.kid_activity_none),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 12.sp
+                    )
+                }
+                history.take(8).forEach { item: SummaryHistoryDto ->
+                    val label = when (item.kind) {
+                        "bonus" -> stringResourceCompat(R.string.kid_activity_bonus_minutes, item.minutes ?: 0)
+                        "unlocked" -> stringResourceCompat(R.string.kid_activity_unlocked)
+                        "locked" -> stringResourceCompat(R.string.kid_activity_locked)
+                        else -> item.kind.orEmpty()
+                    }
+                    val whenText = net.opcontrol.parental.core.TimeUtils.parseServerInstant(item.createdUtc)
+                        ?.let { timeFormat.format(Date.from(it)) }.orEmpty()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            color = palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = whenText,
+                            color = palette.muted.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontSize = 11.5.sp
                         )
                     }
                 }
