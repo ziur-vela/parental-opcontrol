@@ -4,9 +4,10 @@
 @page "/"
 @attribute [Authorize]
 @rendermode InteractiveServer
-@using OpControl.Parental.Server.Auth
+@using System.Globalization
 @using Microsoft.EntityFrameworkCore
 @using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Auth
 @using OpControl.Parental.Server.Data
 @using OpControl.Parental.Server.Services
 @using OpControl.Parental.Server.Components.Shared
@@ -14,8 +15,11 @@
 @inject IServiceScopeFactory Scopes
 @inject DevicePresenceService Presence
 @inject DashboardEventBus Events
+@inject ReleaseCatalog Releases
 @inject IStringLocalizer<AppStrings> L
 @inject IJSRuntime JS
+@inject ChildSelectionStore Selection
+@implements IAsyncDisposable
 
 <PageTitle>@L["Home.PageTitle"]</PageTitle>
 
@@ -29,340 +33,690 @@ else if (_childId == Guid.Empty)
 }
 else
 {
-    <div class="page-head">
-        <div>
-            <div class="eyebrow">@_familyName</div>
-            <h1>@L[Greeting], @(_parentName ?? L["Home.ParentFallback"])</h1>
-            <p class="muted">@FamilyNow.ToString("dddd, d MMMM", System.Globalization.CultureInfo.CurrentCulture) · @OnlineSummary</p>
+    var status = StatusView;
+    <div class="home-action-row">
+        <div class="home-action-group">
+            <span class="cap">@L["Home.ActingOn"]</span>
+            <div><span class="home-target-chip">@TargetLabel</span></div>
         </div>
-        <div class="button-row">
-            <a class="btn btn-ghost" href="/screen-time">@L["Nav.ScreenTime"]</a>
-            <a class="btn btn-ghost" href="/schedules">@L["Nav.Schedules"]</a>
-            <a class="btn btn-ghost" href="/add-device">@L["Nav.AddDevice"]</a>
-        </div>
+        @if (_canLock)
+        {
+            <div class="home-action-group">
+                <span class="cap">@L["Home.Screen"]</span>
+                <div class="button-row">
+                    <button type="button" class="btn" disabled="@_busy" @onclick="LockAsync">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11" /></svg>
+                        @L["Home.Lock"]
+                    </button>
+                    <button type="button" class="btn @(TargetLocked ? "btn-primary" : "")" disabled="@_busy" @onclick="UnlockAsync">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1" /></svg>
+                        @L["Home.Unlock"]
+                    </button>
+                    <button type="button" class="btn" disabled="@(_busy || !FocusAvailable)" title="@FocusHint" aria-describedby="home-focus-hint" @onclick="OpenFocusDialog">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-5a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h5z" /></svg>
+                        @L["Home.FocusLock"]
+                    </button>
+                    @if (_canManageDevices)
+                    {
+                        <div class="home-more-wrap">
+                            <button type="button" class="btn" disabled="@(!CanUsePowerMenu)" title="@PowerMenuTitle"
+                                    aria-haspopup="menu" aria-expanded="@(_powerMenuOpen ? "true" : "false")"
+                                    @onclick="TogglePowerMenu">
+                                @L["Home.More"] ▾
+                            </button>
+                            @if (_powerMenuOpen && CanUsePowerMenu)
+                            {
+                                <div class="home-more-menu" role="menu">
+                                    @foreach (var action in PowerOptions())
+                                    {
+                                        var chosen = action;
+                                        <button type="button" class="home-more-item" role="menuitem" @onclick="() => OpenPowerConfirm(chosen)">
+                                            @PowerActionLabel(chosen)
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <span class="home-scope-hint" id="home-focus-hint">@FocusHint</span>
+            </div>
+            <div class="home-action-group">
+                <span class="cap">@L["Home.BonusTime"]</span>
+                <div class="button-row">
+                    <button type="button" class="btn" disabled="@_busy" @onclick="() => ApplyBonusAsync(15)">@L["Home.Bonus15"]</button>
+                    <button type="button" class="btn" disabled="@_busy" @onclick="() => ApplyBonusAsync(30)">@L["Home.Bonus30"]</button>
+                    <button type="button" class="btn" disabled="@_busy" @onclick="() => ApplyBonusAsync(60)">@L["Home.Bonus60"]</button>
+                    <button type="button" class="btn" disabled="@_busy" @onclick="OpenBonusDialog">@L["Home.Custom"]</button>
+                </div>
+            </div>
+        }
+        @if (_canMessage)
+        {
+            <div class="home-action-group">
+                <span class="cap">@L["Home.SaySomething"]</span>
+                <div class="button-row">
+                    <button type="button" class="btn" @onclick="OpenQuickChatAsync" aria-haspopup="dialog">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
+                        @L["Home.QuickMessage"]
+                    </button>
+                </div>
+            </div>
+        }
+        @if (_canRemote || (_canLocation && TargetHasPhone))
+        {
+            <div class="home-action-group home-action-look">
+                <span class="cap">@L["Home.LookIn"]</span>
+                <div class="button-row">
+                    @if (_canRemote)
+                    {
+                        <a class="btn" href="@LiveViewHref">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /></svg>
+                            @L["Home.LiveView"]
+                        </a>
+                    }
+                    @if (_canLocation && TargetHasPhone)
+                    {
+                        <a class="btn" href="/location">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" /></svg>
+                            @L["Home.Location"]
+                        </a>
+                    }
+                </div>
+            </div>
+        }
     </div>
 
     @if (!string.IsNullOrEmpty(_error))
     {
-        <div class="alert danger">@_error</div>
+        <div class="alert danger" role="alert">@_error</div>
+    }
+    @if (!string.IsNullOrEmpty(_success))
+    {
+        <div class="alert ok" role="status" aria-live="polite">@_success</div>
+    }
+    @if (_busy)
+    {
+        <div class="muted small" role="status" aria-live="polite">@L["Home.Working"]</div>
     }
 
-    <div class="fm-split">
-        @* Left list: the child's devices, like the item list in the mockup *@
-        <aside class="fm-list" aria-label="@L["Nav.Devices"]">
-            <div class="fm-list-head"><span>@L["Nav.Devices"]</span><span>@OnlineOfTotal</span></div>
-            @foreach (var device in _devices)
-            {
-                var phone = device.Platform.ToString().Contains("Android", StringComparison.OrdinalIgnoreCase);
-                var homeMetrics = _deviceMetrics.GetValueOrDefault(device.DeviceId);
-                <a class="fm-row @(device.Online ? "" : "dim")" href="/devices" title="@PlatformName(device.Platform) · @LastSeen(device.LastSeenUtc)">
-                    <span class="fm-row-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="@(phone ? "M7 2h10v20H7zM11 18h2" : "M5 5h14v10H5zM2 19h20")" /></svg></span>
-                    <span class="fm-row-name">@device.Name</span>
-                    @if (homeMetrics is not null)
-                    {
-                        <span class="fm-row-metrics muted tiny">@HomeMetricsText(homeMetrics)</span>
-                    }
-                    @if (IsDeviceLockActive(device))
-                    {
-                        <span class="lock-badge @(IsFocusLock(device) ? "focus" : "")" title="@DeviceLockBadgeTitle(device)">@DeviceLockBadge(device)</span>
-                    }
-                    else if (device.ScheduleLocked)
-                    {
-                        <span class="lock-badge schedule" title="@ScheduleBadgeTitle(device)">@L["Home.LockBadgeSchedule"]</span>
-                    }
-                    <span class="status-dot @(device.Online ? "online" : "offline")"></span>
-                </a>
-            }
-            @if (_devices.Count == 0)
-            {
-                <p class="muted small">@L["Home.NoDevicesEnrolled"]</p>
-            }
-            <a class="fm-row add" href="/add-device">
-                <span class="fm-row-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></span>
-                <span class="fm-row-name">@L["Nav.AddDevice"]</span>
-            </a>
-            <div class="fm-list-foot muted tiny">@DeviceSummary</div>
-        </aside>
-
-        <div class="fm-main">
-            @* Detail card: the child, with the day's numbers in the dark box *@
-            <section class="fm-detail">
-                <div class="fm-detail-body">
-                    <div class="fm-badge" aria-hidden="true">@Initials(_childName)</div>
-                    <div class="fm-detail-text">
-                        <h2 class="fm-title">@_childName</h2>
-                        <div class="fm-kind">@(_isOnline ? L["Common.Online"] : L["Common.Offline"]) · @(_state?.IsLocked == true ? L["Common.Locked"] : L["Common.Unlocked"])</div>
-                        <p class="fm-ruled">@StateHeadline. @ReasonText @(_canView ? RemainingText : "")</p>
-                        @if (_canMessage)
+    <div class="home-columns">
+        <section class="home-left">
+            <div class="home-device-strip">
+                <div class="home-device-intro">
+                    <span class="cap">@L["Home.ChildDevices", _childName]</span>
+                    <p>@L["Home.ClickOneDevice"]</p>
+                    <button type="button" class="btn @(_targetAll ? "btn-primary" : "")" aria-pressed="@(_targetAll ? "true" : "false")" @onclick="PickAll">@L["Home.PickAll"]</button>
+                </div>
+                @if (_devices.Count == 0)
+                {
+                    <p class="muted small">@L["Home.NoDevicesEnrolled"]</p>
+                }
+                else
+                {
+                    <div class="home-devices" role="group" aria-label="@L["Home.ChildDevices", _childName]">
+                        @foreach (var device in _devices)
                         {
-                            <div class="qc-home-actions">
-                                <button type="button" class="btn btn-accent qc-home-msg" @onclick="OpenQuickChatAsync"
-                                        aria-haspopup="dialog">
-                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                         stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M4 5h16v11H10l-5 4v-4H4z" />
-                                    </svg>
-                                    <span>@L["Home.MessageChild"]</span>
-                                    @if (_childUnread > 0)
-                                    {
-                                        <span class="qc-badge">@_childUnread</span>
-                                    }
-                                </button>
-                            </div>
+                            var selected = !_targetAll && device.Id == _selectedDeviceId;
+                            <button type="button" class="home-device @(device.IsPhone ? "phone" : "laptop")" @key="DeviceKey(device.Id)"
+                                    aria-pressed="@(selected ? "true" : "false")" @onclick="() => SelectDevice(device.Id)">
+                                <div class="home-device-screen" aria-hidden="true">
+                                    <div class="home-device-screen-inner" style="@BackgroundStyle(DeviceScreenColor(device))">@DeviceScreenText(device)</div>
+                                </div>
+                                <div class="home-device-stand" aria-hidden="true"></div>
+                                <span class="home-device-label">
+                                    <span class="home-device-check" aria-hidden="true">
+                                        @if (selected)
+                                        {
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5 11-11" /></svg>
+                                        }
+                                    </span>
+                                    <span class="home-device-namebox">
+                                        <b><span class="home-device-dot @DeviceDotClass(device)"></span>@device.Name</b>
+                                        <span class="home-device-state">@DeviceStateLine(device)</span>
+                                    </span>
+                                </span>
+                            </button>
                         }
                     </div>
-                </div>
-                @if (_canView)
-                {
-                    <div class="fm-stats">
-                        <a href="/screen-time"><span class="fm-dot @(ScreenPercent() >= 90 ? "bad" : ScreenPercent() >= 70 ? "warn" : "")"></span>@L["Home.ScreenTimeToday"]<b>@FormatDuration(_usedTodaySeconds)</b></a>
-                        <a href="/devices"><span class="fm-dot @(_devices.Any(d => d.Online) ? "" : "warn")"></span>@L["Home.DevicesOnline"]<b>@OnlineOfTotal</b></a>
-                        <a href="/websites"><span class="fm-dot @(_blockedAttempts > 0 ? "bad" : "")"></span>@L["Home.BlockedAttempts"]<b>@_blockedAttempts</b></a>
-                        <a href="/schedules"><span class="fm-dot warn"></span>@L["Home.NextSchedule"]<b>@NextScheduleTime</b></a>
-                    </div>
                 }
-            </section>
+            </div>
 
-            <div class="fm-lower">
-                @* Control panel: screen time, lock state and quick actions *@
-                <section class="fm-panel">
-                    <div class="fm-panel-tab">@L["Home.FmAppliesTo", _childName]</div>
-                    @if (_canView)
-                    {
-                        <div class="screen-time-block">
-                            <div class="card-title-row">
-                                <div class="eyebrow">@L["Nav.ScreenTime"]</div>
-                                <div class="muted small">@FormatDuration(_usedTodaySeconds) / @(_limitMinutes > 0 ? L["Common.Minutes", _limitMinutes] : L["Home.NoLimit"])</div>
-                            </div>
-                            <div class="progress-track large">
-                                <div class="progress-fill" style="width:@ScreenPercent()%"></div>
-                            </div>
+            @if (_canView)
+            {
+                <div class="home-status-card">
+                    <div class="home-status-main">
+                        <span class="cap">@L["Home.TimeLeftCap", _childName]</span>
+                        <div class="home-status-big @(status.State == HomeStatusState.FreeTime ? "" : "small")">@status.Big</div>
+                        <div class="home-status-state">
+                            <span class="home-status-dot @ToneClass(status.Tone)"></span>
+                            @status.Subtitle
                         </div>
-                    }
-                    <div class="lock-banner @(_state?.IsLocked == true ? "locked" : "unlocked")">
-                        <span>@StateHeadline</span>
-                        <span class="muted tiny">@ReasonText</span>
                     </div>
-                    @if (_canLock)
+                    <div class="home-status-barwrap">
+                        <div class="home-status-topline">
+                            <span>@L["Home.UsedText", Compact(_usedTodaySeconds)]</span>
+                            <span>@(HasLimit ? L["Home.DailyLimitAll", Compact(_limitMinutes * 60)] : L["Home.NoLimit"])</span>
+                        </div>
+                        <div class="home-status-bar" role="img" aria-label="@StatusBarAria">
+                            @foreach (var segment in StatusSegments)
+                            {
+                                <div class="home-status-seg" style="@SegmentStyle(segment)"></div>
+                            }
+                        </div>
+                        <div class="home-status-legend">
+                            <span class="home-status-legend-items">
+                                @foreach (var segment in StatusSegments)
+                                {
+                                    <span class="home-status-legend-item">
+                                        <span class="home-status-swatch" style="@BackgroundStyle(segment.Color)"></span>@segment.Name @Compact(segment.Seconds)
+                                    </span>
+                                }
+                                @if (HasLimit)
+                                {
+                                    <span class="home-status-legend-item"><span class="home-status-swatch left"></span>@L["Home.Left"]</span>
+                                }
+                            </span>
+                            <span class="home-status-next">@L["Home.NextLockLabel"] <b>@NextLockValue(status)</b></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="home-used">
+                    <div class="home-used-head">
+                        <h2>@L["Home.MostUsed"]</h2>
+                        <span class="home-used-sub">@(_targetAll ? L["Home.MostUsedAll"] : L["Home.MostUsedOnDevice"])</span>
+                        <a class="home-used-link" href="/activity">@L["Home.SeeAllActivity"]</a>
+                    </div>
+                    @if (MostUsed.Count == 0)
                     {
-                        <div class="button-row">
-                            <button class="btn btn-primary" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Lock)">@L["Home.LockAll"]</button>
-                            <button class="btn btn-accent" disabled="@_busy" title="@L["Home.BonusAllTitle"].Value" @onclick="() => ApplyAsync(LockAction.Bonus, 15)">@L["Home.Bonus15"]</button>
-                            <button class="btn btn-accent" disabled="@_busy" title="@L["Home.BonusAllTitle"].Value" @onclick="() => ApplyAsync(LockAction.Bonus, 30)">@L["Home.Bonus30"]</button>
-                            <button class="btn btn-ghost" disabled="@_busy" @onclick="() => ApplyAsync(LockAction.Unlock)">@L["Home.UnlockAll"]</button>
-                            <a class="btn btn-ghost" href="/screen-time">@L["Home.OpenProfile"]</a>
-                        </div>
-                        <div class="focus-controls">
-                            <div class="focus-head">
-                                <span class="eyebrow">@L["Home.FocusMode"]</span>
-                                @if (FocusActive)
-                                {
-                                    <span class="pill-soft">@FocusStatusText</span>
-                                }
-                            </div>
-                            <div class="button-row">
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartFocusAsync(30)">@L["Home.Focus30"]</button>
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartFocusAsync(60)">@L["Home.Focus1h"]</button>
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartFocusAsync(120)">@L["Home.Focus2h"]</button>
-                                <input type="time" aria-label="@L["Home.PickTime"]" value="@_focusTime" @onchange="e => _focusTime = e.Value?.ToString() ?? string.Empty" />
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="StartFocusUntilTimeAsync">@L["Home.FocusUntil"]</button>
-                                <button class="btn btn-primary" disabled="@_busy" @onclick="() => StartFocusAsync(null)">@L["Home.FocusUntilUnlocked"]</button>
-                                @if (FocusActive)
-                                {
-                                    <button class="btn btn-ghost" disabled="@_busy" @onclick="EndFocusAsync">@L["Home.EndFocus"]</button>
-                                }
-                            </div>
-                        </div>
-                        <div class="muted tiny">@(_hasPin ? L["Home.PinIsSet"] : L["Home.PinNotSet"]) <a href="/pin">@(_hasPin ? L["Home.ChangePin"] : L["Home.SetPin"])</a></div>
+                        <p class="muted small">@L["Home.NoUsageToday"]</p>
                     }
                     else
                     {
-                        <div class="muted tiny">@L["Home.NoLockPermission"]</div>
+                        var maxUsed = Math.Max(1, MostUsed.Max(row => row.Seconds));
+                        @foreach (var row in MostUsed)
+                        {
+                            <div class="home-used-row" @key="row.KindKey + row.Name">
+                                <div class="home-used-name">
+                                    <b>@row.Name</b>
+                                    <div class="home-used-kind">@L[row.KindKey]</div>
+                                </div>
+                                <div class="home-used-track">
+                                    <div class="home-used-fill" style="@WidthStyle(Math.Max(2, row.Seconds * 100.0 / maxUsed))"></div>
+                                </div>
+                                <div class="home-used-sec">@Compact(row.Seconds)</div>
+                            </div>
+                        }
                     }
-                </section>
-
-                @* State and today's counts *@
-                <div class="fm-side">
-                    <div class="fm-state"><span>@L["Home.FmState"]</span><span class="fm-state-pill @(_state?.IsLocked == true ? "bad" : "")">@(_state?.IsLocked == true ? L["Common.Locked"] : L["Common.Unlocked"])</span></div>
-                    <div class="fm-counts">
-                        <div class="fm-counts-title">@L["Home.FmToday"]</div>
-                        <div class="fm-count-row"><span>@L["Home.TopAppToday"]</span><span>@(_topApps.FirstOrDefault()?.DisplayName ?? L["Home.NoUsageYet"])</span></div>
-                        <div class="fm-count-row"><span>@L["Home.AlwaysBlocked"]</span><span>@AlwaysBlockedCounts</span></div>
-                        <div class="fm-count-row"><span>@L["Nav.Alerts"]</span><span>@_alerts.Count</span></div>
-                        @if (_canLocation)
-                        {
-                            <a class="fm-count-row" href="/location" style="color:inherit;text-decoration:none"><span>@L["Nav.Location"]</span><span>@_locationText</span></a>
-                        }
-                    </div>
                 </div>
+            }
+        </section>
 
-                @* Today's alerts, in the pop-out panel *@
-                <section class="fm-pop">
-                    <div class="fm-pop-star" aria-hidden="true">✱</div>
-                    <div class="fm-pop-body">
-                        <div class="fm-pop-head"><span>@L["Home.TodaysAlerts"]</span><a class="ghost-btn" href="/alerts">@L["Home.ViewAll"]</a></div>
-                        @if (_alerts.Count == 0)
-                        {
-                            <p class="muted small">@L["Home.NoAlertsToday"]</p>
-                        }
-                        @foreach (var alert in _alerts.Take(4))
-                        {
-                            <a class="fm-alert" href="/alerts">
-                                <span class="timeline-icon @Tone(alert.Type)">@Icon(alert.Type)</span>
-                                <span class="fm-alert-main"><span class="fm-alert-title">@AlertTitle(alert)</span><span class="muted tiny">@AlertDetail(alert)</span></span>
-                                <span class="fm-alert-time">@FormatLocal(alert.CreatedUtc)</span>
-                            </a>
-                        }
+        <aside class="home-aside">
+            @if (_canMessage && _unreadMessage is { } unread)
+            {
+                <div class="home-card message-card">
+                    <div class="home-card-head">
+                        <span class="cap">@L["Home.NewMessage"]</span>
+                        <span class="muted">@FormatLocalTime(unread.CreatedUtc)</span>
                     </div>
-                </section>
-            </div>
-        </div>
+                    <div class="home-message-text">@($"{_childName}: {unread.Text}")</div>
+                    @if (unread.CanAnswerMoreTime && _canLock)
+                    {
+                        <div class="home-message-actions">
+                            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => AnswerMoreTimeAsync(15)">@L["Home.Bonus15"]</button>
+                            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => AnswerMoreTimeAsync(30)">@L["Home.Bonus30"]</button>
+                        </div>
+                    }
+                    <a class="home-message-open" href="@($"/messages?child={_childId}")">@L["Home.OpenInMessages"]</a>
+                </div>
+            }
+
+            @foreach (var device in StatusDevices())
+            {
+                <div class="home-card soft" @key="StatusKey(device.Id)">
+                    <div class="home-card-head">
+                        <span class="cap">@L["Home.DeviceStatusTitle", device.Name]</span>
+                        <span class="muted">@UpdateLine(device)</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(device.UpdateStatus) && !string.IsNullOrWhiteSpace(device.UpdateDetail))
+                    {
+                        <div class="muted tiny">@device.UpdateDetail</div>
+                    }
+                    @if (!device.Online)
+                    {
+                        <div class="alert">@OfflineLine(device)</div>
+                        @if (device.HasMetrics && device.MetricsUpdatedUtc is { } reported)
+                        {
+                            <div class="muted tiny">@L["Home.LastReported", AgeText(reported)]</div>
+                        }
+                    }
+                    else if (!device.HasMetrics)
+                    {
+                        <div class="muted small">@L["Devices.WaitingForMetrics"]</div>
+                    }
+                    else if (_canView || _canManageDevices)
+                    {
+                        <div class="home-metrics">
+                            @foreach (var metric in MetricsFor(device))
+                            {
+                                <div class="home-metric">
+                                    <div class="home-metric-top"><span>@metric.Label</span><b>@metric.Value</b></div>
+                                    <div class="home-metric-bar">
+                                        <div class="home-metric-fill @metric.Tone" style="@WidthStyle(metric.Percent)"></div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        @if (device.MetricsUpdatedUtc is { } metricsUpdated && DateTime.UtcNow - metricsUpdated > TimeSpan.FromMinutes(1))
+                        {
+                            <div class="muted tiny">@L["Home.LastReported", AgeText(metricsUpdated)]</div>
+                        }
+                    }
+                </div>
+            }
+
+            @if (_canLocation)
+            {
+                @foreach (var card in VisibleLocationCards())
+                {
+                    <div class="home-card" @key="LocationKey(card.DeviceId)">
+                        <div class="home-card-head">
+                            <span class="cap">@L["Home.LastKnownPlace"]</span>
+                            <span class="muted">@card.DeviceName</span>
+                        </div>
+                        <div class="home-location-line @(card.Stale ? "muted" : "")">@card.Text</div>
+                        <a class="home-message-open" href="/location">@L["Home.LocationLink"]</a>
+                    </div>
+                }
+            }
+
+            @if (_canView)
+            {
+                <div class="home-card">
+                    <div class="home-card-head">
+                        <span class="cap">@L["Home.TodaysLog"]</span>
+                        <a class="home-used-link" href="/activity">@L["Home.SeeAllActivity"]</a>
+                    </div>
+                    @{ var logRows = VisibleLog().Take(5).ToList(); }
+                    @if (logRows.Count == 0)
+                    {
+                        <p class="home-log-empty">@L["Home.LogEmpty"]</p>
+                    }
+                    else
+                    {
+                        <div class="home-log-lines">
+                            @foreach (var row in logRows)
+                            {
+                                <div class="home-log-line" @key="row.WhenUtc.Ticks + row.Text">
+                                    <span class="home-log-time">@FormatLocalTime(row.WhenUtc)</span>
+                                    <span class="home-log-text">@row.Text</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </aside>
     </div>
+}
 
-    @* Bottom strips, like "INSTALLED ON" in the mockup *@
-    <section class="fm-strip">
-        <div class="fm-strip-title"><span>/ @L["Home.TodaysSchedule"]:</span><a class="ghost-btn" href="/schedules">@L["Home.AllSchedules"]</a></div>
-        <div class="schedule-bar">
-            @foreach (var segment in _scheduleSegments)
+@if (_showFocusDialog)
+{
+    <div class="modal-backdrop" @onclick="CloseDialogs">
+        <section class="card modal" role="dialog" aria-modal="true" aria-labelledby="home-focus-title" @onclick:stopPropagation="true">
+            <div class="card-title-row">
+                <h2 id="home-focus-title">@L["Home.FocusLock"]</h2>
+                <button type="button" class="icon-btn" @onclick="CloseDialogs" aria-label="@L["Home.Close"]">×</button>
+            </div>
+            <p class="muted small">@FocusHint</p>
+            <div class="button-row">
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => StartFocusAsync(30)">@L["Home.Focus30"]</button>
+                <button type="button" class="btn" disabled="@_busy" @onclick="() => StartFocusAsync(60)">@L["Home.Focus1h"]</button>
+                <button type="button" class="btn" disabled="@_busy" @onclick="() => StartFocusAsync(120)">@L["Home.Focus2h"]</button>
+                <button type="button" class="btn" disabled="@_busy" @onclick="() => StartFocusAsync(null)">@L["Home.FocusUntilUnlocked"]</button>
+            </div>
+            <div class="button-row">
+                <input type="time" aria-label="@L["Home.PickTime"]" value="@_focusTime" @onchange="e => _focusTime = e.Value?.ToString() ?? string.Empty" />
+                <button type="button" class="btn" disabled="@_busy" @onclick="StartFocusUntilTimeAsync">@L["Home.FocusUntil"]</button>
+                @if (FocusActive)
+                {
+                    <button type="button" class="btn btn-danger" disabled="@_busy" @onclick="EndFocusAsync">@L["Home.EndFocus"]</button>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(_dialogError))
             {
-                <div class="schedule-segment" style="left:@segment.Left%;width:@segment.Width%" title="@segment.Label">@segment.Label</div>
+                <div class="alert danger" role="alert">@_dialogError</div>
             }
-            <div class="schedule-now" style="left:@NowPercent()%"></div>
-        </div>
-        <div class="schedule-ticks">
-            <span>@TickLabel(0)</span><span>@TickLabel(6)</span><span>@TickLabel(12)</span><span>@TickLabel(18)</span><span>@TickLabel(0)</span>
-        </div>
-    </section>
+        </section>
+    </div>
+}
 
-    <section class="fm-strip">
-        <div class="fm-strip-title"><span>/ @L["Home.TopAppsToday"]:</span><a class="ghost-btn" href="/screen-time">@L["Home.Report"]</a></div>
-        <div class="fm-slots">
-            <span class="fm-hatch" aria-hidden="true"></span>
-            @if (_topApps.Count == 0)
+@if (_showBonusDialog)
+{
+    <div class="modal-backdrop" @onclick="CloseDialogs">
+        <section class="card modal" role="dialog" aria-modal="true" aria-labelledby="home-bonus-title" @onclick:stopPropagation="true">
+            <div class="card-title-row">
+                <h2 id="home-bonus-title">@L["Home.BonusCustomTitle"]</h2>
+                <button type="button" class="icon-btn" @onclick="CloseDialogs" aria-label="@L["Home.Close"]">×</button>
+            </div>
+            <label class="field">
+                <span>@L["Home.BonusCustomLabel"]</span>
+                <input type="number" min="1" max="1440" @bind="_bonusCustom" />
+            </label>
+            @if (!string.IsNullOrEmpty(_dialogError))
             {
-                <span class="muted small">@L["Home.NoUsageToday"]</span>
+                <div class="alert danger" role="alert">@_dialogError</div>
             }
-            @{ var slot = 0; }
-            @foreach (var app in _topApps)
+            <div class="button-row">
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="ApplyCustomBonusAsync">@L["Home.BonusCustomTitle"]</button>
+                <button type="button" class="btn" @onclick="CloseDialogs">@L["Common.Cancel"]</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (_powerConfirm is { } confirm)
+{
+    <div class="modal-backdrop" @onclick="CloseDialogs">
+        <section class="card modal" role="dialog" aria-modal="true" aria-labelledby="home-power-title" @onclick:stopPropagation="true">
+            <div class="card-title-row">
+                <h2 id="home-power-title">@PowerConfirmTitle(confirm)</h2>
+                <button type="button" class="icon-btn" @onclick="CloseDialogs" aria-label="@L["Home.Close"]">×</button>
+            </div>
+            <p class="muted">@PowerConfirmHelp(confirm.Action)</p>
+            @if (!string.IsNullOrEmpty(_dialogError))
             {
-                slot++;
-                <div class="fm-slot">
-                    <span class="fm-slot-num">@slot.ToString("00")</span>
-                    <div class="fm-slot-main">
-                        <div class="fm-slot-name">@app.DisplayName</div>
-                        <div class="usage-track"><div class="usage-fill" style="width:@TopAppPercent(app.Seconds)%"></div></div>
-                        <div class="fm-slot-meta">@FormatDuration(app.Seconds)</div>
-                    </div>
-                </div>
+                <div class="alert danger" role="alert">@_dialogError</div>
             }
-            <span class="fm-hatch" aria-hidden="true"></span>
-        </div>
-    </section>
+            <div class="button-row">
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="ConfirmPowerAsync">@L["Devices.PowerConfirm"]</button>
+                <button type="button" class="btn" @onclick="CloseDialogs">@L["Common.Cancel"]</button>
+            </div>
+        </section>
+    </div>
 }
 
 @code {
-    private sealed record AppRow(string DisplayName, int Seconds);
-    private sealed record Segment(double Left, double Width, string Label);
-    private sealed record HomeMetricsView(int RamPercent, int DiskFreePercent, int? BatteryPercent, string? ConnectionType);
+    private sealed record DeviceRow(
+        Guid Id,
+        string Name,
+        DevicePlatform Platform,
+        bool Online,
+        DateTime? LastSeenUtc,
+        string? ClientVersion,
+        bool DeviceLockActive,
+        DateTime? DeviceLockUntilUtc,
+        string? DeviceLockKind,
+        Guid? DeviceLockSetByParentId,
+        bool DeviceLockSuspended,
+        DateTime? DeviceLockSuspendedUntilUtc,
+        DateTime? PinBonusUntilUtc,
+        int? PinBonusMinutes,
+        DateTime? PinUnlockUntilUtc,
+        bool ScheduleLocked,
+        string? ScheduleName,
+        DateTime? ScheduleEndsUtc,
+        int UsedTodaySeconds,
+        string? ActiveApp,
+        int? BatteryPercent,
+        BatteryPowerState? BatteryState,
+        int? CpuPercent,
+        int RamPercent,
+        int DiskUsedPercent,
+        string? ConnectionType,
+        DateTime? MetricsUpdatedUtc,
+        string? UpdateStatus,
+        string? UpdateTargetVersion,
+        string? UpdateDetail)
+    {
+        public bool HasMetrics => MetricsUpdatedUtc is not null;
+        public bool IsPhone => Platform == DevicePlatform.Android;
+        public bool IsComputer => Platform != DevicePlatform.Android;
+    }
+
+    private sealed record UsedRow(string Name, string KindKey, int Seconds);
+    private sealed record LogRow(DateTime WhenUtc, string Text, Guid? DeviceId);
+    private sealed record LocationCard(Guid DeviceId, string DeviceName, string Text, bool Stale);
+    private sealed record UnreadMessage(Guid Id, string Text, DateTime CreatedUtc, bool CanAnswerMoreTime);
+    private sealed record MetricView(string Label, string Value, int Percent, string Tone);
+    private sealed record StatusSegment(string Name, string Color, double Percent, int Seconds);
+    private sealed record PowerConfirm(DeviceRow Device, DevicePowerAction Action);
+
+    private static readonly string[] DevicePalette = ["var(--accent)", "var(--blue)", "var(--green)", "#b17ad6", "#e07a55", "#2a9d8f"];
+    private static readonly string[] AppColors = ["#2c5f8a", "#5a4a7a", "#8a5a00", "#3f7a46", "#a8433a", "#2a7a6f"];
 
     private Guid _familyId;
+    private Guid _parentId;
     private Guid _childId;
-    private string _familyName = "";
     private string _childName = "";
-    private string? _parentName;
-    private LockStateDto? _state;
-    private List<DeviceStatusDto> _devices = [];
-    private Dictionary<Guid, HomeMetricsView> _deviceMetrics = [];
-    private List<Alert> _alerts = [];
-    private List<AppRow> _topApps = [];
-    private List<ScheduleDto> _schedules = [];
-    private List<Segment> _scheduleSegments = [];
-    private bool _loading = true;
+    private string _parentName = "";
+    private FamilyRole _role = FamilyRole.Parent;
+    private ParentPermissions _permissions = ParentPermissions.None;
+    private bool _isServerAdmin;
+    private bool _isOwner;
+
     private bool _canLock;
     private bool _canView;
     private bool _canMessage;
     private bool _canLocation;
-    private string _locationText = "";
-    private bool _busy;
-    private string _focusTime = "";
-    private bool _hasPin;
-    private int _childUnread;
+    private bool _canRemote;
+    private bool _canManageDevices;
+
+    private LockStateDto? _state;
+    private List<ScheduleDto> _schedules = [];
+    private List<DeviceRow> _devices = [];
+    private Dictionary<Guid, string> _parentNames = [];
+    private Dictionary<Guid, List<UsedRow>> _mostUsedByDevice = [];
+    private List<UsedRow> _mostUsedAll = [];
+    private List<LogRow> _logRows = [];
+    private List<LocationCard> _locationCards = [];
+    private UnreadMessage? _unreadMessage;
+    private bool _childHasAndroid;
+
     private int _usedTodaySeconds;
+    private bool _limitEnabled;
     private int _limitMinutes;
-    private int _blockedAttempts;
-    private int _blockedDomains;
-    private int _sitesBlockedCount;
-    private int _appsBlockedCount;
-    private int _categoriesEnabled;
     private string _timeZoneId = "UTC";
+    private TimeZoneInfo _timeZone = TimeZoneInfo.Utc;
+    private string? _latestWin;
+    private string? _latestApk;
+
+    private Guid _selectedDeviceId;
+    private Guid _lastUsedDeviceId;
+    private bool _targetAll;
+    private bool _selectionLoaded;
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _refreshing;
     private string? _error;
+    private string? _success;
     private Timer? _timer;
     private int _ticks;
 
-    private bool _isOnline => _devices.Any(d => d.Online);
+    private bool _showFocusDialog;
+    private bool _showBonusDialog;
+    private string _focusTime = "";
+    private string _bonusCustom = "";
+    private string? _dialogError;
+    private bool _powerMenuOpen;
+    private PowerConfirm? _powerConfirm;
+
+    private DeviceRow? SelectedDevice =>
+        _targetAll ? null : _devices.FirstOrDefault(d => d.Id == _selectedDeviceId);
+
+    private string TargetLabel => _targetAll
+        ? L["Home.AllDevices"].Value
+        : SelectedDevice?.Name ?? L["Home.AllDevices"].Value;
+
+    private bool TargetHasPhone => _targetAll
+        ? _devices.Any(d => d.IsPhone)
+        : SelectedDevice?.IsPhone == true;
+
+    private bool TargetLocked =>
+        _state?.IsLocked == true
+        || (_targetAll ? _devices.Count > 0 && _devices.All(IsEffectivelyLocked) : SelectedDevice is { } d && IsEffectivelyLocked(d))
+        || StatusView.State is HomeStatusState.LockedFocus or HomeStatusState.LockedDevice or HomeStatusState.AllLocked or HomeStatusState.SomeLocked;
+
+    private bool FocusActive => _devices.Any(d => IsFocusDeviceLock(d));
+
+    private bool FocusAvailable => HomeActionRules.FocusAvailable(_childHasAndroid, _targetAll, SelectedDevice?.Platform);
+
+    private string FocusHint => FocusAvailable
+        ? L["Home.FocusScopeHint", _childName].Value
+        : L["Home.FocusNeedsPhone"].Value;
+
+    private bool HasLimit => _limitEnabled && _limitMinutes > 0;
+
+    private string LiveViewHref => _targetAll || SelectedDevice is null ? "/remote" : $"/remote?device={SelectedDevice.Id}";
+
+    private HomeStatusResult StatusView => DashboardHomeText.Describe(BuildStatusInput(),
+        (key, args) => L[key, args].Value, dt => FormatTimeLocal(dt));
+
+    private List<UsedRow> MostUsed => _targetAll
+        ? _mostUsedAll
+        : _mostUsedByDevice.GetValueOrDefault(_selectedDeviceId) ?? [];
+
+    private string NextLockValue(HomeStatusResult status) => status.NextLockUtc is { } at
+        ? $"{status.NextLockName}, {FormatTimeLocal(at)}"
+        : L["Home.NoScheduleSet"].Value;
+
+    private string StatusBarAria
+    {
+        get
+        {
+            var parts = new List<string>();
+            foreach (var segment in StatusSegments)
+                parts.Add($"{segment.Name} {Compact(segment.Seconds)}");
+            if (HasLimit)
+            {
+                var remaining = Math.Max(0, _limitMinutes * 60 - _usedTodaySeconds);
+                parts.Add($"{L["Home.Left"].Value} {Compact(remaining)}");
+            }
+            return string.Join(", ", parts);
+        }
+    }
+
+    private List<StatusSegment> StatusSegments
+    {
+        get
+        {
+            if (_devices.Count == 0) return [];
+            var rows = _devices.Select((device, index) => new
+            {
+                device.Name,
+                Seconds = device.UsedTodaySeconds,
+                Color = DevicePalette[index % DevicePalette.Length]
+            }).ToList();
+            var total = rows.Sum(row => row.Seconds);
+            var denominator = HasLimit ? Math.Max(1.0, _limitMinutes * 60.0) : Math.Max(1.0, total);
+            var segments = new List<StatusSegment>();
+            foreach (var row in rows)
+            {
+                if (row.Seconds <= 0) continue;
+                segments.Add(new StatusSegment(row.Name, row.Color, Math.Min(100.0, row.Seconds * 100.0 / denominator), row.Seconds));
+            }
+            var sum = segments.Sum(segment => segment.Percent);
+            if (sum > 100.0)
+                segments = segments.Select(segment => segment with { Percent = segment.Percent * 100.0 / sum }).ToList();
+            return segments;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         var auth = await AuthState.GetAuthenticationStateAsync();
-        if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId))
+        var user = auth.User;
+        if (!Guid.TryParse(user.FindFirst("family_id")?.Value, out _familyId))
         {
             _loading = false;
             _error = L["Home.MissingFamilyScope"];
             return;
         }
-        var isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
-        _canLock = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var permissions)
-            && (permissions & (int)OpControl.Parental.Contracts.ParentPermissions.LockUnlockBonus) != 0);
-        _canView = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var reportPermissions)
-            && (reportPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.ViewReports) != 0);
-        _canMessage = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var messagePermissions)
-            && (messagePermissions & (int)OpControl.Parental.Contracts.ParentPermissions.Messaging) != 0);
-        _canLocation = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var locationPermissions)
-            && (locationPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.Location) != 0);
+        Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
+        _parentName = user.FindFirst("display_name")?.Value ?? "";
+        _isOwner = string.Equals(user.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
+        _role = _isOwner ? FamilyRole.Owner : FamilyRole.Parent;
+        _isServerAdmin = string.Equals(user.FindFirst("server_admin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+        _permissions = int.TryParse(user.FindFirst("permissions")?.Value, out var permissions)
+            ? (ParentPermissions)permissions
+            : ParentPermissions.None;
+        bool Can(ParentPermissions bit) => _isOwner || (_permissions & bit) == bit;
+        _canLock = Can(ParentPermissions.LockUnlockBonus);
+        _canView = Can(ParentPermissions.ViewReports);
+        _canMessage = Can(ParentPermissions.Messaging);
+        _canLocation = Can(ParentPermissions.Location);
+        _canRemote = Can(ParentPermissions.RemoteView);
+        _canManageDevices = Can(ParentPermissions.ManageDevices);
+
+        _latestWin = Releases.CurrentInfo()?.Version;
+        _latestApk = Releases.CurrentApkInfo()?.Version;
 
         Events.DeviceStatusChanged += OnDeviceStatus;
         Events.LockStateChanged += OnLockState;
         Events.DeviceLockChanged += OnDeviceLockChanged;
+        Events.DeviceMetricsChanged += OnDeviceMetricsChanged;
+        Events.PowerChanged += OnPowerChanged;
         Events.MessageChanged += OnMessageChanged;
-        _timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        Events.LocationChanged += OnLocationChanged;
+
         await RefreshAsync();
         _loading = false;
+        _timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
-    private void OnDeviceStatus(DeviceStatusDto status) =>
-        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
-
-    private void OnLockState(LockStateDto state) =>
-        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
-
-    private void OnDeviceLockChanged(Guid childId) =>
-        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
-
-    private void OnMessageChanged(ChildMessageDto message) =>
-        _ = InvokeAsync(async () => { await RefreshChildUnreadAsync(); StateHasChanged(); });
-
-    private async Task RefreshChildUnreadAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_canMessage || _childId == Guid.Empty) return;
-        using var scope = Scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        _childUnread = await db.ChildMessages.AsNoTracking()
-            .CountAsync(m => m.FamilyId == _familyId && m.ChildId == _childId
-                && m.Direction == MessageDirection.ChildToParent
-                && m.ParentReadUtc == null && m.DeletedUtc == null);
+        if (!firstRender || _selectionLoaded || _familyId == Guid.Empty) return;
+        _selectionLoaded = true;
+        try
+        {
+            var saved = await JS.InvokeAsync<string>("ocpHomeGetSelection", _familyId.ToString("N"));
+            ApplySavedSelection(saved);
+            StateHasChanged();
+        }
+        catch { }
     }
 
-    private async Task OpenQuickChatAsync()
+    private void OnDeviceStatus(DeviceStatusDto status)
     {
-        try { await JS.InvokeVoidAsync("ocpQuickChatOpen", _childId.ToString()); }
-        catch (Exception ex) { _error = ex.Message; }
+        if (_childId != Guid.Empty && status.ChildId != _childId) return;
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
     }
+
+    private void OnLockState(LockStateDto state)
+    {
+        if (_childId != Guid.Empty && state.ChildId != _childId) return;
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+    }
+
+    private void OnDeviceLockChanged(Guid childId)
+    {
+        if (_childId != Guid.Empty && childId != _childId) return;
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+    }
+
+    private void OnDeviceMetricsChanged(Guid deviceId) =>
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+
+    private void OnPowerChanged(Guid deviceId) =>
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+
+    private void OnMessageChanged(ChildMessageDto message)
+    {
+        if (_childId != Guid.Empty && message.ChildId != _childId) return;
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+    }
+
+    private void OnLocationChanged(Guid deviceId) =>
+        _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
 
     private async Task TickAsync()
     {
         _ticks++;
-        var expired = _state?.EndsUtc is { } ends && ends <= DateTime.UtcNow && !_state.IsLocked;
-        if (expired || _ticks % 15 == 0)
+        if (_ticks % 15 == 0)
             await InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
         else
             await InvokeAsync(StateHasChanged);
@@ -370,183 +724,568 @@ else
 
     private async Task RefreshAsync()
     {
-        using var scope = Scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var family = await db.Families.AsNoTracking().FirstOrDefaultAsync(f => f.Id == _familyId);
-        var child = await db.Children.AsNoTracking()
-            .Where(c => c.FamilyId == _familyId)
-            .OrderBy(c => c.CreatedUtc)
-            .FirstOrDefaultAsync();
-        if (child is null)
+        if (_refreshing) return;
+        _refreshing = true;
+        try
         {
-            _childId = Guid.Empty;
-            _familyName = family?.Name ?? "";
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
+            var childId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, null);
+            var child = childId == Guid.Empty
+                ? null
+                : await db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == childId && c.FamilyId == _familyId);
+            if (child is null)
+            {
+                _childId = Guid.Empty;
+                _devices = [];
+                return;
+            }
+            _childId = child.Id;
+            _childName = child.Name;
+
+            var zoneInfo = await DashboardTime.FamilyZoneInfoAsync(db, _familyId);
+            _timeZone = zoneInfo.Zone;
+            _timeZoneId = zoneInfo.Zone.Id;
+            var now = DateTime.UtcNow;
+            _state = await locks.GetStateAsync(_familyId, _childId, _timeZoneId);
+            var daily = await usage.BuildDailyLimitAsync(_familyId, _childId, _timeZone, now);
+            _usedTodaySeconds = daily.UsedTodaySeconds;
+            _limitEnabled = daily.Enabled;
+            _limitMinutes = daily.TodayMinutes;
+            var (dayStart, dayEnd) = UsageService.LocalDayBounds(_timeZone, now);
+
+            var devices = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == _familyId && d.ChildId == _childId && !d.IsRevoked)
+                .OrderBy(d => d.Name)
+                .ToListAsync();
+            _parentNames = await db.Users.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId)
+                .ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+
+            var schedules = await db.Schedules.AsNoTracking()
+                .Where(s => s.FamilyId == _familyId && s.ChildId == _childId)
+                .OrderBy(s => s.StartMinutes)
+                .Select(s => new ScheduleDto(s.Id, s.Name, s.DaysMask, s.StartMinutes, s.EndMinutes, s.IsEnabled))
+                .ToListAsync();
+            _schedules = schedules;
+
+            var rules = await db.AppRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == _childId)
+                .ToListAsync();
+            var alwaysAllowed = rules.Where(r => r.AlwaysAllowed)
+                .Select(r => r.AppIdentity.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var ruleDisplay = rules.Where(r => !string.IsNullOrWhiteSpace(r.DisplayName))
+                .GroupBy(r => r.AppIdentity.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().DisplayName, StringComparer.OrdinalIgnoreCase);
+            var installed = AppDisplayNames.FromInstalled(await db.InstalledApps.AsNoTracking()
+                .Where(a => a.FamilyId == _familyId && a.ChildId == _childId)
+                .ToListAsync());
+
+            var intervals = await db.UsageIntervals.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId && u.ChildId == _childId && u.Active
+                    && u.StartUtc >= dayStart && u.StartUtc < dayEnd)
+                .Select(u => new { u.DeviceId, u.AppIdentity, u.AppDisplayName, u.StartUtc, u.DurationSeconds, u.CountsTowardLimit })
+                .ToListAsync();
+            var sites = await db.WebsiteUsages.AsNoTracking()
+                .Where(w => w.FamilyId == _familyId && w.ChildId == _childId
+                    && w.StartUtc >= dayStart && w.StartUtc < dayEnd)
+                .Select(w => new { w.DeviceId, w.Domain, w.StartUtc, w.DurationSeconds })
+                .ToListAsync();
+
+            string AppName(string identity, string? displayName) =>
+                AppDisplayNames.Resolve(identity, ruleDisplay.GetValueOrDefault(identity.Trim()), installed,
+                    displayName is null ? null : [displayName]);
+
+            var usedByDevice = devices.ToDictionary(d => d.Id, _ => 0);
+            var activeByDevice = new Dictionary<Guid, (DateTime StartUtc, string Name)>();
+            var logs = new List<LogRow>();
+            var allUsed = new Dictionary<string, UsedRow>(StringComparer.OrdinalIgnoreCase);
+            var byDevice = new Dictionary<Guid, Dictionary<string, UsedRow>>();
+
+            void AddUsed(Guid deviceId, string kindKey, string name, int seconds)
+            {
+                var key = kindKey + "|" + name;
+                if (!allUsed.TryGetValue(key, out var current))
+                    allUsed[key] = new UsedRow(name, kindKey, seconds);
+                else
+                    allUsed[key] = current with { Seconds = current.Seconds + seconds };
+                if (!byDevice.TryGetValue(deviceId, out var map))
+                    byDevice[deviceId] = map = new Dictionary<string, UsedRow>(StringComparer.OrdinalIgnoreCase);
+                if (!map.TryGetValue(key, out var deviceCurrent))
+                    map[key] = new UsedRow(name, kindKey, seconds);
+                else
+                    map[key] = deviceCurrent with { Seconds = deviceCurrent.Seconds + seconds };
+            }
+
+            foreach (var interval in intervals)
+            {
+                var name = AppName(interval.AppIdentity, interval.AppDisplayName);
+                if (!alwaysAllowed.Contains(interval.AppIdentity.Trim()) && interval.CountsTowardLimit)
+                    usedByDevice[interval.DeviceId] = usedByDevice.GetValueOrDefault(interval.DeviceId) + interval.DurationSeconds;
+                if (AppUsageExclusions.IsExcluded(interval.AppIdentity, name)) continue;
+                AddUsed(interval.DeviceId, "Home.KindApp", name, interval.DurationSeconds);
+                logs.Add(new LogRow(DateTime.SpecifyKind(interval.StartUtc, DateTimeKind.Utc), L["Home.LogOpened", name].Value, interval.DeviceId));
+                if (!activeByDevice.TryGetValue(interval.DeviceId, out var active) || interval.StartUtc >= active.StartUtc)
+                    activeByDevice[interval.DeviceId] = (interval.StartUtc, name);
+            }
+            foreach (var site in sites)
+            {
+                if (string.IsNullOrWhiteSpace(site.Domain)) continue;
+                AddUsed(site.DeviceId, "Home.KindWebsite", site.Domain, site.DurationSeconds);
+            }
+            _mostUsedAll = allUsed.Values.OrderByDescending(row => row.Seconds).ThenBy(row => row.Name).Take(4).ToList();
+            _mostUsedByDevice = byDevice.ToDictionary(pair => pair.Key,
+                pair => pair.Value.Values.OrderByDescending(row => row.Seconds).ThenBy(row => row.Name).Take(4).ToList());
+
+            var blockedVisits = await db.VisitRecords.AsNoTracking()
+                .Where(v => v.FamilyId == _familyId && v.ChildId == _childId && v.Blocked
+                    && v.VisitedUtc >= dayStart && v.VisitedUtc < dayEnd)
+                .OrderByDescending(v => v.VisitedUtc)
+                .Take(20)
+                .Select(v => new { v.DeviceId, v.Domain, v.VisitedUtc })
+                .ToListAsync();
+            foreach (var visit in blockedVisits)
+                logs.Add(new LogRow(DateTime.SpecifyKind(visit.VisitedUtc, DateTimeKind.Utc), L["Home.LogBlockedSite", visit.Domain].Value, visit.DeviceId));
+
+            var blockEvents = await db.BlockEvents.AsNoTracking()
+                .Where(b => b.FamilyId == _familyId && b.ChildId == _childId
+                    && b.OccurredUtc >= dayStart && b.OccurredUtc < dayEnd)
+                .OrderByDescending(b => b.OccurredUtc)
+                .Take(20)
+                .Select(b => new { b.DeviceId, b.DisplayName, b.OccurredUtc })
+                .ToListAsync();
+            foreach (var blocked in blockEvents)
+                logs.Add(new LogRow(DateTime.SpecifyKind(blocked.OccurredUtc, DateTimeKind.Utc), L["Home.LogBlockedApp", blocked.DisplayName].Value, blocked.DeviceId));
+
+            var overrides = await db.OverrideEvents.AsNoTracking()
+                .Where(e => e.FamilyId == _familyId && e.ChildId == _childId
+                    && e.CreatedUtc >= dayStart && e.CreatedUtc < dayEnd)
+                .OrderByDescending(e => e.CreatedUtc)
+                .Take(20)
+                .ToListAsync();
+            foreach (var item in overrides)
+                logs.Add(new LogRow(DateTime.SpecifyKind(item.CreatedUtc, DateTimeKind.Utc), OverrideLogText(item), item.DeviceId));
+            _logRows = logs.OrderByDescending(row => row.WhenUtc).ToList();
+
+            var updateDetails = (await db.DeviceUpdateEvents.AsNoTracking()
+                .Where(e => e.FamilyId == _familyId && e.ChildId == _childId && e.CreatedUtc >= now.AddDays(-7))
+                .OrderByDescending(e => e.CreatedUtc)
+                .Select(e => new { e.DeviceId, e.Detail })
+                .ToListAsync())
+                .GroupBy(e => e.DeviceId)
+                .ToDictionary(g => g.Key, g => g.First().Detail);
+
+            _devices = devices.Select(d =>
+            {
+                var schedule = LockService.ScheduleStatus(d, schedules, zoneInfo.ExplicitId, now);
+                activeByDevice.TryGetValue(d.Id, out var activeApp);
+                var cpu = d.Platform == DevicePlatform.Android ? (int?)null : d.MetricsCpuPercent;
+                var ram = DeviceMetricsMath.RamPercent(d.MetricsRamUsedBytes ?? 0, d.MetricsRamTotalBytes ?? 0);
+                var diskUsed = DeviceMetricsMath.DiskUsedPercent(d.MetricsDiskFreeBytes ?? 0, d.MetricsDiskTotalBytes ?? 0);
+                return new DeviceRow(
+                    d.Id, d.Name, d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.ClientVersion,
+                    d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
+                    d.DeviceLockSuspendedUntilUtc is { } suspended && suspended > now, d.DeviceLockSuspendedUntilUtc,
+                    d.PinBonusUntilUtc, d.PinBonusMinutes, d.PinUnlockUntilUtc,
+                    schedule.Locked, schedule.Name, schedule.EndsUtc,
+                    usedByDevice.GetValueOrDefault(d.Id),
+                    activeApp.Name,
+                    d.MetricsBatteryPercent, d.MetricsBatteryState, cpu, ram, diskUsed,
+                    d.MetricsConnectionType, d.MetricsUpdatedUtc,
+                    d.UpdateStatus, d.UpdateTargetVersion, updateDetails.GetValueOrDefault(d.Id));
+            }).ToList();
+            _childHasAndroid = _devices.Any(d => d.IsPhone);
+
+            _lastUsedDeviceId = intervals.Count > 0
+                ? intervals.OrderByDescending(i => i.StartUtc).First().DeviceId
+                : devices.OrderByDescending(d => d.LastSeenUtc ?? DateTime.MinValue).Select(d => d.Id).FirstOrDefault();
+            EnsureDefaultSelection();
+
+            await RefreshExtrasAsync(db, scope, now);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    private async Task RefreshExtrasAsync(ParentalDbContext db, IServiceScope scope, DateTime now)
+    {
+        // Unread message card and the "more time" request from Job 41.
+        _unreadMessage = null;
+        if (_canMessage)
+        {
+            var messages = await db.ChildMessages.AsNoTracking()
+                .Where(m => m.FamilyId == _familyId && m.ChildId == _childId && m.DeletedUtc == null)
+                .OrderByDescending(m => m.CreatedUtc)
+                .Take(40)
+                .ToListAsync();
+            var dtos = messages.OrderBy(m => m.CreatedUtc)
+                .Select(m => new ChildMessageDto(m.Id, m.ChildId, m.DeviceId, m.Direction, m.SenderParentId, "",
+                    m.Text, m.Preset, m.SpeakAloud, m.RequireAck, m.CreatedUtc, m.DeliveredUtc, m.SeenUtc,
+                    m.AcknowledgedUtc, m.ParentReadUtc, MessageStatus.Sent, false))
+                .ToList();
+            var moreTime = MoreTimeRules.FindRequest(dtos, now);
+            var unread = messages.FirstOrDefault(m => m.Direction == MessageDirection.ChildToParent && m.ParentReadUtc is null);
+            if (unread is not null)
+            {
+                _unreadMessage = new UnreadMessage(unread.Id, unread.Text,
+                    DateTime.SpecifyKind(unread.CreatedUtc, DateTimeKind.Utc),
+                    moreTime is not null && moreTime.MessageId == unread.Id);
+            }
+        }
+
+        // Last known place for the child's phones when Location is permitted.
+        _locationCards = [];
+        if (_canLocation)
+        {
+            var phones = _devices.Where(d => d.IsPhone).ToList();
+            if (phones.Count > 0)
+            {
+                var phoneIds = phones.Select(p => p.Id).ToList();
+                var settings = await db.DeviceLocationSettings.AsNoTracking()
+                    .Where(s => s.FamilyId == _familyId && phoneIds.Contains(s.DeviceId))
+                    .ToListAsync();
+                var places = await db.LocationPlaces.AsNoTracking()
+                    .Where(p => p.FamilyId == _familyId && p.ChildId == _childId && p.IsEnabled)
+                    .ToListAsync();
+                foreach (var phone in phones)
+                {
+                    var setting = settings.FirstOrDefault(s => s.DeviceId == phone.Id);
+                    string text;
+                    var stale = false;
+                    if (setting is null || setting.LastLatitude is not double lat || setting.LastLongitude is not double lon
+                        || setting.LastRecordedUtc is null)
+                    {
+                        text = L["Location.NoPosition"].Value;
+                        stale = true;
+                    }
+                    else
+                    {
+                        var recorded = DateTime.SpecifyKind(setting.LastRecordedUtc.Value, DateTimeKind.Utc);
+                        if (LocationRules.IsStale(recorded, now))
+                        {
+                            text = L["Location.LastKnownAgo", Formats.Duration((int)Math.Max(0, (now - recorded).TotalSeconds))].Value;
+                            stale = true;
+                        }
+                        else
+                        {
+                            var place = places
+                                .Select(p => new { p.Name, Distance = LocationRules.DistanceMeters(lat, lon, p.CenterLatitude, p.CenterLongitude), p.RadiusMeters })
+                                .Where(x => x.Distance <= x.RadiusMeters)
+                                .OrderBy(x => x.Distance)
+                                .Select(x => x.Name)
+                                .FirstOrDefault();
+                            if (place is not null)
+                            {
+                                text = L["Location.AtPlace", place].Value;
+                            }
+                            else
+                            {
+                                var age = now - recorded;
+                                text = age < TimeSpan.FromMinutes(1)
+                                    ? L["Location.JustNow"].Value
+                                    : L["Location.UpdatedAgo", Formats.Duration((int)age.TotalSeconds)].Value;
+                            }
+                        }
+                    }
+                    _locationCards.Add(new LocationCard(phone.Id, phone.Name, text, stale));
+                }
+            }
+        }
+    }
+
+    private void EnsureDefaultSelection()
+    {
+        if (_devices.Count == 0)
+        {
+            _selectedDeviceId = Guid.Empty;
+            _targetAll = false;
             return;
         }
-
-        _childId = child.Id;
-        _childName = child.Name;
-        _familyName = family?.Name ?? "";
-        _childUnread = _canMessage
-            ? await db.ChildMessages.AsNoTracking().CountAsync(m => m.FamilyId == _familyId && m.ChildId == _childId
-                && m.Direction == MessageDirection.ChildToParent
-                && m.ParentReadUtc == null && m.DeletedUtc == null)
-            : 0;
-        _parentName = await db.Users.AsNoTracking()
-            .Where(u => u.FamilyId == _familyId)
-            .OrderBy(u => u.RoleInFamily == FamilyRole.Owner ? 0 : 1)
-            .Select(u => u.DisplayName)
-            .FirstOrDefaultAsync();
-
-        var locks = scope.ServiceProvider.GetRequiredService<LockService>();
-        var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
-        var zoneInfo = await DashboardTime.FamilyZoneInfoAsync(db, _familyId);
-        _timeZoneId = zoneInfo.Zone.Id;
-        var familyDefaultZoneId = zoneInfo.ExplicitId;
-        _state = await locks.GetStateAsync(_familyId, _childId, _timeZoneId);
-        _hasPin = await locks.HasPinAsync(_familyId, _childId);
-
-        var tz = TimeZoneResolver.Resolve(_timeZoneId);
-        var now = DateTime.UtcNow;
-        var daily = await usage.BuildDailyLimitAsync(_familyId, _childId, tz, now);
-        _usedTodaySeconds = daily.UsedTodaySeconds;
-        _limitMinutes = daily.Enabled ? daily.TodayMinutes : 0;
-
-        var (dayStart, dayEnd) = UsageService.LocalDayBounds(tz, now);
-        _blockedAttempts = await db.VisitRecords.AsNoTracking()
-            .CountAsync(v => v.FamilyId == _familyId && v.ChildId == _childId && v.Blocked && v.VisitedUtc >= dayStart && v.VisitedUtc < dayEnd);
-        _blockedDomains = await db.VisitRecords.AsNoTracking()
-            .Where(v => v.FamilyId == _familyId && v.ChildId == _childId && v.Blocked && v.VisitedUtc >= dayStart && v.VisitedUtc < dayEnd)
-            .Select(v => v.Domain).Distinct().CountAsync();
-
-        _sitesBlockedCount = await db.WebsiteRules.AsNoTracking().CountAsync(r => r.FamilyId == _familyId && r.ChildId == _childId && r.IsBlocked && r.Mode == RuleMode.Always);
-        _appsBlockedCount = await db.AppRules.AsNoTracking().CountAsync(r => r.FamilyId == _familyId && r.ChildId == _childId && r.IsBlocked && r.Mode == RuleMode.Always);
-        _categoriesEnabled = await db.ChildCategories.AsNoTracking().CountAsync(c => c.FamilyId == _familyId && c.ChildId == _childId && c.Enabled);
-
-        var intervals = await db.UsageIntervals.AsNoTracking()
-            .Where(u => u.FamilyId == _familyId && u.ChildId == _childId && u.Active && u.StartUtc >= dayStart && u.StartUtc < dayEnd && u.AppIdentity != "")
-            .Select(u => new { u.AppIdentity, u.AppDisplayName, u.DurationSeconds })
-            .ToListAsync();
-        var installedNames = AppDisplayNames.FromInstalled(await db.InstalledApps.AsNoTracking()
-            .Where(a => a.FamilyId == _familyId && a.ChildId == _childId)
-            .ToListAsync());
-        _topApps = intervals
-            .Where(i => !AppUsageExclusions.IsExcluded(i.AppIdentity, i.AppDisplayName))
-            .GroupBy(i => i.AppIdentity, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new AppRow(
-                AppDisplayNames.Resolve(g.Key, null, installedNames, g.Select(i => i.AppDisplayName)),
-                g.Sum(i => i.DurationSeconds)))
-            .OrderByDescending(a => a.Seconds)
-            .Take(4)
-            .ToList();
-
-        _schedules = await db.Schedules.AsNoTracking()
-            .Where(s => s.FamilyId == _familyId && s.ChildId == _childId)
-            .OrderBy(s => s.StartMinutes)
-            .Select(s => new ScheduleDto(s.Id, s.Name, s.DaysMask, s.StartMinutes, s.EndMinutes, s.IsEnabled))
-            .ToListAsync();
-        BuildScheduleSegments(tz, now);
-
-        var alerts = scope.ServiceProvider.GetRequiredService<AlertService>();
-        _alerts = await alerts.GetAlertsAsync(_familyId, _childId, 5);
-
-        var devices = await db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == _familyId && d.ChildId == _childId)
-            .OrderBy(d => d.Name)
-            .ToListAsync();
-        var deviceIds = devices.Select(d => d.Id).ToList();
-        var accounts = await db.DeviceAccounts.AsNoTracking()
-            .Where(a => deviceIds.Contains(a.DeviceId))
-            .GroupBy(a => a.DeviceId)
-            .Select(g => new { DeviceId = g.Key, Account = g.Select(a => a.OsAccountName).FirstOrDefault() })
-            .ToDictionaryAsync(x => x.DeviceId, x => x.Account);
-        _devices = devices.Select(d =>
+        if (!_targetAll && (_selectedDeviceId == Guid.Empty || _devices.All(d => d.Id != _selectedDeviceId)))
         {
-            var schedule = LockService.ScheduleStatus(d, _schedules, familyDefaultZoneId, now);
-            return new DeviceStatusDto(
-                d.Id, d.ChildId, d.Name, d.Platform,
-                Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId,
-                accounts.GetValueOrDefault(d.Id), d.ClientVersion,
-                d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
-                d.DeviceLockSuspendedUntilUtc, schedule.Locked, schedule.Name, schedule.EndsUtc);
-        }).ToList();
-        _deviceMetrics = devices
-            .Where(d => d.MetricsUpdatedUtc is not null)
-            .ToDictionary(d => d.Id, d => new HomeMetricsView(
-                DeviceMetricsMath.RamPercent(d.MetricsRamUsedBytes ?? 0, d.MetricsRamTotalBytes ?? 0),
-                DeviceMetricsMath.DiskFreePercent(d.MetricsDiskFreeBytes ?? 0, d.MetricsDiskTotalBytes ?? 0),
-                d.MetricsBatteryPercent,
-                d.MetricsConnectionType));
-
-        _locationText = await BuildLocationSummaryAsync(db, devices, tz, now);
-    }
-
-    private async Task<string> BuildLocationSummaryAsync(ParentalDbContext db, List<Device> devices, TimeZoneInfo tz, DateTime now)
-    {
-        if (!_canLocation)
-            return "";
-        var phone = devices.Where(d => d.Platform == DevicePlatform.Android).OrderBy(d => d.Name).FirstOrDefault();
-        if (phone is null)
-            return L["Location.NoPosition"];
-        var setting = await db.DeviceLocationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.DeviceId == phone.Id);
-        if (setting?.LastLatitude is not double lat || setting.LastLongitude is not double lon || setting.LastRecordedUtc is null)
-            return L["Location.NoPosition"];
-        if (LocationRules.IsStale(setting.LastRecordedUtc, now))
-        {
-            var staleAge = now - DateTime.SpecifyKind(setting.LastRecordedUtc.Value, DateTimeKind.Utc);
-            return L["Location.LastKnownAgo", Formats.Duration((int)Math.Max(0, staleAge.TotalSeconds))];
-        }
-        var places = await db.LocationPlaces.AsNoTracking()
-            .Where(p => p.FamilyId == _familyId && p.ChildId == phone.ChildId && p.IsEnabled)
-            .ToListAsync();
-        var place = places
-            .Select(p => new { p.Name, Distance = LocationRules.DistanceMeters(lat, lon, p.CenterLatitude, p.CenterLongitude), p.RadiusMeters })
-            .Where(x => x.Distance <= x.RadiusMeters)
-            .OrderBy(x => x.Distance)
-            .Select(x => x.Name)
-            .FirstOrDefault();
-        if (place is not null)
-            return L["Location.AtPlace", place];
-        var age = now - DateTime.SpecifyKind(setting.LastRecordedUtc.Value, DateTimeKind.Utc);
-        return age < TimeSpan.FromMinutes(1)
-            ? L["Location.JustNow"]
-            : L["Location.UpdatedAgo", Formats.Duration((int)age.TotalSeconds)];
-    }
-
-    private void BuildScheduleSegments(TimeZoneInfo tz, DateTime nowUtc)
-    {
-        _scheduleSegments = [];
-        var local = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, tz);
-        var day = (int)local.DayOfWeek;
-        var previous = (day + 6) % 7;
-        foreach (var schedule in _schedules.Where(s => s.IsEnabled))
-        {
-            if (schedule.StartMinutes <= schedule.EndMinutes)
-            {
-                if ((schedule.DaysMask & (1 << day)) == 0) continue;
-                _scheduleSegments.Add(new Segment(schedule.StartMinutes / 14.4, (schedule.EndMinutes - schedule.StartMinutes) / 14.4, schedule.Name));
-            }
-            else
-            {
-                if ((schedule.DaysMask & (1 << previous)) != 0)
-                    _scheduleSegments.Add(new Segment(0, schedule.EndMinutes / 14.4, schedule.Name));
-                if ((schedule.DaysMask & (1 << day)) != 0)
-                    _scheduleSegments.Add(new Segment(schedule.StartMinutes / 14.4, (1440 - schedule.StartMinutes) / 14.4, schedule.Name));
-            }
+            _selectedDeviceId = _lastUsedDeviceId != Guid.Empty && _devices.Any(d => d.Id == _lastUsedDeviceId)
+                ? _lastUsedDeviceId
+                : _devices[0].Id;
         }
     }
 
-    private async Task ApplyAsync(LockAction action, int? minutes = null)
+    private void ApplySavedSelection(string? saved)
     {
+        EnsureDefaultSelection();
+        var ids = _devices.Select(d => d.Id).ToList();
+        var resolved = HomeActionRules.ResolveSelection(saved, ids, _selectedDeviceId, out var all);
+        _targetAll = all;
+        _selectedDeviceId = resolved;
+    }
+
+    private void SelectDevice(Guid id)
+    {
+        _targetAll = false;
+        _selectedDeviceId = id;
+        _powerMenuOpen = false;
+        _ = SaveSelectionAsync();
+    }
+
+    private void PickAll()
+    {
+        _targetAll = true;
+        _powerMenuOpen = false;
+        _ = SaveSelectionAsync();
+    }
+
+    private async Task SaveSelectionAsync()
+    {
+        if (_familyId == Guid.Empty) return;
+        try { await JS.InvokeVoidAsync("ocpHomeSetSelection", _familyId.ToString("N"), HomeActionRules.SelectionValue(_targetAll, _selectedDeviceId)); }
+        catch { }
+    }
+
+    private HomeStatusInput BuildStatusInput()
+    {
+        var device = SelectedDevice;
+        var deviceParent = device?.DeviceLockSetByParentId is { } setBy && _parentNames.TryGetValue(setBy, out var byName)
+            ? byName
+            : _parentName;
+        return new HomeStatusInput(
+            _state?.IsLocked == true,
+            _state?.Reason,
+            _state?.ScheduleName,
+            _state?.EndsUtc,
+            _state?.BonusUntilUtc,
+            _state?.BonusMinutes,
+            _state?.UnlockedUntilUtc ?? (_state?.Reason == "override" ? _state?.EndsUtc : null),
+            device is null ? null : ToDeviceLock(device),
+            _devices.Select(ToDeviceLock).ToList(),
+            _targetAll,
+            _limitEnabled,
+            _limitMinutes,
+            _usedTodaySeconds,
+            _state?.LimitRemainingSeconds,
+            device is not null && device.Online ? device.ActiveApp : null,
+            deviceParent,
+            _state?.NextScheduleLockUtc,
+            _state?.NextScheduleName,
+            DateTime.UtcNow);
+    }
+
+    private static HomeDeviceLock ToDeviceLock(DeviceRow device) => new(
+        device.Id, device.Name, device.DeviceLockActive, device.DeviceLockKind,
+        device.DeviceLockUntilUtc, device.DeviceLockSuspended, device.DeviceLockSuspendedUntilUtc,
+        device.PinBonusUntilUtc, device.PinUnlockUntilUtc);
+
+    private bool IsEffectivelyLocked(DeviceRow device) =>
+        device.DeviceLockActive
+        && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc > DateTime.UtcNow)
+        && !(device.DeviceLockSuspended && device.DeviceLockSuspendedUntilUtc is { } suspended && suspended > DateTime.UtcNow);
+
+    private bool IsFocusDeviceLock(DeviceRow device) =>
+        IsEffectivelyLocked(device) && string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsDeviceBlocked(DeviceRow device) => _state?.IsLocked == true || IsEffectivelyLocked(device);
+
+    private string DeviceDotClass(DeviceRow device)
+    {
+        if (!device.Online) return "";
+        if (IsDeviceBlocked(device)) return "locked";
+        return "online";
+    }
+
+    private string DeviceScreenText(DeviceRow device)
+    {
+        if (!device.Online) return L["Home.StateOff"].Value;
+        if (IsDeviceBlocked(device)) return L["Home.StateLocked"].Value;
+        if (!string.IsNullOrWhiteSpace(device.ActiveApp)) return device.ActiveApp!;
+        return L["Home.StateOn"].Value;
+    }
+
+    private string DeviceScreenColor(DeviceRow device)
+    {
+        if (!device.Online) return "#3a4145";
+        if (IsDeviceBlocked(device)) return "#8a3a32";
+        if (!string.IsNullOrWhiteSpace(device.ActiveApp))
+        {
+            var hash = device.ActiveApp!.Aggregate(0, (sum, ch) => sum + ch);
+            return AppColors[Math.Abs(hash) % AppColors.Length];
+        }
+        return "#2c5f8a";
+    }
+
+    private string DeviceStateLine(DeviceRow device)
+    {
+        string state;
+        if (!device.Online)
+            state = device.LastSeenUtc is { } seen
+                ? L["Devices.OfflineLastSeen", AgeText(seen)].Value
+                : L["Home.StateOff"].Value;
+        else if (IsDeviceBlocked(device))
+            state = L["Home.StateLocked"].Value;
+        else
+            state = L["Home.StateOn"].Value;
+        return device.UsedTodaySeconds > 0
+            ? L["Home.DeviceStateLine", state, Compact(device.UsedTodaySeconds)].Value
+            : state;
+    }
+
+    private List<DeviceRow> StatusDevices()
+    {
+        if (_targetAll) return _devices;
+        return SelectedDevice is { } device ? [device] : [];
+    }
+
+    private List<LocationCard> VisibleLocationCards()
+    {
+        if (_targetAll) return _locationCards;
+        var phone = SelectedDevice;
+        if (phone is null || !phone.IsPhone) return [];
+        return _locationCards.Where(card => card.DeviceId == phone.Id).ToList();
+    }
+
+    private List<LogRow> VisibleLog()
+    {
+        if (_targetAll) return _logRows;
+        var id = _selectedDeviceId;
+        return _logRows.Where(row => row.DeviceId is null || row.DeviceId == id).ToList();
+    }
+
+    private string OverrideLogText(OverrideEvent item)
+    {
+        var label = item.Option switch
+        {
+            "dashboard-lock" => L["Activity.Option.DashboardLock"].Value,
+            "dashboard-unlock" => L["Activity.Option.DashboardUnlock"].Value,
+            "dashboard-bonus" => L["Activity.Option.DashboardBonus"].Value,
+            "dashboard-bonus-device" => L["Activity.Option.DashboardBonusDevice"].Value,
+            "pin-unlock-until-next" => L["Activity.Option.PinUnlock"].Value,
+            "pin-bonus" => L["Activity.Option.PinBonus"].Value,
+            "schedule-start" => L["Activity.Option.ScheduleStarted"].Value,
+            "schedule-end" => L["Activity.Option.ScheduleEnded"].Value,
+            "schedule-added" => L["Activity.Option.ScheduleAdded"].Value,
+            "schedule-toggled" => L["Activity.Option.ScheduleChanged"].Value,
+            "schedule-removed" => L["Activity.Option.ScheduleRemoved"].Value,
+            "screen-time-limit-set" => L["Activity.Option.LimitSet"].Value,
+            "screen-time-limit-disabled" => L["Activity.Option.LimitDisabled"].Value,
+            "category-toggled" => L["Activity.Option.CategoryChanged"].Value,
+            "app-limit-set" => L["Activity.Option.AppLimitSet"].Value,
+            "app-limit-removed" => L["Activity.Option.AppLimitRemoved"].Value,
+            "app-always-allowed" => L["Common.AlwaysAllowed"].Value,
+            "remote-notice-changed" => L["Activity.Option.NoticeChanged"].Value,
+            "daily-limit-reached" => L["Home.StatusDailyLimit"].Value,
+            "item-bonus-site" => L["Activity.Option.SiteBonus"].Value,
+            "item-bonus-app" => L["Activity.Option.AppBonus"].Value,
+            "device-lock" => L["Activity.Option.DeviceLock"].Value,
+            "device-unlock" => L["Activity.Option.DeviceUnlock"].Value,
+            "focus-start" => L["Activity.Option.FocusStart"].Value,
+            "focus-end" => L["Activity.Option.FocusEnd"].Value,
+            "device-lock-expired" => L["Activity.Option.DeviceLockExpired"].Value,
+            _ => item.Option
+        };
+        return item.Minutes is { } minutes ? $"{label} · {L["Common.Minutes", minutes].Value}" : label;
+    }
+
+    private string UpdateLine(DeviceRow device)
+    {
+        var version = string.IsNullOrWhiteSpace(device.ClientVersion)
+            ? L["Common.VersionUnknown"].Value
+            : L["Home.AppVersion", device.ClientVersion].Value;
+        string state;
+        if (!string.IsNullOrWhiteSpace(device.UpdateStatus))
+        {
+            var statusWord = device.UpdateStatus.Split(' ')[0];
+            var translated = L["UpdateStatus." + statusWord];
+            var status = translated.ResourceNotFound ? device.UpdateStatus : translated.Value;
+            if (!string.IsNullOrWhiteSpace(device.UpdateTargetVersion)) status += " " + device.UpdateTargetVersion;
+            state = L["Home.StatusUpdate", status].Value;
+        }
+        else if (string.IsNullOrWhiteSpace(device.ClientVersion))
+        {
+            state = L["Common.VersionUnknown"].Value;
+        }
+        else
+        {
+            var latest = device.Platform == DevicePlatform.Android ? _latestApk : _latestWin;
+            var outdated = latest is not null
+                && ReleaseCatalog.ParseVersion(device.ClientVersion) < ReleaseCatalog.ParseVersion(latest);
+            state = outdated ? L["Home.UpdateAvailable"].Value : L["Home.UpToDate"].Value;
+        }
+        return $"{version} · {state}";
+    }
+
+    private string OfflineLine(DeviceRow device) => device.LastSeenUtc is { } seen
+        ? L["Devices.OfflineLastSeen", AgeText(seen)].Value
+        : L["Common.Never"].Value;
+
+    private List<MetricView> MetricsFor(DeviceRow device)
+    {
+        var rows = new List<MetricView>();
+        if (device.BatteryPercent is int battery)
+        {
+            var stateText = device.BatteryState switch
+            {
+                BatteryPowerState.Charging => " " + L["Devices.BatteryCharging"].Value,
+                _ => ""
+            };
+            rows.Add(new MetricView(L["Devices.Battery"].Value, $"{battery}%{stateText}", battery,
+                battery <= 15 ? "bad" : ""));
+        }
+        if (device.IsComputer && device.CpuPercent is int cpu)
+            rows.Add(new MetricView(L["Home.MetricProcessor"].Value, $"{cpu}%", cpu, PercentTone(cpu)));
+        rows.Add(new MetricView(L["Home.MetricMemory"].Value, $"{device.RamPercent}%", device.RamPercent, PercentTone(device.RamPercent)));
+        rows.Add(new MetricView(L["Devices.Storage"].Value, L["Home.StorageFull", device.DiskUsedPercent].Value,
+            device.DiskUsedPercent, device.DiskUsedPercent >= 85 ? "warn" : ""));
+        if (device.IsPhone)
+        {
+            var connection = device.ConnectionType switch
+            {
+                "wifi" => L["Devices.ConnectionWifi"].Value,
+                "mobile" => L["Devices.ConnectionMobile"].Value,
+                null => L["Devices.ConnectionNone"].Value,
+                _ => L["Devices.ConnectionNone"].Value
+            };
+            var connected = device.ConnectionType is "wifi" or "mobile";
+            rows.Add(new MetricView(L["Home.MetricConnection"].Value, connection, connected ? 100 : 0, connected ? "" : "bad"));
+        }
+        return rows;
+    }
+
+    private static string PercentTone(int percent) => percent >= 90 ? "bad" : percent >= 75 ? "warn" : "";
+
+    private static string ToneClass(HomeStatusTone tone) => tone switch
+    {
+        HomeStatusTone.Locked => "locked",
+        HomeStatusTone.Bonus => "warn",
+        HomeStatusTone.NoLimit => "off",
+        _ => ""
+    };
+
+    private async Task LockAsync()
+    {
+        if (!_canLock || _busy) return;
         _busy = true;
         _error = null;
+        _success = null;
         try
         {
             using var scope = Scopes.CreateScope();
             var locks = scope.ServiceProvider.GetRequiredService<LockService>();
-            var auth = await AuthState.GetAuthenticationStateAsync();
-            var parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : (Guid?)null;
-            _state = await locks.ApplyAsync(_familyId, _childId, parentId, action, minutes);
+            if (_targetAll)
+            {
+                await locks.ApplyAsync(_familyId, _childId, _parentId, LockAction.Lock);
+                _success = L["Home.SuccessLockedAll"].Value;
+            }
+            else if (SelectedDevice is { } device)
+            {
+                await locks.LockDeviceAsync(_familyId, device.Id, _parentId, null, null);
+                _success = L["Home.SuccessLockedDevice", device.Name].Value;
+            }
             await RefreshAsync();
         }
         catch (Exception ex)
@@ -559,22 +1298,126 @@ else
         }
     }
 
-    private async Task StartFocusAsync(int? minutes, DateTime? untilUtc = null)
+    private async Task UnlockAsync()
     {
+        if (!_canLock || _busy) return;
         _busy = true;
         _error = null;
+        _success = null;
         try
         {
             using var scope = Scopes.CreateScope();
             var locks = scope.ServiceProvider.GetRequiredService<LockService>();
-            var auth = await AuthState.GetAuthenticationStateAsync();
-            var parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : (Guid?)null;
-            await locks.StartFocusAsync(_familyId, _childId, parentId, minutes, untilUtc);
+            if (_targetAll)
+            {
+                await locks.ApplyAsync(_familyId, _childId, _parentId, LockAction.Unlock);
+                _success = L["Home.SuccessUnlockedAll"].Value;
+            }
+            else if (SelectedDevice is { } device)
+            {
+                await locks.UnlockDeviceAsync(_familyId, device.Id, _parentId);
+                _success = L["Home.SuccessUnlockedDevice", device.Name].Value;
+            }
             await RefreshAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ApplyBonusAsync(int minutes)
+    {
+        if (!_canLock || _busy) return;
+        if (minutes < 1 || minutes > 1440)
+        {
+            _error = L["Home.BonusCustomInvalid"].Value;
+            return;
+        }
+        _busy = true;
+        _error = null;
+        _success = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            if (_targetAll)
+            {
+                await locks.ApplyAsync(_familyId, _childId, _parentId, LockAction.Bonus, minutes);
+                _success = L["Home.BonusGivenAll", minutes].Value;
+            }
+            else if (SelectedDevice is { } device)
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+                var row = await db.Devices.FirstOrDefaultAsync(d => d.Id == device.Id && d.FamilyId == _familyId);
+                if (row is null) throw new InvalidOperationException(AppText.Get("Error.DeviceNotFound"));
+                await locks.ApplyDashboardDeviceBonusAsync(row, _parentId, minutes);
+                _success = L["Home.BonusGivenDevice", minutes, device.Name].Value;
+            }
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OpenBonusDialog()
+    {
+        _showFocusDialog = false;
+        _powerConfirm = null;
+        _dialogError = null;
+        _bonusCustom = "";
+        _showBonusDialog = true;
+    }
+
+    private async Task ApplyCustomBonusAsync()
+    {
+        if (HomeActionRules.ParseCustomBonus(_bonusCustom) is not { } minutes)
+        {
+            _dialogError = L["Home.BonusCustomInvalid"].Value;
+            return;
+        }
+        _showBonusDialog = false;
+        await ApplyBonusAsync(minutes);
+    }
+
+    private void OpenFocusDialog()
+    {
+        if (!FocusAvailable) return;
+        _showBonusDialog = false;
+        _powerConfirm = null;
+        _dialogError = null;
+        _showFocusDialog = true;
+    }
+
+    private async Task StartFocusAsync(int? minutes, DateTime? untilUtc = null)
+    {
+        if (!_canLock || _busy || !FocusAvailable) return;
+        _busy = true;
+        _error = null;
+        _success = null;
+        _dialogError = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var count = await locks.StartFocusAsync(_familyId, _childId, _parentId, minutes, untilUtc);
+            _showFocusDialog = false;
+            _success = L["Home.FocusStarted", count].Value;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _dialogError = ex.Message;
         }
         finally
         {
@@ -584,20 +1427,19 @@ else
 
     private async Task StartFocusUntilTimeAsync()
     {
-        if (!TimeSpan.TryParse(_focusTime, System.Globalization.CultureInfo.InvariantCulture, out var localTime))
+        if (!TimeSpan.TryParse(_focusTime, CultureInfo.InvariantCulture, out var localTime))
         {
-            _error = L["Error.LockTimePast"].Value;
+            _dialogError = L["Error.LockTimePast"].Value;
             return;
         }
-        var tz = Resolver(_timeZoneId);
-        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _timeZone);
         var local = DateTime.SpecifyKind(nowLocal.Date.Add(localTime), DateTimeKind.Unspecified);
         DateTime untilUtc;
-        try { untilUtc = TimeZoneInfo.ConvertTimeToUtc(local, tz); }
-        catch { _error = L["Error.LockTimePast"].Value; return; }
+        try { untilUtc = TimeZoneInfo.ConvertTimeToUtc(local, _timeZone); }
+        catch { _dialogError = L["Error.LockTimePast"].Value; return; }
         if (untilUtc <= DateTime.UtcNow)
         {
-            _error = L["Error.LockTimePast"].Value;
+            _dialogError = L["Error.LockTimePast"].Value;
             return;
         }
         await StartFocusAsync(null, untilUtc);
@@ -605,15 +1447,47 @@ else
 
     private async Task EndFocusAsync()
     {
+        if (!_canLock || _busy) return;
         _busy = true;
         _error = null;
+        _success = null;
+        _dialogError = null;
         try
         {
             using var scope = Scopes.CreateScope();
             var locks = scope.ServiceProvider.GetRequiredService<LockService>();
-            var auth = await AuthState.GetAuthenticationStateAsync();
-            var parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : (Guid?)null;
-            await locks.EndFocusAsync(_familyId, _childId, parentId);
+            await locks.EndFocusAsync(_familyId, _childId, _parentId);
+            _showFocusDialog = false;
+            _success = L["Home.FocusStopped"].Value;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _dialogError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AnswerMoreTimeAsync(int minutes)
+    {
+        if (_unreadMessage is not { } unread || !_canMessage || !_canLock || _busy) return;
+        _busy = true;
+        _error = null;
+        _success = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var quick = scope.ServiceProvider.GetRequiredService<QuickChatService>();
+            var messages = scope.ServiceProvider.GetRequiredService<MessageService>();
+            var access = new FamilyAccess(_parentId, _familyId, _parentName, _role, _permissions, _isServerAdmin, FamilyStatus.Active);
+            var result = await quick.AnswerMoreTimeAsync(access, _childId, unread.Id, minutes);
+            await messages.MarkParentDeliveredAsync(_familyId, _childId, _parentId);
+            await messages.MarkParentReadAsync(_familyId, _childId, _parentId);
+            var deviceLabel = result.DeviceName ?? L["QuickChat.MoreTime.AllDevices"].Value;
+            _success = L["QuickChat.MoreTime.Gave", minutes, deviceLabel].Value;
             await RefreshAsync();
         }
         catch (Exception ex)
@@ -626,194 +1500,166 @@ else
         }
     }
 
-    private static TimeZoneInfo Resolver(string id) => TimeZoneResolver.Resolve(id);
-
-    private static bool IsDeviceLockActive(DeviceStatusDto device) =>
-        device.DeviceLockActive
-        && (device.DeviceLockUntilUtc is null || device.DeviceLockUntilUtc > DateTime.UtcNow)
-        && !(device.DeviceLockSuspendedUntilUtc is { } suspended && suspended > DateTime.UtcNow);
-
-    private string ScheduleBadgeTitle(DeviceStatusDto device)
+    private async Task OpenQuickChatAsync()
     {
-        var tz = TimeZoneResolver.Resolve(device.TimeZoneId);
-        var until = device.ScheduleEndsUtc is { } ends
-            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ends, DateTimeKind.Utc), tz).ToString("t", System.Globalization.CultureInfo.CurrentCulture)
-            : "—";
-        return L["Home.ScheduleBadgeTitle", device.ScheduleName ?? L["Home.ASchedule"], until].Value;
-    }
-
-    private static bool IsFocusLock(DeviceStatusDto device) =>
-        IsDeviceLockActive(device) && string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
-
-    private bool FocusActive => _devices.Any(IsFocusLock);
-
-    private string FocusStatusText
-    {
-        get
+        try
         {
-            var active = _devices.Where(IsFocusLock).ToList();
-            if (active.Count == 0 || active.Any(d => d.DeviceLockUntilUtc is null))
-                return L["Home.FocusActive"];
-            var until = active.Max(d => d.DeviceLockUntilUtc!.Value);
-            return L["Home.FocusActiveUntil", FormatTimeLocal(until)];
+            await JS.InvokeVoidAsync("ocpQuickChatOpen", _childId.ToString());
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
         }
     }
 
-    private string DeviceLockBadge(DeviceStatusDto device)
+    private List<DevicePowerAction> PowerOptions()
     {
-        if (device.DeviceLockUntilUtc is not { } until) return L["Home.LockBadgeLocked"];
-        var remaining = until - DateTime.UtcNow;
-        if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
-        var left = Formats.Duration((int)remaining.TotalSeconds);
-        return L[IsFocusLock(device) ? "Home.LockBadgeFocusLeft" : "Home.LockBadgeLeft", left];
-    }
-
-    private string DeviceLockBadgeTitle(DeviceStatusDto device)
-    {
-        var by = string.IsNullOrWhiteSpace(_parentName) ? L["Home.AParent"].Value : _parentName!;
-        return device.DeviceLockUntilUtc is { } until
-            ? L["Devices.LockStatusLockedByUntil", by, FormatTimeLocal(until)].Value
-            : L["Devices.LockStatusLockedBy", by].Value;
-    }
-
-    private DateTime FamilyNow => DashboardTime.Convert(DateTime.UtcNow, Resolver(_timeZoneId));
-
-    private string Greeting => DashboardTime.GreetingKey(FamilyNow);
-
-    private string DeviceSummary => _devices.Count switch
-    {
-        0 => L["Home.NoDevices"],
-        1 => _devices[0].Name,
-        _ => L["Common.DeviceCountPlural", _devices.Count]
-    };
-
-    private string StatusText => _state?.Reason switch
-    {
-        "schedule" => L["Home.StatusSchedule", _state.ScheduleName ?? ""],
-        "daily-limit" => L["Home.StatusDailyLimit"],
-        "manual" => L["Home.StatusManual"],
-        "bonus" => L["Home.StatusBonus"],
-        "override" => _state?.EndsUtc is { } ends ? L["Home.StatusOverrideUntil", FormatTimeLocal(ends)] : L["Home.StatusOverride"],
-        _ => L["Home.StatusRules"]
-    };
-
-    private string StateHeadline => _state?.IsLocked == true
-        ? L["Common.Locked"]
-        : _state?.Reason == "bonus" ? L["Home.BonusActive"] : L["Common.Unlocked"];
-
-    private string ReasonText => _state?.Reason switch
-    {
-        "bonus" => L["Home.ReasonBonus"],
-        "override" => _state?.EndsUtc is { } ends
-            ? L["Home.ReasonOverrideUntil", FormatTimeLocal(ends)]
-            : L["Home.ReasonOverride"],
-        "manual" => L["Home.ReasonManual", _parentName ?? L["Home.AParent"]],
-        "schedule" => L["Home.ReasonSchedule", string.IsNullOrWhiteSpace(_state.ScheduleName) ? L["Home.ASchedule"] : _state.ScheduleName],
-        "daily-limit" => L["Home.ReasonDailyLimit"],
-        _ => L["Home.ReasonNone"]
-    };
-
-    private string RemainingText
-    {
-        get
+        var device = SelectedDevice;
+        if (_targetAll || device is null) return [];
+        var actions = device.Platform switch
         {
-            var limit = _state?.LimitMinutes ?? _limitMinutes;
-            if (limit <= 0) return L["Home.NoDailyLimitSet"];
-            var remaining = _state?.LimitRemainingSeconds ?? Math.Max(0, _limitMinutes * 60 - _usedTodaySeconds);
-            return remaining == 0 ? L["Home.LimitReachedUntilMidnight"] : L["Home.TimeLeftToday", FormatDuration(remaining)];
+            DevicePlatform.Windows => new[] { DevicePowerAction.Restart, DevicePowerAction.Sleep, DevicePowerAction.PowerOff },
+            DevicePlatform.Android => new[] { DevicePowerAction.ScreenOff },
+            _ => Array.Empty<DevicePowerAction>()
+        };
+        return actions.Where(action => DevicePowerRules.Supports(device.Platform, action)).ToList();
+    }
+
+    private bool CanUsePowerMenu => _canManageDevices && !_targetAll && SelectedDevice is { Online: true } device && PowerOptions().Count > 0;
+
+    private string PowerMenuTitle => _targetAll
+        ? L["Home.PowerOneDevice"].Value
+        : SelectedDevice is { Online: false } ? L["Devices.PowerOffline"].Value
+        : !_canManageDevices || SelectedDevice is null || PowerOptions().Count == 0 ? L["Home.PowerOneDevice"].Value
+        : L["Devices.Power"].Value;
+
+    private void TogglePowerMenu()
+    {
+        if (!CanUsePowerMenu) return;
+        _powerMenuOpen = !_powerMenuOpen;
+    }
+
+    private void OpenPowerConfirm(DevicePowerAction action)
+    {
+        _powerMenuOpen = false;
+        if (SelectedDevice is not { } device) return;
+        _showFocusDialog = false;
+        _showBonusDialog = false;
+        _dialogError = null;
+        _powerConfirm = new PowerConfirm(device, action);
+    }
+
+    private string PowerActionLabel(DevicePowerAction action) => action switch
+    {
+        DevicePowerAction.Restart => L["Devices.Restart"].Value,
+        DevicePowerAction.Sleep => L["Devices.Sleep"].Value,
+        DevicePowerAction.PowerOff => L["Devices.PowerOff"].Value,
+        _ => L["Devices.ScreenOff"].Value
+    };
+
+    private string PowerConfirmTitle(PowerConfirm confirm)
+    {
+        var name = confirm.Device.Name;
+        var os = DevicePresentation.OsLabel(confirm.Device.Platform);
+        return confirm.Action switch
+        {
+            DevicePowerAction.Restart => L["Devices.RestartConfirmTitle", name, os].Value,
+            DevicePowerAction.Sleep => L["Devices.SleepConfirmTitle", name, os].Value,
+            DevicePowerAction.PowerOff => L["Devices.PowerOffConfirmTitle", name, os].Value,
+            _ => L["Devices.ScreenOffConfirmTitle", name, os].Value
+        };
+    }
+
+    private string PowerConfirmHelp(DevicePowerAction action) =>
+        action is DevicePowerAction.Sleep or DevicePowerAction.ScreenOff
+            ? L["Devices.PowerSleepHelp"].Value
+            : L["Devices.PowerConfirmHelp"].Value;
+
+    private async Task ConfirmPowerAsync()
+    {
+        if (_powerConfirm is not { } confirm || _busy) return;
+        _busy = true;
+        _error = null;
+        _success = null;
+        _dialogError = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var power = scope.ServiceProvider.GetRequiredService<DevicePowerService>();
+            await power.RequestAsync(_familyId, confirm.Device.Id, _parentId, _parentName, confirm.Action, 5);
+            _powerConfirm = null;
+            _success = L["Home.PowerRequested", PowerActionLabel(confirm.Action)].Value;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _dialogError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 
-    private string NextScheduleTime
+    private void CloseDialogs()
     {
-        get
-        {
-            if (_state?.Reason == "schedule" && _state.EndsUtc is { } scheduleEnd)
-                return FormatTimeLocal(scheduleEnd);
-            return _state?.NextScheduleLockUtc is { } value ? FormatTimeLocal(value) : L["Common.None"];
-        }
+        _showFocusDialog = false;
+        _showBonusDialog = false;
+        _powerMenuOpen = false;
+        _powerConfirm = null;
+        _dialogError = null;
     }
 
-    private string NextScheduleLabel
+    private string FormatTimeLocal(DateTime? utc)
     {
-        get
-        {
-            if (_state?.Reason == "schedule")
-                return L["Home.ScheduleUntil", _state.ScheduleName ?? L["Home.ASchedule"]];
-            return _state?.NextScheduleLockUtc is null ? L["Home.NoScheduleSet"] : L["Home.NextLock"];
-        }
+        if (utc is not { } value) return "—";
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(value, DateTimeKind.Utc), _timeZone);
+        return Formats.CompactTime(local);
     }
 
-    private int ScreenPercent() => _limitMinutes <= 0 ? 0 : Math.Clamp((int)(_usedTodaySeconds * 100.0 / (_limitMinutes * 60)), 0, 100);
-    private int TopAppPercent(int seconds) { var max = _topApps.Count == 0 ? 0 : _topApps.Max(a => a.Seconds); return max <= 0 ? 0 : Math.Max(2, (int)(seconds * 100.0 / max)); }
-    private double NowPercent() => FamilyNow.TimeOfDay.TotalMinutes / 14.4;
-    private static string Initials(string name) => name.Length == 0 ? "?" : name[..1].ToUpperInvariant();
-
-    private string FormatLocal(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneResolver.Resolve(_timeZoneId)).ToString("t", System.Globalization.CultureInfo.CurrentCulture);
-
-    private string FormatTimeLocal(DateTime? utc) =>
-        utc is { } value ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(value, DateTimeKind.Utc), TimeZoneResolver.Resolve(_timeZoneId)).ToString("t", System.Globalization.CultureInfo.CurrentCulture) : "—";
-
-    private static string FormatDuration(int seconds) => Formats.Duration(seconds);
-
-    private string LastSeen(DateTime? utc) => utc is null ? L["Common.Never"] : Formats.CompactDateTime(DashboardTime.Convert(utc.Value, _timeZoneId));
-
-    private string TickLabel(int hour) => FamilyNow.Date.AddHours(hour).ToString("h tt", System.Globalization.CultureInfo.CurrentCulture);
-
-    private string OnlineOfTotal => L["Home.OnlineOfShort", _devices.Count(d => d.Online), _devices.Count];
-
-    private string OnlineSummary =>
-        L["Home.OnlineOf", _devices.Count(d => d.Online), L[_devices.Count == 1 ? "Common.DeviceCount" : "Common.DeviceCountPlural", _devices.Count]];
-
-    private string DistinctSites =>
-        L[_blockedDomains == 1 ? "Home.DistinctSiteOne" : "Home.DistinctSiteMany", _blockedDomains];
-
-    private string AlwaysBlockedCounts =>
-        $"{L[_sitesBlockedCount == 1 ? "Common.SiteCount" : "Common.SiteCountPlural", _sitesBlockedCount]} · " +
-        $"{L[_appsBlockedCount == 1 ? "Common.AppCount" : "Common.AppCountPlural", _appsBlockedCount]} · " +
-        $"{L[_categoriesEnabled == 1 ? "Common.CategoryCount" : "Common.CategoryCountPlural", _categoriesEnabled]}";
-
-    private string HomeMetricsText(HomeMetricsView metrics)
+    private string FormatLocalTime(DateTime utc)
     {
-        var battery = metrics.BatteryPercent is { } percent ? $"{percent}%" : "—";
-        var text = L["Home.DeviceMetrics", metrics.RamPercent, metrics.DiskFreePercent, battery].Value;
-        if (metrics.ConnectionType is "wifi") text += " · " + L["Devices.ConnectionWifi"].Value;
-        else if (metrics.ConnectionType is "mobile") text += " · " + L["Devices.ConnectionMobile"].Value;
-        return text;
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _timeZone);
+        return Formats.CompactTime(local);
     }
 
-    private static string PlatformName(DevicePlatform platform) => platform switch
-    {
-        DevicePlatform.Windows => "Windows",
-        DevicePlatform.Linux => "Linux",
-        DevicePlatform.Android => "Android",
-        _ => platform.ToString()
-    };
+    private static string Compact(int seconds) => DashboardHomeText.CompactDuration(seconds);
 
-    private string AlertTitle(Alert alert) => AlertText.Render(alert).Title;
-    private string AlertDetail(Alert alert) => AlertText.Render(alert).Detail;
-
-    private static string Icon(string type) => type switch
+    private string AgeText(DateTime utc)
     {
-        "new-app" => "＋", "repeated-blocked-site" => "⊘", "repeated-blocked-app" => "⊘", "pin-override" => "✦",
-        "daily-limit" or "app-limit" => "◔", "device-offline" or "device-online" => "⇄", "tampering" => "!", "child-message" => "✉", _ => "◉"
-    };
+        var age = DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        if (age < TimeSpan.Zero) age = TimeSpan.Zero;
+        if (age < TimeSpan.FromMinutes(1)) return L["Home.JustNow"].Value;
+        var span = age.TotalDays >= 1
+            ? $"{(int)age.TotalDays} d"
+            : age.TotalHours >= 1
+                ? $"{(int)age.TotalHours} h"
+                : $"{Math.Max(1, (int)age.TotalMinutes)} min";
+        return L["Home.Ago", span].Value;
+    }
 
-    private static string Tone(string type) => type switch
-    {
-        "repeated-blocked-site" or "repeated-blocked-app" or "daily-limit" or "app-limit" => "danger",
-        "device-offline" or "device-online" or "tampering" => "warn",
-        "child-message" => "accent",
-        _ => "accent"
-    };
+    private static string DeviceKey(Guid id) => "dev-" + id;
+    private static string StatusKey(Guid id) => "status-" + id;
+    private static string LocationKey(Guid id) => "loc-" + id;
+
+    private static string BackgroundStyle(string color) =>
+        $"background:{color}";
+
+    private static string WidthStyle(double percent) =>
+        $"width:{Math.Clamp(percent, 0, 100).ToString("0.##", CultureInfo.InvariantCulture)}%";
+
+    private static string SegmentStyle(StatusSegment segment) =>
+        $"width:{Math.Clamp(segment.Percent, 0, 100).ToString("0.##", CultureInfo.InvariantCulture)}%;background:{segment.Color}";
 
     public ValueTask DisposeAsync()
     {
         Events.DeviceStatusChanged -= OnDeviceStatus;
         Events.LockStateChanged -= OnLockState;
         Events.DeviceLockChanged -= OnDeviceLockChanged;
+        Events.DeviceMetricsChanged -= OnDeviceMetricsChanged;
+        Events.PowerChanged -= OnPowerChanged;
         Events.MessageChanged -= OnMessageChanged;
+        Events.LocationChanged -= OnLocationChanged;
         _timer?.Dispose();
         return ValueTask.CompletedTask;
     }

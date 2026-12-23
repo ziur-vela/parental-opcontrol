@@ -15,9 +15,12 @@ the real NuGet dependency graph and the bundled fonts:
 
 The generated notices cover Avalonia, LiveMarkdown.Avalonia,
 LiveMarkdown.Avalonia.Math, the Fredoka and Nunito fonts (SIL OFL 1.1), the
-helper and client packages, and every transitive runtime package that is
-bundled. Do not hand-edit a package list here: run the build so the list is
-regenerated from the actual dependencies.
+dashboard's self-hosted Bricolage Grotesque and Atkinson Hyperlegible fonts
+(SIL OFL 1.1, with their OFL texts under
+`src/OpControl.Parental.Server/wwwroot/fonts/`), the helper and client
+packages, and every transitive runtime package that is bundled. Do not
+hand-edit a package list here: run the build so the list is regenerated from
+the actual dependencies.
 
 The Android APK (My OpControl) bundles the Fredoka and Nunito fonts under
 `res/font/` with their SIL Open Font License 1.1 texts under `res/raw/`

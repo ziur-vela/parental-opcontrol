@@ -396,7 +396,8 @@ public class Job41DashboardChatTests
 
         var home = Read("src", "OpControl.Parental.Server", "Components", "Pages", "Home.razor");
         Assert.Contains("OpenQuickChatAsync", home, StringComparison.Ordinal);
-        Assert.Contains("_childUnread", home, StringComparison.Ordinal);
+        Assert.Contains("_unreadMessage", home, StringComparison.Ordinal);
+        Assert.Contains("AnswerMoreTimeAsync", home, StringComparison.Ordinal);
         Assert.Contains("ocpQuickChatOpen", home, StringComparison.Ordinal);
 
         var js = Read("src", "OpControl.Parental.Server", "wwwroot", "js", "app.js");

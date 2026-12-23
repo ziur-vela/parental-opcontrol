@@ -86,11 +86,9 @@ public class Job22cTests
     {
         var root = FindRoot();
         var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
-            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
-        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
-        Assert.Contains("fm-version-label", layout, StringComparison.Ordinal);
-        Assert.Contains("fm-version-value", layout, StringComparison.Ordinal);
-        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "SchoolNav.razor"));
+        Assert.Contains("site-foot-meta", layout, StringComparison.Ordinal);
+        Assert.Contains("Layout.VersionLabel", layout, StringComparison.Ordinal);
         Assert.Contains("VersionDisplay.VersionLabel(Build.Version)", layout, StringComparison.Ordinal);
         Assert.Contains("VersionDisplay.BuildLine(Build.BuildDate, Build.ShortCommit, CurrentLanguage)", layout, StringComparison.Ordinal);
 
@@ -106,7 +104,7 @@ public class Job22cTests
         Assert.DoesNotContain("about-beta-note", about, StringComparison.Ordinal);
 
         var css = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "wwwroot", "css", "parental.css"));
-        Assert.Contains(".sidebar-version-value", css, StringComparison.Ordinal);
+        Assert.Contains(".site-foot-meta", css, StringComparison.Ordinal);
         Assert.Contains("white-space: nowrap", css, StringComparison.Ordinal);
         Assert.Contains(".about-version-row", css, StringComparison.Ordinal);
         Assert.Contains(".about-version-row-head { display: none; }", css, StringComparison.Ordinal);

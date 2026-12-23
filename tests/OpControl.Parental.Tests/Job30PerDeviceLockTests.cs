@@ -462,15 +462,17 @@ public sealed class Job30PerDeviceLockTests
         Assert.True(powerIndex >= 0 && lockIndex > powerIndex, "Device lock control must be next to the power controls.");
 
         var home = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Pages", "Home.razor"));
-        Assert.Contains("Home.LockAll", home, StringComparison.Ordinal);
-        Assert.Contains("Home.UnlockAll", home, StringComparison.Ordinal);
-        Assert.Contains("Home.FocusMode", home, StringComparison.Ordinal);
+        Assert.Contains("Home.Lock", home, StringComparison.Ordinal);
+        Assert.Contains("Home.Unlock", home, StringComparison.Ordinal);
+        Assert.Contains("Home.FocusLock", home, StringComparison.Ordinal);
         Assert.Contains("Home.Focus30", home, StringComparison.Ordinal);
         Assert.Contains("Home.Focus1h", home, StringComparison.Ordinal);
         Assert.Contains("Home.Focus2h", home, StringComparison.Ordinal);
         Assert.Contains("Home.FocusUntil", home, StringComparison.Ordinal);
         Assert.Contains("Home.EndFocus", home, StringComparison.Ordinal);
-        Assert.Contains("lock-badge", home, StringComparison.Ordinal);
+        Assert.Contains("LockDeviceAsync", home, StringComparison.Ordinal);
+        Assert.Contains("UnlockDeviceAsync", home, StringComparison.Ordinal);
+        Assert.Contains("ApplyDashboardDeviceBonusAsync", home, StringComparison.Ordinal);
         Assert.Contains("Events.DeviceLockChanged += OnDeviceLockChanged", home, StringComparison.Ordinal);
         Assert.Contains("StartFocusAsync", home, StringComparison.Ordinal);
 

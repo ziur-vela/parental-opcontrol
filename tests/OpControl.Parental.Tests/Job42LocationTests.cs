@@ -488,8 +488,8 @@ public class Job42LocationTests
     [Fact]
     public void Location_page_and_nav_are_wired_with_the_location_permission()
     {
-        var nav = Read("src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor");
-        Assert.Contains("Can(1024)", nav);
+        var nav = Read("src", "OpControl.Parental.Server", "Components", "Shared", "SchoolNav.razor");
+        Assert.Contains("ParentPermissions.Location", nav);
         Assert.Contains("\"/location\"", nav);
         Assert.Contains("Nav.Location", nav);
 

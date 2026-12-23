@@ -316,6 +316,10 @@ static string? FontFamilyName(string file)
 {
     if (file.StartsWith("Fredoka", StringComparison.OrdinalIgnoreCase)) return "Fredoka";
     if (file.StartsWith("Nunito", StringComparison.OrdinalIgnoreCase)) return "Nunito";
+    if (file.StartsWith("AtkinsonHyperlegible", StringComparison.OrdinalIgnoreCase) ||
+        file.Contains("atkinson-hyperlegible", StringComparison.OrdinalIgnoreCase)) return "Atkinson Hyperlegible";
+    if (file.StartsWith("BricolageGrotesque", StringComparison.OrdinalIgnoreCase) ||
+        file.Contains("bricolage-grotesque", StringComparison.OrdinalIgnoreCase)) return "Bricolage Grotesque";
     if (file.StartsWith("IBMPlexMono", StringComparison.OrdinalIgnoreCase) ||
         file.Contains("ibm-plex-mono", StringComparison.OrdinalIgnoreCase)) return "IBM Plex Mono";
     if (file.StartsWith("Manrope", StringComparison.OrdinalIgnoreCase) ||

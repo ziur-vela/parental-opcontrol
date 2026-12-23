@@ -2047,4 +2047,115 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Error.PowerPhoneScreenOnly" xml:space="preserve"><value>Los teléfonos Android solo permiten apagar la pantalla.</value></data>
   <data name="Activity.Power.ScreenOff" xml:space="preserve"><value>Apagado de pantalla solicitado</value></data>
   <data name="Downloads.AndroidPlayProtectHelp" xml:space="preserve"><value>Durante una actualización, Google Play Protect puede preguntar "Se recomienda analizar la aplicación". Toca "Analizar app" para que la actualización termine.</value></data>
+  <data name="Layout.ThemeLight" xml:space="preserve"><value>Papel cuadriculado</value></data>
+  <data name="Layout.ThemeDark" xml:space="preserve"><value>Pizarrón</value></data>
+  <data name="Layout.SchoolLook" xml:space="preserve"><value>Estilo escolar</value></data>
+  <data name="Nav.Schedule" xml:space="preserve"><value>Horario</value></data>
+  <data name="Nav.Permissions" xml:space="preserve"><value>Permisos</value></data>
+  <data name="Nav.LiveView" xml:space="preserve"><value>Vista en vivo</value></data>
+  <data name="Nav.Family" xml:space="preserve"><value>Familia</value></data>
+  <data name="Nav.ActivityHistory" xml:space="preserve"><value>Historial de actividad</value></data>
+  <data name="Nav.UnreadCount" xml:space="preserve"><value>{0} sin leer</value></data>
+  <data name="Home.DevicesOnOne" xml:space="preserve"><value>{0} dispositivo encendido</value></data>
+  <data name="Home.DevicesOnMany" xml:space="preserve"><value>{0} dispositivos encendidos</value></data>
+  <data name="Home.ActingOn" xml:space="preserve"><value>Actuando en</value></data>
+  <data name="Home.Screen" xml:space="preserve"><value>Pantalla</value></data>
+  <data name="Home.BonusTime" xml:space="preserve"><value>Tiempo extra</value></data>
+  <data name="Home.SaySomething" xml:space="preserve"><value>Decir algo</value></data>
+  <data name="Home.LookIn" xml:space="preserve"><value>Mirar</value></data>
+  <data name="Home.Lock" xml:space="preserve"><value>Bloquear</value></data>
+  <data name="Home.Unlock" xml:space="preserve"><value>Desbloquear</value></data>
+  <data name="Home.FocusLock" xml:space="preserve"><value>Bloqueo de concentración</value></data>
+  <data name="Home.QuickMessage" xml:space="preserve"><value>Mensaje rápido</value></data>
+  <data name="Home.Custom" xml:space="preserve"><value>Personalizado…</value></data>
+  <data name="Home.More" xml:space="preserve"><value>Más</value></data>
+  <data name="Home.AllDevices" xml:space="preserve"><value>Todos los dispositivos</value></data>
+  <data name="Home.PickAll" xml:space="preserve"><value>Elegir todos</value></data>
+  <data name="Home.ChildDevices" xml:space="preserve"><value>Dispositivos de {0}</value></data>
+  <data name="Home.ClickOneDevice" xml:space="preserve"><value>Elige uno para verlo y controlarlo.</value></data>
+  <data name="Home.TimeLeftCap" xml:space="preserve"><value>Tiempo restante de {0} hoy</value></data>
+  <data name="Home.DailyLimitAll" xml:space="preserve"><value>{0} de límite diario, todos los dispositivos</value></data>
+  <data name="Home.UsedText" xml:space="preserve"><value>{0} usado</value></data>
+  <data name="Home.NextLockLabel" xml:space="preserve"><value>Próximo bloqueo:</value></data>
+  <data name="Home.MostUsed" xml:space="preserve"><value>Más usado hoy</value></data>
+  <data name="Home.MostUsedOnDevice" xml:space="preserve"><value>apps y sitios web en este dispositivo</value></data>
+  <data name="Home.MostUsedAll" xml:space="preserve"><value>apps y sitios web en todos los dispositivos</value></data>
+  <data name="Home.SeeAllActivity" xml:space="preserve"><value>Ver toda la actividad</value></data>
+  <data name="Home.KindApp" xml:space="preserve"><value>aplicación</value></data>
+  <data name="Home.KindWebsite" xml:space="preserve"><value>sitio web</value></data>
+  <data name="Home.NewMessage" xml:space="preserve"><value>Mensaje nuevo</value></data>
+  <data name="Home.OpenInMessages" xml:space="preserve"><value>Abrir en Mensajes</value></data>
+  <data name="Home.AppVersion" xml:space="preserve"><value>Aplicación {0}</value></data>
+  <data name="Home.UpToDate" xml:space="preserve"><value>actualizada</value></data>
+  <data name="Home.UpdateAvailable" xml:space="preserve"><value>actualización disponible</value></data>
+  <data name="Home.StatusUpdate" xml:space="preserve"><value>Actualización: {0}</value></data>
+  <data name="Home.LastReported" xml:space="preserve"><value>Reportado por última vez {0}</value></data>
+  <data name="Home.Ago" xml:space="preserve"><value>hace {0}</value></data>
+  <data name="Home.MetricProcessor" xml:space="preserve"><value>Procesador</value></data>
+  <data name="Home.MetricMemory" xml:space="preserve"><value>Memoria</value></data>
+  <data name="Home.MetricConnection" xml:space="preserve"><value>Conexión</value></data>
+  <data name="Home.StorageFull" xml:space="preserve"><value>{0}% lleno</value></data>
+  <data name="Home.LastKnownPlace" xml:space="preserve"><value>Última ubicación conocida</value></data>
+  <data name="Home.LocationLink" xml:space="preserve"><value>Abrir Ubicación</value></data>
+  <data name="Home.TodaysLog" xml:space="preserve"><value>Registro de hoy</value></data>
+  <data name="Home.LogOpened" xml:space="preserve"><value>Abrió {0}</value></data>
+  <data name="Home.LogBlockedSite" xml:space="preserve"><value>Bloqueado: {0}</value></data>
+  <data name="Home.LogBlockedApp" xml:space="preserve"><value>App bloqueada: {0}</value></data>
+  <data name="Home.LogEmpty" xml:space="preserve"><value>Sin actividad hoy.</value></data>
+  <data name="Home.PowerOneDevice" xml:space="preserve"><value>Las opciones de energía necesitan un dispositivo.</value></data>
+  <data name="Home.PowerRequested" xml:space="preserve"><value>{0} solicitado.</value></data>
+  <data name="Home.FocusScopeHint" xml:space="preserve"><value>El bloqueo de concentración se aplica a todos los dispositivos Android de {0}.</value></data>
+  <data name="Home.FocusNeedsPhone" xml:space="preserve"><value>El bloqueo de concentración solo funciona en teléfonos Android. Elige un teléfono o todos los dispositivos.</value></data>
+  <data name="Home.FocusStarted" xml:space="preserve"><value>Bloqueo de concentración iniciado para {0} dispositivos.</value></data>
+  <data name="Home.FocusStopped" xml:space="preserve"><value>Bloqueo de concentración terminado.</value></data>
+  <data name="Home.SuccessLockedAll" xml:space="preserve"><value>Todos los dispositivos bloqueados.</value></data>
+  <data name="Home.SuccessLockedDevice" xml:space="preserve"><value>{0} bloqueado.</value></data>
+  <data name="Home.SuccessUnlockedAll" xml:space="preserve"><value>Todos los dispositivos desbloqueados.</value></data>
+  <data name="Home.SuccessUnlockedDevice" xml:space="preserve"><value>{0} desbloqueado.</value></data>
+  <data name="Home.BonusGivenAll" xml:space="preserve"><value>Se dieron +{0} min a todos los dispositivos.</value></data>
+  <data name="Home.BonusGivenDevice" xml:space="preserve"><value>Se dieron +{0} min a {1}.</value></data>
+  <data name="Home.BonusCustomTitle" xml:space="preserve"><value>Tiempo extra personalizado</value></data>
+  <data name="Home.BonusCustomLabel" xml:space="preserve"><value>Minutos</value></data>
+  <data name="Home.BonusCustomInvalid" xml:space="preserve"><value>Escribe minutos entre 1 y 1440.</value></data>
+  <data name="Home.Working" xml:space="preserve"><value>Trabajando…</value></data>
+  <data name="Home.Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="Home.StateOn" xml:space="preserve"><value>Encendido</value></data>
+  <data name="Home.StateLocked" xml:space="preserve"><value>Bloqueado</value></data>
+  <data name="Home.StateUnlocked" xml:space="preserve"><value>Desbloqueado</value></data>
+  <data name="Home.StateBonus" xml:space="preserve"><value>Tiempo extra</value></data>
+  <data name="Home.StateNoLimit" xml:space="preserve"><value>Sin límite</value></data>
+  <data name="Home.StateOffline" xml:space="preserve"><value>Sin conexión</value></data>
+  <data name="Home.StateOff" xml:space="preserve"><value>Apagado</value></data>
+  <data name="Home.StatusLockedScheduleUntil" xml:space="preserve"><value>Bloqueado por {0} hasta {1}</value></data>
+  <data name="Home.StatusLockedSchedule" xml:space="preserve"><value>Bloqueado por {0}</value></data>
+  <data name="Home.StatusLockedDailyLimitUntil" xml:space="preserve"><value>Bloqueado por límite diario hasta {0}</value></data>
+  <data name="Home.StatusLockedDailyLimit" xml:space="preserve"><value>Bloqueado por límite diario</value></data>
+  <data name="Home.StatusLockedByUntil" xml:space="preserve"><value>Bloqueado por {0} hasta {1}</value></data>
+  <data name="Home.StatusLockedBy" xml:space="preserve"><value>Bloqueado por {0}</value></data>
+  <data name="Home.StatusLockedFocusUntil" xml:space="preserve"><value>Bloqueo de concentración hasta {0}</value></data>
+  <data name="Home.StatusLockedFocus" xml:space="preserve"><value>Bloqueo de concentración</value></data>
+  <data name="Home.StatusBonusLeft" xml:space="preserve"><value>Tiempo extra: {0} restante</value></data>
+  <data name="Home.StatusUnlockedUntil" xml:space="preserve"><value>Desbloqueado hasta {0}</value></data>
+  <data name="Home.StatusNoLimit" xml:space="preserve"><value>Sin límite</value></data>
+  <data name="Home.StatusUnlockedUsing" xml:space="preserve"><value>Desbloqueado · Usando {0}</value></data>
+  <data name="Home.StatusUnlocked" xml:space="preserve"><value>Desbloqueado</value></data>
+  <data name="Home.StatusBonusUsing" xml:space="preserve"><value>Tiempo extra · Usando {0}</value></data>
+  <data name="Home.StatusBonusActive" xml:space="preserve"><value>Tiempo extra activo</value></data>
+  <data name="Home.StatusAllLocked" xml:space="preserve"><value>Todos los dispositivos están bloqueados</value></data>
+  <data name="Home.StatusSomeLocked" xml:space="preserve"><value>Algunos dispositivos están bloqueados</value></data>
+  <data name="Home.StatusSomeLockedSub" xml:space="preserve"><value>Elige un dispositivo para ver su estado.</value></data>
+  <data name="Home.StatusAllLockedSub" xml:space="preserve"><value>Elige un dispositivo para ver el motivo.</value></data>
+  <data name="Home.StatusScheduleSub" xml:space="preserve"><value>El horario está activo.</value></data>
+  <data name="Home.StatusDailyLimitSub" xml:space="preserve"><value>El límite diario se reinicia a medianoche.</value></data>
+  <data name="Home.StatusManualSub" xml:space="preserve"><value>Un padre lo bloqueó.</value></data>
+  <data name="Home.StatusLockedDeviceSub" xml:space="preserve"><value>Bloqueado desde el panel.</value></data>
+  <data name="Home.StatusFocusSub" xml:space="preserve"><value>El bloqueo de concentración está activo.</value></data>
+  <data name="Home.DeviceStateLine" xml:space="preserve"><value>{0} · {1} hoy</value></data>
+  <data name="Home.LastSeenShort" xml:space="preserve"><value>visto por última vez {0}</value></data>
+  <data name="Home.LiveView" xml:space="preserve"><value>Vista en vivo</value></data>
+  <data name="Home.Location" xml:space="preserve"><value>Ubicación</value></data>
+  <data name="Home.DeviceStatusTitle" xml:space="preserve"><value>Estado de {0}</value></data>
+  <data name="Home.Left" xml:space="preserve"><value>Restante</value></data>
+  <data name="Home.JustNow" xml:space="preserve"><value>ahora mismo</value></data>
+  <data name="Home.Bonus60" xml:space="preserve"><value>+60 min</value></data>
 </root>

@@ -57,7 +57,7 @@ else
                 <div class="dv-folder">
                     <span class="dv-caret" aria-hidden="true">▼</span>
                     <span class="dv-folder-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-7 8-7s8 3 8 7" /></svg></span>
-                    <span class="dv-folder-name">/@ChildName(group.Key)</span>
+                    <span class="dv-folder-name">@ChildName(group.Key)</span>
                 </div>
                 <div class="dv-count">@group.Count(d => d.Online)/@group.Count()</div>
                 @foreach (var item in group)
@@ -76,13 +76,13 @@ else
                 <a class="dv-folder link" href="/team">
                     <span class="dv-caret"></span>
                     <span class="dv-folder-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM16 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2 20c0-3 3-6 6-6s6 3 6 6M14 14c4 0 8 2 8 6" /></svg></span>
-                    <span class="dv-folder-name">/@L["Nav.Parents"]</span>
+                    <span class="dv-folder-name">@L["Nav.Parents"]</span>
                 </a>
             }
             <a class="dv-folder link" href="/downloads">
                 <span class="dv-caret"></span>
                 <span class="dv-folder-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg></span>
-                <span class="dv-folder-name">/@L["Nav.Downloads"]</span>
+                <span class="dv-folder-name">@L["Nav.Downloads"]</span>
             </a>
         </aside>
 
@@ -134,7 +134,7 @@ else
                         }
                     </svg>
                     <div class="dv-options">
-                        <div class="dv-options-title">/ @L["Devices.FmSettings"]</div>
+                        <div class="dv-options-title">@L["Devices.FmSettings"]</div>
                         @if (_isOwner && _noticeSettings.TryGetValue(device.DeviceId, out var notice))
                         {
                             option++;
@@ -393,7 +393,7 @@ else
     private Guid _familyId;
     private List<DeviceStatusDto> _devices = [];
     private Guid? _selectedId;
-    // Field Manual layout: one device at a time, picked from the tree.
+    // Device tree: one device at a time, picked from the tree.
     private DeviceStatusDto? SelectedDevice =>
         _devices.FirstOrDefault(d => d.DeviceId == _selectedId)
         ?? _devices.FirstOrDefault(d => d.Online)

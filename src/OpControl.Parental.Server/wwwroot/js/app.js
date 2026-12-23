@@ -10,31 +10,16 @@
         try { localStorage.setItem('ocp-theme', theme); } catch (e) { }
         document.cookie = 'ocp.theme=' + theme + '; path=/; max-age=31536000; samesite=lax';
     }
-    // Dashboard theme ("console" or "field"). The cookie is the only store: the server
-    // draws a different layout for Field Manual, so a change reloads the page.
-    function fieldStyle() {
-        return true; // Field Manual is the only dashboard theme
-    }
     function apply(theme) {
         if (!document.body.classList.contains('t-' + theme)) {
             document.body.classList.remove('t-dark', 't-light');
             document.body.classList.add('t-' + theme);
         }
-        var field = fieldStyle();
-        if (document.body.classList.contains('s-field') !== field) document.body.classList.toggle('s-field', field);
         document.documentElement.style.colorScheme = theme;
         var meta = document.querySelector('meta[name="theme-color"]');
-        var color = field ? (theme === 'light' ? '#e4e3c0' : '#25261f') : (theme === 'light' ? '#f1f4f1' : '#0b1714');
+        var color = theme === 'light' ? '#f3efe3' : '#16201c';
         if (meta) meta.setAttribute('content', color);
     }
-    window.ocpSetStyle = function (style) {
-        var value = style === 'field' ? 'field' : 'console';
-        document.cookie = 'ocp.style=' + value + '; path=/; max-age=31536000; samesite=lax';
-        window.location.reload();
-    };
-    window.ocpToggleStyle = function () {
-        window.ocpSetStyle(fieldStyle() ? 'console' : 'field');
-    };
     var initial = saved();
     remember(initial);
     apply(initial);
@@ -199,7 +184,7 @@ window.ocpVisitsScrollSet = function (value) {
     };
 })();
 
-// Header clock (Field Manual layout)
+// Header clock
 (function () {
     function tick() {
         var text = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -281,3 +266,26 @@ window.ocpVisitsScrollSet = function (value) {
         try { sessionStorage.removeItem('ocp-draft-' + key); } catch (e) { }
     };
 })();
+
+// Job 46: keep the active main tab visible when the tab bar scrolls sideways on phones.
+(function () {
+    function revealActiveTab() {
+        var active = document.querySelector('.fm-tabs .fm-tab.active');
+        if (active && typeof active.scrollIntoView === 'function') {
+            try { active.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { }
+        }
+    }
+    document.addEventListener('DOMContentLoaded', revealActiveTab);
+    window.addEventListener('load', revealActiveTab);
+    if (window.Blazor && window.Blazor.addEventListener) {
+        window.Blazor.addEventListener('enhancedload', revealActiveTab);
+    }
+})();
+
+// Job 46: Home remembers which device (or all) the parent picked.
+window.ocpHomeGetSelection = function (familyId) {
+    try { return localStorage.getItem('ocp-home-device-' + familyId) || ''; } catch (e) { return ''; }
+};
+window.ocpHomeSetSelection = function (familyId, value) {
+    try { localStorage.setItem('ocp-home-device-' + familyId, value || ''); } catch (e) { }
+};

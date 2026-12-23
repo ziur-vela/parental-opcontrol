@@ -50,7 +50,10 @@ public class AddDeviceModel : PageModel
             return RedirectToPage("/Login");
         await LoadAsync();
         if (Children.Count > 0)
-            ChildId = Children[0].Id;
+        {
+            var saved = ChildSelection.Requested(HttpContext);
+            ChildId = saved is { } wanted && Children.Any(c => c.Id == wanted) ? wanted : Children[0].Id;
+        }
         return Page();
     }
 

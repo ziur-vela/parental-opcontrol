@@ -1,0 +1,185 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@* School navigation: one top tab per feature (Home, Schedule, Permissions,
+   Activity, Live view, Location, Messages, Luna, Family) and a small row of
+   sub-tabs for the sections that hold more than one page. Settings lives in
+   the header, with its sub-tabs shown only on settings pages. Used by
+   MainLayout and by the Razor Pages layout. *@
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Services
+@inject IStringLocalizer<OpControl.Parental.Server.Resources.AppStrings> L
+
+@if (Part == "tabs")
+{
+    <nav class="fm-tabs" aria-label="@L["FieldNav.Sections"]">
+        @foreach (var group in _tabs)
+        {
+            var on = ReferenceEquals(group, _active);
+            <a class="fm-tab @(on ? "active" : "")" href="@group.Items[0].Href" aria-current="@(on ? "page" : null)">
+                @group.Label
+                @if (group.Badge > 0)
+                {
+                    <span class="nav-count" aria-label="@L["Nav.UnreadCount", group.Badge]">@group.Badge</span>
+                }
+            </a>
+        }
+    </nav>
+}
+else if (_active is not null && _active.Items.Count > 1)
+{
+    <div class="fm-subbar">
+        <nav class="fm-icons" aria-label="@_active.Label">
+            @foreach (var item in _active.Items)
+            {
+                var on = ReferenceEquals(item, _activeItem);
+                <a class="fm-icon-link @(on ? "active" : "")" href="@item.Href" aria-current="@(on ? "page" : null)">
+                    <span class="fm-icon-label">@item.Label</span>
+                    @if (item.Badge > 0)
+                    {
+                        <span class="nav-count" aria-label="@L["Nav.UnreadCount", item.Badge]">@item.Badge</span>
+                    }
+                </a>
+            }
+        </nav>
+    </div>
+}
+
+@code {
+    [Parameter] public string Part { get; set; } = "tabs";
+    [Parameter] public string Path { get; set; } = "/";
+    [Parameter] public bool IsOwner { get; set; }
+    [Parameter] public bool IsServerAdmin { get; set; }
+    [Parameter] public int Permissions { get; set; }
+    [Parameter] public int Alerts { get; set; }
+    [Parameter] public int Messages { get; set; }
+    [Parameter] public int Luna { get; set; }
+
+    private sealed record Item(string Href, string Label, int Badge);
+    private sealed class Group(string label, List<Item> items, params string[] prefixes)
+    {
+        public string Label { get; } = label;
+        public List<Item> Items { get; } = items;
+        public string[] Prefixes { get; } = prefixes.Length > 0 ? prefixes : items.Select(i => i.Href).ToArray();
+        public int Badge => Items.Sum(i => i.Badge);
+    }
+
+    private List<Group> _tabs = new();
+    private List<Group> _all = new();
+    private Group? _active;
+    private Item? _activeItem;
+
+    private bool Can(ParentPermissions bit) => IsOwner || ((ParentPermissions)Permissions & bit) == bit;
+
+    private Item Make(string href, string labelKey, int badge = 0) => new(href, L[labelKey], badge);
+
+    protected override void OnParametersSet()
+    {
+        var all = new List<Group>();
+        Group? Add(string labelKey, List<Item> items, params string[] prefixes)
+        {
+            if (items.Count == 0) return null;
+            var group = new Group(L[labelKey], items, prefixes);
+            all.Add(group);
+            return group;
+        }
+
+        var tabs = new List<Group>();
+        var homeGroup = new Group(L["Nav.Home"], [Make("/", "Nav.Home")], "/");
+        all.Add(homeGroup);
+        tabs.Add(homeGroup);
+
+        var schedule = new List<Item>();
+        if (Can(ParentPermissions.SchedulesLimits)) schedule.Add(Make("/schedules", "Nav.Schedules"));
+        if (Can(ParentPermissions.ViewReports)) schedule.Add(Make("/screen-time", "Nav.ScreenTime"));
+        var scheduleGroup = Add("Nav.Schedule", schedule, "/schedules");
+        if (scheduleGroup is not null) tabs.Add(scheduleGroup);
+
+        var permissionsItems = new List<Item>();
+        if (Can(ParentPermissions.WebsiteRules)) permissionsItems.Add(Make("/websites", "Nav.Websites"));
+        if (Can(ParentPermissions.AppRules)) permissionsItems.Add(Make("/apps", "Nav.Apps"));
+        var permissionsGroup = Add("Nav.Permissions", permissionsItems);
+        if (permissionsGroup is not null) tabs.Add(permissionsGroup);
+
+        var activityItems = new List<Item>();
+        if (Can(ParentPermissions.ViewReports))
+        {
+            activityItems.Add(Make("/screen-time", "Nav.ScreenTime"));
+            activityItems.Add(Make("/activity", "Nav.ActivityHistory"));
+            activityItems.Add(Make("/alerts", "Nav.Alerts", Alerts));
+        }
+        var activityGroup = Add("Nav.Activity", activityItems);
+        if (activityGroup is not null) tabs.Add(activityGroup);
+
+        void AddTab(Group group) { all.Add(group); tabs.Add(group); }
+        if (Can(ParentPermissions.RemoteView))
+            AddTab(new Group(L["Nav.LiveView"], [Make("/remote", "Nav.Remote")], "/remote"));
+        if (Can(ParentPermissions.Location))
+            AddTab(new Group(L["Nav.Location"], [Make("/location", "Nav.Location")], "/location"));
+        if (Can(ParentPermissions.Messaging))
+            AddTab(new Group(L["Nav.Messages"], [Make("/messages", "Nav.Messages", Messages)], "/messages"));
+        if (Can(ParentPermissions.Luna))
+            AddTab(new Group(L["Nav.Luna"], [Make("/luna", "Nav.Luna", Luna)], "/luna"));
+        var familyItems = new List<Item>();
+        if (Can(ParentPermissions.Luna)) familyItems.Add(Make("/children", "Nav.Children"));
+        if (Can(ParentPermissions.ManageDevices))
+        {
+            familyItems.Add(Make("/devices", "Nav.Devices"));
+            familyItems.Add(Make("/add-device", "Nav.AddDevice"));
+            familyItems.Add(Make("/downloads", "Nav.Downloads"));
+        }
+        if (IsOwner) familyItems.Add(Make("/team", "Nav.Parents"));
+        var family = Add("Nav.Family", familyItems);
+        if (family is not null) tabs.Add(family);
+
+        var settingsItems = new List<Item> { Make("/settings", "Nav.Settings") };
+        if (IsServerAdmin)
+        {
+            settingsItems.Add(Make("/server-admin", "Nav.ServerAdmin"));
+            settingsItems.Add(Make("/server-admin/updates", "Nav.Updates"));
+        }
+        settingsItems.Add(Make("/about", "FieldNav.About"));
+        Add("Nav.Settings", settingsItems, "/settings", "/server-admin", "/about", "/account/2fa", "/notifications");
+
+        _tabs = tabs;
+        _all = all;
+
+        var path = string.IsNullOrEmpty(Path) ? "/" : Path.Split('?')[0].TrimEnd('/');
+        if (path.Length == 0) path = "/";
+        _active = null;
+        _activeItem = null;
+        var best = -1;
+        foreach (var group in all)
+        {
+            Item? matchedItem = null;
+            foreach (var item in group.Items)
+            {
+                var match = item.Href == "/"
+                    ? path == "/"
+                    : path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
+                      || path.StartsWith(item.Href + "/", StringComparison.OrdinalIgnoreCase);
+                if (match && (matchedItem is null || item.Href.Length > matchedItem.Href.Length))
+                    matchedItem = item;
+            }
+            string? matchedPrefix = null;
+            foreach (var prefix in group.Prefixes)
+            {
+                var match = prefix == "/"
+                    ? path == "/"
+                    : path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+                      || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
+                if (match && (matchedPrefix is null || prefix.Length > matchedPrefix.Length))
+                    matchedPrefix = prefix;
+            }
+            if (matchedPrefix is null) continue;
+            if (matchedPrefix.Length > best)
+            {
+                best = matchedPrefix.Length;
+                _active = group;
+                _activeItem = matchedItem;
+            }
+        }
+        _active ??= all.FirstOrDefault();
+        _activeItem ??= _active?.Items.FirstOrDefault();
+    }
+}

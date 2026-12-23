@@ -162,6 +162,7 @@ builder.Services.AddScoped<ServerAdminService>();
 builder.Services.AddScoped<TeamService>();
 builder.Services.AddScoped<SiteReviewService>();
 builder.Services.AddScoped<ParentPreferenceService>();
+builder.Services.AddSingleton<ChildSelectionStore>();
 builder.Services.AddScoped<RemoteSessionService>();
 builder.Services.AddSingleton<RemoteSessionRegistry>();
 builder.Services.AddHostedService<RemoteSessionSweeper>();
@@ -459,6 +460,18 @@ app.Use(async (context, next) =>
     }
     await next();
 });
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true
+        && context.User.FindFirstValue("device_id") is null
+        && Guid.TryParse(context.User.FindFirstValue("family_id"), out var familyId)
+        && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parentId)
+        && Guid.TryParse(context.Request.Cookies[ChildSelection.CookieName], out var childId))
+    {
+        context.RequestServices.GetRequiredService<ChildSelectionStore>().Set(familyId, parentId, childId);
+    }
+    await next();
+});
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {
@@ -504,6 +517,43 @@ app.MapGet("/language/{lang}", async (string lang, HttpContext context, Language
         : "/";
     return Results.Redirect(target);
 }).AllowAnonymous();
+
+app.MapGet("/child", async (string? child, string? returnUrl, HttpContext context, ParentalDbContext db) =>
+{
+    if (context.User.Identity?.IsAuthenticated != true) return Results.Redirect("/login");
+    if (!Guid.TryParse(context.User.FindFirstValue("family_id"), out var familyId)) return Results.Redirect("/");
+    if (Guid.TryParse(child, out var childId)
+        && await db.Children.AnyAsync(c => c.Id == childId && c.FamilyId == familyId))
+    {
+        if (Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parentId))
+            context.RequestServices.GetRequiredService<ChildSelectionStore>().Set(familyId, parentId, childId);
+        context.Response.Cookies.Append(ChildSelection.CookieName, childId.ToString(), new CookieOptions
+        {
+            HttpOnly = false,
+            IsEssential = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = context.Request.IsHttps,
+            Expires = DateTimeOffset.UtcNow.AddYears(1)
+        });
+    }
+    var target = !string.IsNullOrWhiteSpace(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//")
+        ? returnUrl
+        : "/";
+    return Results.Redirect(target);
+}).RequireAuthorization();
+
+foreach (var oldPath in new[] { "/schedule", "/permissions", "/family", "/live", "/live-view" })
+{
+    app.MapGet(oldPath, (HttpContext context) =>
+    {
+        var isOwner = string.Equals(context.User.FindFirstValue("family_role"), "Owner", StringComparison.OrdinalIgnoreCase);
+        var permissions = int.TryParse(context.User.FindFirstValue("permissions"), out var value)
+            ? (ParentPermissions)value
+            : ParentPermissions.None;
+        var target = NavRedirects.Resolve(oldPath, permissions, isOwner) ?? "/";
+        return Results.Redirect(target + context.Request.QueryString);
+    });
+}
 
 app.MapRazorPages();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

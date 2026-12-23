@@ -11,6 +11,8 @@
 @using OpControl.Parental.Server.Services
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
+@inject ChildSelectionStore Selection
 @inject IStringLocalizer<AppStrings> L
 @inject OpControl.Parental.Server.Services.ReleaseCatalog Releases
 
@@ -325,6 +327,7 @@ else
     }
 
     private Guid _familyId;
+    private Guid _parentId;
     private Guid _childId;
     private string _childName = "";
     private string _timeZoneId = "UTC";
@@ -355,6 +358,7 @@ else
             _error = L["Home.MissingFamilyScope"];
             return;
         }
+        Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
         await RefreshAsync();
         _loading = false;
     }
@@ -369,7 +373,8 @@ else
     {
         using var scope = Scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var child = await db.Children.AsNoTracking().Where(c => c.FamilyId == _familyId).OrderBy(c => c.CreatedUtc).FirstOrDefaultAsync();
+        var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, null);
+        var child = await db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
         if (child is null) { _childId = Guid.Empty; return; }
         _childId = child.Id;
         _childName = child.Name;
