@@ -221,55 +221,58 @@ public sealed class CategoryRefreshService : BackgroundService
         var now = DateTime.UtcNow;
         try
         {
-            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-            var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
-            var created = category is null;
-            if (category is null)
+            await InTransactionAsync(db, async () =>
             {
-                category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
-                db.Categories.Add(category);
-                await db.SaveChangesAsync(ct);
-            }
-
-            var existing = await db.CategoryDomains.Where(d => d.CategoryKey == key).ToListAsync(ct);
-            var newVersion = category.Version + 1;
-            var plan = Plan(key, newVersion, existing, normalized);
-
-            if (plan.DeleteDuplicates.Count > 0)
-            {
-                db.CategoryDomains.RemoveRange(plan.DeleteDuplicates);
-                await db.SaveChangesAsync(ct);
-            }
-            foreach (var row in plan.Reactivate)
-                row.RemovedVersion = null;
-            foreach (var row in plan.Rename)
-                row.Domain = NormalizeDomain(row.Domain);
-            foreach (var row in plan.Remove)
-                row.RemovedVersion = newVersion;
-            foreach (var domain in plan.Add)
-            {
-                db.CategoryDomains.Add(new CategoryDomain
+                var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
+                var created = category is null;
+                if (category is null)
                 {
-                    CategoryKey = key,
-                    Domain = domain,
-                    AddedVersion = newVersion
-                });
-            }
+                    category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
+                    db.Categories.Add(category);
+                    await db.SaveChangesAsync(ct);
+                }
 
-            category.Name = name;
-            category.Version = newVersion;
-            category.FetchedUtc = now;
-            category.SourceUrl = url;
-            category.LastAttemptUtc = now;
-            await db.SaveChangesAsync(ct);
-            if (tx is not null) await tx.CommitAsync(ct);
+                var existing = await db.CategoryDomains.Where(d => d.CategoryKey == key).ToListAsync(ct);
+                var newVersion = category.Version + 1;
+                var plan = Plan(key, newVersion, existing, normalized);
 
-            var active = normalized.Count;
-            _logger.LogInformation(
-                "Category {Category} refreshed v{Version}: {Active} domains (+{Added} / ~{Reactivated} / -{Removed} / {Deduped} cleaned)",
-                key, newVersion, active, plan.Add.Count, plan.Reactivate.Count, plan.Remove.Count, plan.DeleteDuplicates.Count);
-            if (created)
-                _logger.LogInformation("Category {Category} created at v{Version}", key, newVersion);
+                if (plan.DeleteDuplicates.Count > 0)
+                {
+                    db.CategoryDomains.RemoveRange(plan.DeleteDuplicates);
+                    await db.SaveChangesAsync(ct);
+                }
+                foreach (var row in plan.Reactivate)
+                    row.RemovedVersion = null;
+                foreach (var row in plan.Rename)
+                    row.Domain = NormalizeDomain(row.Domain);
+                foreach (var row in plan.Remove)
+                    row.RemovedVersion = newVersion;
+                foreach (var domain in plan.Add)
+                {
+                    db.CategoryDomains.Add(new CategoryDomain
+                    {
+                        CategoryKey = key,
+                        Domain = domain,
+                        AddedVersion = newVersion
+                    });
+                }
+
+                category.Name = name;
+                category.Version = newVersion;
+                category.FetchedUtc = now;
+                category.SourceUrl = url;
+                category.LastAttemptUtc = now;
+                category.LastErrorUtc = null;
+                category.LastError = null;
+                await db.SaveChangesAsync(ct);
+
+                var active = normalized.Count;
+                _logger.LogInformation(
+                    "Category {Category} refreshed v{Version}: {Active} domains (+{Added} / ~{Reactivated} / -{Removed} / {Deduped} cleaned)",
+                    key, newVersion, active, plan.Add.Count, plan.Reactivate.Count, plan.Remove.Count, plan.DeleteDuplicates.Count);
+                if (created)
+                    _logger.LogInformation("Category {Category} created at v{Version}", key, newVersion);
+            }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -283,50 +286,51 @@ public sealed class CategoryRefreshService : BackgroundService
         var now = DateTime.UtcNow;
         try
         {
-            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-            var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
-            var created = category is null;
-            if (category is null)
+            await InTransactionAsync(db, async () =>
             {
-                category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
-                db.Categories.Add(category);
+                var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
+                var created = category is null;
+                if (category is null)
+                {
+                    category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
+                    db.Categories.Add(category);
+                    await db.SaveChangesAsync(ct);
+                }
+
+                var stored = await db.CategoryLists.FirstOrDefaultAsync(l => l.CategoryKey == key, ct);
+                var previous = stored?.Content is { Length: > 0 } ? DecompressDomains(stored.Content).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
+                var target = normalized.OrderBy(d => d, StringComparer.Ordinal).ToList();
+                var targetSet = target.ToHashSet(StringComparer.Ordinal);
+                var added = targetSet.Count(d => !previous.Contains(d));
+                var removed = previous.Count(d => !targetSet.Contains(d));
+                var newVersion = category.Version + 1;
+
+                var content = CompressDomains(target);
+                if (stored is null)
+                {
+                    stored = new CategoryList { CategoryKey = key };
+                    db.CategoryLists.Add(stored);
+                }
+                stored.Version = newVersion;
+                stored.DomainCount = target.Count;
+                stored.Content = content;
+                stored.UpdatedUtc = now;
+
+                category.Name = name;
+                category.Version = newVersion;
+                category.FetchedUtc = now;
+                category.SourceUrl = url;
+                category.LastAttemptUtc = now;
+                category.LastErrorUtc = null;
+                category.LastError = null;
                 await db.SaveChangesAsync(ct);
-            }
 
-            var stored = await db.CategoryLists.FirstOrDefaultAsync(l => l.CategoryKey == key, ct);
-            var previous = stored?.Content is { Length: > 0 } ? DecompressDomains(stored.Content).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
-            var target = normalized.OrderBy(d => d, StringComparer.Ordinal).ToList();
-            var targetSet = target.ToHashSet(StringComparer.Ordinal);
-            var added = targetSet.Count(d => !previous.Contains(d));
-            var removed = previous.Count(d => !targetSet.Contains(d));
-            var newVersion = category.Version + 1;
-
-            var content = CompressDomains(target);
-            if (stored is null)
-            {
-                stored = new CategoryList { CategoryKey = key };
-                db.CategoryLists.Add(stored);
-            }
-            stored.Version = newVersion;
-            stored.DomainCount = target.Count;
-            stored.Content = content;
-            stored.UpdatedUtc = now;
-
-            category.Name = name;
-            category.Version = newVersion;
-            category.FetchedUtc = now;
-            category.SourceUrl = url;
-            category.LastAttemptUtc = now;
-            category.LastErrorUtc = null;
-            category.LastError = null;
-            await db.SaveChangesAsync(ct);
-            if (tx is not null) await tx.CommitAsync(ct);
-
-            _logger.LogInformation(
-                "Category {Category} refreshed v{Version}: {Active} domains (+{Added} / -{Removed}) stored as {Bytes} gzip bytes",
-                key, newVersion, target.Count, added, removed, content.Length);
-            if (created)
-                _logger.LogInformation("Category {Category} created at v{Version}", key, newVersion);
+                _logger.LogInformation(
+                    "Category {Category} refreshed v{Version}: {Active} domains (+{Added} / -{Removed}) stored as {Bytes} gzip bytes",
+                    key, newVersion, target.Count, added, removed, content.Length);
+                if (created)
+                    _logger.LogInformation("Category {Category} created at v{Version}", key, newVersion);
+            }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -358,21 +362,44 @@ public sealed class CategoryRefreshService : BackgroundService
         }
     }
 
+    /// <summary>
+    /// PostgreSQL runs with automatic retries, which only allow a manual transaction inside the execution strategy.
+    /// Each attempt starts with a clean change tracker so a retry never replays half of the previous one.
+    /// </summary>
+    private static async Task InTransactionAsync(ParentalDbContext db, Func<Task> work, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational())
+        {
+            await work();
+            return;
+        }
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await work();
+            await tx.CommitAsync(ct);
+        });
+    }
+
     private async Task RefreshAiAsync(ParentalDbContext db, CancellationToken ct)
     {
-        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-        var build = AiCategoryCatalog.BuildDefault();
-        var version = await AiCategoryCatalog.ApplyAsync(db, build, AiCategoryCatalog.Current.Version, ct);
-        var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == AiCategoryCatalog.Key, ct);
-        if (category is not null)
+        await InTransactionAsync(db, async () =>
         {
-            category.LastAttemptUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
-        }
-        if (tx is not null) await tx.CommitAsync(ct);
-        _logger.LogInformation(
-            "Category {Category} refreshed v{Version}: {Active} domains from {Entries} entries ({Excluded} excluded)",
-            AiCategoryCatalog.Key, version, build.Domains.Count, build.Entries.Count, build.Excluded.Count);
+            var build = AiCategoryCatalog.BuildDefault();
+            var version = await AiCategoryCatalog.ApplyAsync(db, build, AiCategoryCatalog.Current.Version, ct);
+            var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == AiCategoryCatalog.Key, ct);
+            if (category is not null)
+            {
+                category.LastAttemptUtc = DateTime.UtcNow;
+                category.LastErrorUtc = null;
+                category.LastError = null;
+                await db.SaveChangesAsync(ct);
+            }
+            _logger.LogInformation(
+                "Category {Category} refreshed v{Version}: {Active} domains from {Entries} entries ({Excluded} excluded)",
+                AiCategoryCatalog.Key, version, build.Domains.Count, build.Entries.Count, build.Excluded.Count);
+        }, ct);
     }
 
     public static List<string> ParseOnlyDomains(string text)

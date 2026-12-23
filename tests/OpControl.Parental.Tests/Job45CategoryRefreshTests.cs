@@ -211,4 +211,22 @@ public class Job45CategoryRefreshTests
         Assert.True(await db.Categories.CountAsync() >= 4);
         provider.Dispose();
     }
+
+    [Fact]
+    public void Manual_transactions_run_inside_the_retry_strategy()
+    {
+        // The in-memory test database hides this: Npgsql with retries refuses a transaction started outside the strategy.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "OpControl.Parental.Server"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var root = Path.Combine(dir!.FullName, "src", "OpControl.Parental.Server");
+        foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
+        {
+            var text = File.ReadAllText(file);
+            var starts = text.Split("BeginTransactionAsync(").Length - 1;
+            var strategies = text.Split("CreateExecutionStrategy(").Length - 1;
+            Assert.True(starts <= strategies, Path.GetFileName(file) + " starts a transaction outside the execution strategy");
+        }
+    }
 }
