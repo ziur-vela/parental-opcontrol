@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.ActiveBonus
 import net.opcontrol.parental.core.AppUsageEntry
 import net.opcontrol.parental.core.AppUsageVisibility
 import net.opcontrol.parental.core.DurationText
@@ -679,10 +680,15 @@ private fun NextLockCard(
                 )
             }
 
-            val overrideEnd = result?.activeOverrideEndUtc
+            val activeBonus = ActiveBonus.fromState(state, now)
+            val overrideEnd = if (result?.activeOverride == LockOverrideKind.BONUS) {
+                activeBonus.untilUtc ?: result.activeOverrideEndUtc
+            } else {
+                result?.activeOverrideEndUtc
+            }
             if (result?.activeOverride == LockOverrideKind.BONUS && overrideEnd != null && overrideEnd.isAfter(now)) {
                 Spacer(Modifier.height(6.dp))
-                val bonusMinutes = state?.bonusMinutes ?: state?.devicePinBonusMinutes ?: 0
+                val bonusMinutes = activeBonus.minutes ?: 0
                 val parent = state?.parentDisplayName?.takeIf { it.isNotBlank() }
                     ?: stringResourceCompat(R.string.kid_your_parents)
                 Text(

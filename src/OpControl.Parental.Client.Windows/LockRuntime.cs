@@ -251,6 +251,12 @@ public sealed class LockRuntime
             if (cycle.Utc == unlockEnd && !string.IsNullOrWhiteSpace(cycle.ScheduleName))
                 unlockSchedule = cycle.ScheduleName;
         }
+        var activeBonus = ActiveBonusWindow.Select(
+            state.BonusStartUtc, state.BonusUntilUtc, state.BonusMinutes,
+            state.DevicePinBonusStartUtc, state.DevicePinBonusUntilUtc, state.DevicePinBonusMinutes,
+            now);
+        var effectiveBonusUntil = activeBonus.UntilUtc
+            ?? (result.ActiveOverride == LockOverrideKind.Bonus ? result.ActiveOverrideEndUtc : null);
         var runtime = new RuntimeLockStateDto(
             state.ChildId,
             state.ChildName,
@@ -260,8 +266,8 @@ public sealed class LockRuntime
             result.ScheduleName,
             result.EndsUtc,
             result.NextLockAtUtc,
-            state.BonusUntilUtc,
-            state.BonusMinutes,
+            effectiveBonusUntil,
+            activeBonus.Minutes,
             now,
             result.LimitRemainingSeconds,
             result.LimitMinutes,

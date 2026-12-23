@@ -6,12 +6,15 @@ package net.opcontrol.parental.service
 import android.content.Context
 import android.text.format.DateFormat
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.ActiveBonus
 import net.opcontrol.parental.core.DurationText
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockEngineTimeKind
+import net.opcontrol.parental.core.LockOverrideKind
 import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.TimerPrefs
+import java.time.Instant
 import java.util.Date
 
 data class TimerUiContent(
@@ -68,7 +71,7 @@ object TimerPresentationBuilder {
         } else {
             null
         }
-        val nextLock = nextLockText(context, result, nowMs)
+        val nextLock = nextLockText(context, state, result, nowMs)
         val title = context.getString(R.string.kid_tray_time, leftText)
         return TimerUiContent(
             hasData = true,
@@ -83,8 +86,18 @@ object TimerPresentationBuilder {
         )
     }
 
-    private fun nextLockText(context: Context, result: LockEngineResult?, nowMs: Long): String {
+    private fun nextLockText(context: Context, state: DeviceStateDto?, result: LockEngineResult?, nowMs: Long): String {
         if (result == null) return ""
+        if (!result.isLocked && result.activeOverride == LockOverrideKind.BONUS) {
+            val activeBonus = ActiveBonus.fromState(state, Instant.ofEpochMilli(nowMs))
+            val until = activeBonus.untilUtc
+            if (until != null && until.toEpochMilli() >= nowMs - 1000L) {
+                val parent = state?.parentDisplayName?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.kid_your_parents)
+                val time = DateFormat.getTimeFormat(context).format(Date.from(until))
+                return context.getString(R.string.kid_bonus_active, activeBonus.minutes ?: 0, parent, time)
+            }
+        }
         if (result.isLocked) {
             return when (result.reason) {
                 net.opcontrol.parental.core.LockEngineReason.DAILY_LIMIT ->

@@ -66,6 +66,50 @@ public sealed record LockEngineResult(
     DateTime? UnlockedUntilUtc,
     bool HasPill);
 
+public sealed record ActiveBonusWindow(int? Minutes, DateTime? StartUtc, DateTime? UntilUtc)
+{
+    public bool IsActive => UntilUtc is not null;
+
+    public static readonly ActiveBonusWindow None = new(null, null, null);
+
+    public static ActiveBonusWindow Select(
+        DateTime? childStartUtc, DateTime? childUntilUtc, int? childMinutes,
+        DateTime? deviceStartUtc, DateTime? deviceUntilUtc, int? deviceMinutes,
+        DateTime nowUtc)
+    {
+        var childActive = childUntilUtc is { } childUntil && childUntil > nowUtc;
+        var deviceActive = deviceUntilUtc is { } deviceUntil && deviceUntil > nowUtc;
+        if (!childActive && !deviceActive) return None;
+        if (childActive && !deviceActive)
+            return Build(childStartUtc, childUntilUtc!.Value, childMinutes, nowUtc);
+        if (deviceActive && !childActive)
+            return Build(deviceStartUtc, deviceUntilUtc!.Value, deviceMinutes, nowUtc);
+
+        var resolvedChildStart = EffectiveStart(childStartUtc, childUntilUtc!.Value, childMinutes);
+        var resolvedDeviceStart = EffectiveStart(deviceStartUtc, deviceUntilUtc!.Value, deviceMinutes);
+        return resolvedDeviceStart >= resolvedChildStart
+            ? new ActiveBonusWindow(deviceMinutes ?? DeriveMinutes(resolvedDeviceStart, deviceUntilUtc!.Value),
+                resolvedDeviceStart, deviceUntilUtc!.Value)
+            : new ActiveBonusWindow(childMinutes ?? DeriveMinutes(resolvedChildStart, childUntilUtc!.Value),
+                resolvedChildStart, childUntilUtc!.Value);
+    }
+
+    private static ActiveBonusWindow Build(DateTime? startUtc, DateTime untilUtc, int? minutes, DateTime nowUtc)
+    {
+        var start = EffectiveStart(startUtc, untilUtc, minutes);
+        return new ActiveBonusWindow(minutes ?? DeriveMinutes(start, untilUtc), start, untilUtc);
+    }
+
+    private static DateTime EffectiveStart(DateTime? startUtc, DateTime untilUtc, int? minutes) =>
+        startUtc ?? (minutes is { } value ? untilUtc.AddMinutes(-value) : untilUtc);
+
+    private static int? DeriveMinutes(DateTime startUtc, DateTime untilUtc)
+    {
+        var minutes = (untilUtc - startUtc).TotalMinutes;
+        return minutes > 0 ? (int)Math.Ceiling(minutes) : null;
+    }
+}
+
 public static class LockEngine
 {
     private const int MaxPillSeconds = 24 * 60 * 60;

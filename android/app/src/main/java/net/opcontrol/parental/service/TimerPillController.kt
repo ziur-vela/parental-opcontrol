@@ -30,6 +30,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import net.opcontrol.parental.MainActivity
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.ActiveBonus
 import net.opcontrol.parental.core.LanguageResolution
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockEngineTimeKind
@@ -203,7 +204,7 @@ class TimerPillController(private val service: AccessibilityService) {
         val hasCountdown = result?.hasPill == true && !locked && seconds > 0
         val phase = if (hasCountdown) LockTimerFormat.phase(seconds.toLong()) else LockTimerPhase.NORMAL
 
-        val snapshot = snapshotOf(result, state)
+        val snapshot = snapshotOf(result, state, nowUtc)
         val change = LockTimerStatus.detect(lastSnapshot, snapshot, nowUtc)
         lastSnapshot = snapshot
 
@@ -376,16 +377,24 @@ class TimerPillController(private val service: AccessibilityService) {
         lastDisplay = decision.display
     }
 
-    private fun snapshotOf(result: LockEngineResult?, state: DeviceStateDto?): LockTimerSnapshot =
-        LockTimerSnapshot(
+    private fun snapshotOf(result: LockEngineResult?, state: DeviceStateDto?, nowUtc: Instant): LockTimerSnapshot {
+        val activeOverride = result?.activeOverride ?: LockOverrideKind.NONE
+        val activeBonus = ActiveBonus.fromState(state, nowUtc)
+        val overrideEnd = if (activeOverride == LockOverrideKind.BONUS) {
+            activeBonus.untilUtc ?: result?.activeOverrideEndUtc
+        } else {
+            result?.activeOverrideEndUtc
+        }
+        return LockTimerSnapshot(
             isLocked = result?.isLocked == true,
-            activeOverride = result?.activeOverride ?: LockOverrideKind.NONE,
-            activeOverrideEndUtc = result?.activeOverrideEndUtc,
-            bonusMinutes = state?.bonusMinutes ?: state?.devicePinBonusMinutes,
+            activeOverride = activeOverride,
+            activeOverrideEndUtc = overrideEnd,
+            bonusMinutes = activeBonus.minutes,
             timeUntilLockSeconds = result?.timeUntilLockSeconds,
             nextScheduleLockUtc = result?.nextScheduleLockUtc,
             nextLockAtUtc = result?.nextLockAtUtc
         )
+    }
 
     private fun showOrUpdate(render: PillRenderState) {
         val pill = view ?: PillView(service).also { created ->
