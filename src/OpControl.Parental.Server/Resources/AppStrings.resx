@@ -2047,4 +2047,7 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Error.PowerPhoneScreenOnly" xml:space="preserve"><value>Android phones only support turning the screen off.</value></data>
   <data name="Activity.Power.ScreenOff" xml:space="preserve"><value>Screen off requested</value></data>
   <data name="Downloads.AndroidPlayProtectHelp" xml:space="preserve"><value>During an update, Google Play Protect may ask "App scan recommended". Tap "Scan app" so the update can finish.</value></data>
+  <data name="Layout.ThemeLight" xml:space="preserve"><value>Graph paper</value></data>
+  <data name="Layout.ThemeDark" xml:space="preserve"><value>Chalkboard</value></data>
+  <data name="Layout.SchoolLook" xml:space="preserve"><value>School look</value></data>
 </root>

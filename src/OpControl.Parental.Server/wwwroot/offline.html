@@ -3,24 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1714">
+<meta name="theme-color" content="#16201c">
 <title>Parental OpControl: offline</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0b1714; color: #e3ece8; font-family: "Segoe UI", system-ui, sans-serif; }
-  main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box; text-align: center; }
-  img { width: 72px; height: 72px; }
-  h1 { margin: 0; font-size: 22px; }
-  p { margin: 0; color: #7f9a92; max-width: 420px; line-height: 1.5; }
-  button { margin-top: 8px; min-height: 44px; padding: 0 22px; border: 0; background: #00c853; color: #04150b; font: 600 13px ui-monospace, Consolas, monospace; letter-spacing: .08em; cursor: pointer; }
+  html, body { margin: 0; min-height: 100%; background-color: #16201c; background-image: linear-gradient(rgba(236,232,220,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(236,232,220,.045) 1px, transparent 1px); background-size: 24px 24px; color: #ece8dc; font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif; }
+  main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box; text-align: center; }
+  .offline-card { max-width: 460px; width: 100%; background: #1e2a25; border: 2px solid #34453d; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  img { width: 72px; height: 72px; border-radius: 16px; }
+  h1 { margin: 0; font-family: "Bricolage Grotesque", "Atkinson Hyperlegible", sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+  p { margin: 0; color: #a9b2aa; max-width: 420px; line-height: 1.5; }
+  button { margin-top: 8px; min-height: 44px; padding: 0 22px; border: 2px solid #0c1310; border-bottom-width: 5px; border-radius: 10px; background: #f5c518; color: #16201c; font: 700 13px "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  button:hover { transform: translateY(1px); border-bottom-width: 4px; }
+  button:focus-visible { outline: 3px solid #8dbcf0; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { button:hover { transform: none; } }
 </style>
 </head>
 <body>
 <main>
-  <img src="/brand/app-icon-192.png" alt="">
-  <h1>You're offline</h1>
-  <p>The family dashboard needs a connection to your server. It will come back as soon as you're online.</p>
-  <p lang="es">Sin conexión. El panel familiar necesita conexión con tu servidor y volverá en cuanto estés en línea.</p>
-  <button type="button" onclick="location.reload()">TRY AGAIN · REINTENTAR</button>
+  <div class="offline-card">
+    <img src="/brand/app-icon-192.png" alt="">
+    <h1>You're offline</h1>
+    <p>The family dashboard needs a connection to your server. It will come back as soon as you're online.</p>
+    <p lang="es">Sin conexión. El panel familiar necesita conexión con tu servidor y volverá en cuanto estés en línea.</p>
+    <button type="button" onclick="location.reload()">TRY AGAIN · REINTENTAR</button>
+  </div>
 </main>
 </body>
 </html>

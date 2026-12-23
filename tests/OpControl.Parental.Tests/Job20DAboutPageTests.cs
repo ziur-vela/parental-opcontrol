@@ -141,9 +141,8 @@ public class Job20DAboutPageTests
         var layout = File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components",
             "Layout", "MainLayout.razor"))
             + File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
-        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
-        Assert.Contains("fm-version-value", layout, StringComparison.Ordinal);
-        Assert.Contains("fm-version", layout, StringComparison.Ordinal);
+        Assert.Contains("site-foot-meta", layout, StringComparison.Ordinal);
+        Assert.Contains("VersionDisplay.VersionLabel(Build.Version)", layout, StringComparison.Ordinal);
         Assert.Contains("beta-badge", layout, StringComparison.Ordinal);
         Assert.DoesNotContain("Layout.VersionDetails", layout, StringComparison.Ordinal);
         Assert.Contains("href=\"/about\">@L[\"Legal.ShortLine\"]", layout, StringComparison.Ordinal);

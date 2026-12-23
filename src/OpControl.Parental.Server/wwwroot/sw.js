@@ -3,7 +3,7 @@
 
 // Service worker: installable app shell (offline page) and Web Push notifications.
 // It never caches the dashboard itself; the dashboard always comes live from the server.
-const CACHE = 'ocp-shell-v1';
+const CACHE = 'ocp-shell-v2';
 const SHELL = ['/offline.html', '/brand/app-icon-192.png'];
 
 self.addEventListener('install', (event) => {

@@ -1,37 +1,43 @@
 @* Copyright (c) 2026 Ziur / OpControl IT Solutions
    SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
 
+@{
+    var authLight = Context.Request.Cookies["ocp.theme"] == "light";
+    var authIsSpanish = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("es", StringComparison.OrdinalIgnoreCase);
+    var authPath = Uri.EscapeDataString(Context.Request.Path + Context.Request.QueryString);
+}
 <!DOCTYPE html>
 <html lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] · Parental OpControl</title>
+    <meta name="theme-color" content="@(authLight ? "#f3efe3" : "#16201c")" />
     <link rel="icon" type="image/x-icon" href="/brand/favicon.ico" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/css/parental.css" asp-append-version="true" />
 </head>
-<body class="t-dark s-field">
-    @{
-        var authIsSpanish = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("es", StringComparison.OrdinalIgnoreCase);
-        var authPath = Uri.EscapeDataString(Context.Request.Path + Context.Request.QueryString);
-    }
+<body class="@(authLight ? "t-light" : "t-dark")">
     <div class="auth-wrap">
         <div class="auth-lang">
             <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
                 <a class="lang-link @(authIsSpanish ? "" : "active")" href="/language/en?returnUrl=@authPath">EN</a>
                 <a class="lang-link @(authIsSpanish ? "active" : "")" href="/language/es-MX?returnUrl=@authPath">ES</a>
             </span>
-            <button type="button" class="icon-btn" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">◐</button>
+            <button type="button" class="btn theme-toggle" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" /></svg>
+                <span class="theme-name-light">@L["Layout.ThemeLight"]</span>
+                <span class="theme-name-dark">@L["Layout.ThemeDark"]</span>
+            </button>
         </div>
-        <div class="auth-brand">
+        <a class="auth-brand" href="/" aria-label="Parental OpControl">
             <img src="/brand/lockup-ondark.svg" alt="Parental OpControl" class="brand-logo brand-dark" />
             <img src="/brand/lockup-color.svg" alt="Parental OpControl" class="brand-logo brand-light" />
-        </div>
-        <div class="auth-tab" aria-hidden="true"><span>@L["Auth.FieldTab"]</span><span>@L["Auth.FieldTabSecure"]</span></div>
+        </a>
         <div class="auth-card">
             @RenderBody()
         </div>
-        <div class="auth-foot muted tiny"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></div>
+        <a class="auth-foot" href="/about"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></a>
         <div class="legal-line auth-legal">@L["Legal.CopyrightLine"] · <a href="/license">@L["Legal.LicenseName"]</a></div>
     </div>
     <script>

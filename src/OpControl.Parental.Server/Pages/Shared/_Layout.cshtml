@@ -8,10 +8,11 @@
     var isOwner = string.Equals(User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
     var isAdmin = string.Equals(User.FindFirst("server_admin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
     var permissions = int.TryParse(User.FindFirst("permissions")?.Value, out var pv) ? pv : 0;
-    bool Can(int bit) => isOwner || (permissions & bit) == bit;
     var isSpanish = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("es", StringComparison.OrdinalIgnoreCase);
     var currentPath = Uri.EscapeDataString(Context.Request.Path + Context.Request.QueryString);
-    var field = true;
+    var light = Context.Request.Cookies["ocp.theme"] == "light";
+    var displayName = User.FindFirst("display_name")?.Value ?? "";
+    var initial = displayName.Length == 0 ? "?" : displayName[..1].ToUpperInvariant();
 }
 <!DOCTYPE html>
 <html lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName">
@@ -19,38 +20,53 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] · Parental OpControl</title>
+    <meta name="theme-color" content="@(light ? "#f3efe3" : "#16201c")" />
     <link rel="icon" type="image/x-icon" href="/brand/favicon.ico" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/css/parental.css" asp-append-version="true" />
 </head>
-<style>:root { --brand: @brand.AccentColor; }</style>
-<body class="t-dark@(field ? " s-field" : "")">
+<body class="@(light ? "t-light" : "t-dark")">
+    <style>:root { --brand: @brand.AccentColor; }</style>
     <div class="app-shell fm-shell">
         <header class="fm-top">
             <a class="fm-brand" href="/" aria-label="@brand.ProductName">
                 <img src="@brand.LogoDark" alt="@brand.ProductName" class="brand-logo brand-dark" />
                 <img src="@brand.LogoLight" alt="@brand.ProductName" class="brand-logo brand-light" />
             </a>
-            <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
             <div class="topbar-actions">
-                <span class="fm-clock" data-fm-clock aria-hidden="true"></span>
-                <button type="button" class="icon-btn" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">◐</button>
                 <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
                     <a class="lang-link @(isSpanish ? "" : "active")" href="/language/en?returnUrl=@currentPath">EN</a>
                     <a class="lang-link @(isSpanish ? "active" : "")" href="/language/es-MX?returnUrl=@currentPath">ES</a>
                 </span>
-                <span class="user-chip">@User.FindFirst("display_name")?.Value</span>
+                <button type="button" class="btn theme-toggle" onclick="ocpToggleTheme()" title="@L["Layout.ToggleTheme"]" aria-label="@L["Layout.ToggleTheme"]">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" /></svg>
+                    <span class="theme-name-light">@L["Layout.ThemeLight"]</span>
+                    <span class="theme-name-dark">@L["Layout.ThemeDark"]</span>
+                </button>
+                <a class="btn" href="/settings">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" /></svg>
+                    @L["Nav.Settings"]
+                </a>
+                <span class="user-chip"><span class="user-avatar" aria-hidden="true">@initial</span><span class="user-name">@displayName</span></span>
                 <form method="post" action="/logout" class="inline-form">
                     @Html.AntiForgeryToken()
-                    <button type="submit" class="ghost-btn">@L["Layout.SignOut"]</button>
+                    <button type="submit" class="btn">@L["Layout.SignOut"]</button>
                 </form>
             </div>
         </header>
+        <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
         <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
         <main class="content">
             @RenderBody()
-            <a class="site-foot" href="/about"><span class="site-foot-main"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></span></a>
-            <a class="legal-line fm-legal" href="/about">@L["Legal.ShortLine"]</a>
         </main>
+        <footer class="sch-footer">
+            <a class="site-foot" href="/about" aria-label="@L["Layout.FooterAboutAria"]">
+                <span class="site-foot-main"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></span>
+                <span class="site-foot-hint">@L["Layout.FooterAboutHint"]</span>
+                <span class="site-foot-meta"><span>@L["Layout.VersionLabel"] @OpControl.Parental.Server.Services.VersionDisplay.VersionLabel(Build.Version)</span><span class="beta-badge">@L["Layout.Beta"]</span></span>
+            </a>
+            <a class="legal-line fm-legal" href="/about">@L["Legal.ShortLine"]</a>
+        </footer>
     </div>
 
     <script>

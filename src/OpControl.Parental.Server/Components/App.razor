@@ -12,7 +12,7 @@
     <title>Parental OpControl</title>
     <link rel="icon" type="image/x-icon" href="/brand/favicon.ico" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="@(Field ? (Light ? "#e4e3c0" : "#25261f") : (Light ? "#f1f4f1" : "#0b1714"))" />
+    <meta name="theme-color" content="@(Light ? "#f3efe3" : "#16201c")" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -52,6 +52,5 @@
     // The saved theme is also kept in a cookie so the server renders it. Blazor copies the
     // server-rendered body class on every page change, so it must match the parent's choice.
     private bool Light => HttpContext?.Request.Cookies["ocp.theme"] == "light";
-    private bool Field => true;
-    private string BodyClass => (Light ? "t-light" : "t-dark") + (Field ? " s-field" : "");
+    private string BodyClass => Light ? "t-light" : "t-dark";
 }
