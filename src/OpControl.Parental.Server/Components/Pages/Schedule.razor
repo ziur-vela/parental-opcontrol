@@ -865,6 +865,11 @@ else
             : L["Schedule.NextLocks", name, time];
     }
 
-    private string FormatLocal(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz).ToString("t", CultureInfo.CurrentCulture);
+    private string FormatLocal(DateTime utc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz);
+        var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz).Date;
+        var time = local.ToString("t", CultureInfo.CurrentCulture);
+        return local.Date == today ? time : $"{time} ({local.ToString("dddd", CultureInfo.CurrentCulture)})";
+    }
 }

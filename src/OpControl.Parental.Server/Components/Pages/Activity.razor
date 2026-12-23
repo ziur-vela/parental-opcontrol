@@ -169,10 +169,16 @@ else
             else
             {
                 <div class="what-list">
-                    @foreach (var item in _visibleEvents)
+                    @foreach (var item in _visibleEvents.Take(_eventPageSize))
                     {
                         <div class="what-row @(item.AlertUnread ? "unread" : "")" @key="item.Key">
-                            <b class="what-time">@FormatLocalTime(item.WhenUtc)</b>
+                            <b class="what-time">
+                                @FormatLocalTime(item.WhenUtc)
+                                @if (_range.Period != ActivityPeriod.Day)
+                                {
+                                    <span class="what-date">@FormatLocalDate(item.WhenUtc)</span>
+                                }
+                            </b>
                             <span class="what-badge @item.Tone">@L[item.BadgeKey]</span>
                             <div class="what-body">
                                 @if (item.AlertUrl is { } url)
@@ -211,6 +217,13 @@ else
                         </div>
                     }
                 </div>
+                @if (_visibleEvents.Count > _eventPageSize)
+                {
+                    <div class="perm-more">
+                        <span class="tab-muted tab-small">@L["Permissions.Showing", _eventPageSize, _visibleEvents.Count]</span>
+                        <button type="button" class="key-btn small" @onclick="() => _eventPageSize += 30">@L["Permissions.LoadMore"]</button>
+                    </div>
+                }
             }
         </section>
     </div>
@@ -304,6 +317,8 @@ else
     private List<ActivityBucket> _buckets = [];
     private List<MostUsedItem> _mostUsed = [];
     private List<ActivityEvent> _allEvents = [];
+    private const int EventPage = 15;
+    private int _eventPageSize = EventPage;
     private List<ActivityEvent> _visibleEvents = [];
     private int _unreadAlerts;
     private HashSet<string> _mutedSites = new(StringComparer.OrdinalIgnoreCase);
@@ -889,6 +904,9 @@ else
         }).ToList();
         _visibleEvents = filtered;
     }
+
+    private string FormatLocalDate(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz).ToString("ddd d MMM", CultureInfo.CurrentCulture);
 
     private async Task MarkAlertReadAsync(Guid alertId)
     {

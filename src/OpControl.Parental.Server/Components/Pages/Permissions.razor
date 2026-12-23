@@ -612,7 +612,8 @@ else
     private Guid? _appDeviceId;
     private string _appSearch = "";
     private bool _showSystem;
-    private int _appPageSize = 50;
+    private const int AppPage = 10;
+    private int _appPageSize = AppPage;
     private BrowserPolicyDto? _browserPolicy;
     private string _newBrowserRule = "";
     private string? _reportMailto;
@@ -997,24 +998,24 @@ else
     private void SetAppDevice(Guid? deviceId)
     {
         _appDeviceId = deviceId;
-        _appPageSize = 50;
+        _appPageSize = AppPage;
         ApplyAppFilter();
     }
 
     private void OnAppFilterChanged()
     {
-        _appPageSize = 50;
+        _appPageSize = AppPage;
         ApplyAppFilter();
     }
 
     private void OnShowSystemChanged(ChangeEventArgs args)
     {
         _showSystem = (bool)(args.Value ?? false);
-        _appPageSize = 50;
+        _appPageSize = AppPage;
         ApplyAppFilter();
     }
 
-    private void LoadMoreApps() => _appPageSize += 50;
+    private void LoadMoreApps() => _appPageSize += 20;
 
     private void ToggleSiteMenu(WebsiteRow row)
     {

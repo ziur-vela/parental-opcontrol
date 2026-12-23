@@ -2215,3 +2215,7 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .category-note { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
 .category-count { font-size: 12.5px; font-weight: 700; margin-top: 4px; }
 @media (max-width: 620px) { .category-card.wide { grid-column: auto; } }
+
+/* The page already sits on the main sheet: no second frame around the three new tabs */
+.content > .tab-sheet { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.what-date { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }

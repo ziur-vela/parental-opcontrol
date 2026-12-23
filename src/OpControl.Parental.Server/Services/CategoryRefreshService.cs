@@ -303,7 +303,8 @@ public sealed class CategoryRefreshService : BackgroundService
                 var targetSet = target.ToHashSet(StringComparer.Ordinal);
                 var added = targetSet.Count(d => !previous.Contains(d));
                 var removed = previous.Count(d => !targetSet.Contains(d));
-                var newVersion = category.Version + 1;
+                // Phones download the whole list on a new version, so an unchanged list keeps its version.
+                var newVersion = stored is not null && added == 0 && removed == 0 ? category.Version : category.Version + 1;
 
                 var content = CompressDomains(target);
                 if (stored is null)
