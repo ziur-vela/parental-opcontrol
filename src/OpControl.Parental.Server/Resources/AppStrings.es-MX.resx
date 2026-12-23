@@ -2029,7 +2029,7 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="UpdateStatus.checking" xml:space="preserve"><value>comprobando</value></data>
   <data name="UpdateStatus.downloading" xml:space="preserve"><value>descargando</value></data>
   <data name="UpdateStatus.verifying" xml:space="preserve"><value>verificando</value></data>
-  <data name="UpdateStatus.waiting" xml:space="preserve"><value>esperando confirmación</value></data>
+  <data name="UpdateStatus.waiting" xml:space="preserve"><value>esperando</value></data>
   <data name="ServerAdmin.Categories" xml:space="preserve"><value>Categorías de sitios web</value></data>
   <data name="ServerAdmin.CategoriesHelp" xml:space="preserve"><value>Las categorías de listas de bloqueo se actualizan una vez al día. Si falla una actualización, se conserva la lista anterior.</value></data>
   <data name="ServerAdmin.CategoryNever" xml:space="preserve"><value>Todavía no se ha cargado ninguna categoría.</value></data>
@@ -2046,4 +2046,5 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.PowerScreenOffHelp" xml:space="preserve"><value>Bloquea la pantalla del teléfono de inmediato. Una app no puede reiniciar ni apagar un teléfono.</value></data>
   <data name="Error.PowerPhoneScreenOnly" xml:space="preserve"><value>Los teléfonos Android solo permiten apagar la pantalla.</value></data>
   <data name="Activity.Power.ScreenOff" xml:space="preserve"><value>Apagado de pantalla solicitado</value></data>
+  <data name="Downloads.AndroidPlayProtectHelp" xml:space="preserve"><value>Durante una actualización, Google Play Protect puede preguntar "Se recomienda analizar la aplicación". Toca "Analizar app" para que la actualización termine.</value></data>
 </root>

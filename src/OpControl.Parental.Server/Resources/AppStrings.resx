@@ -2029,7 +2029,7 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="UpdateStatus.checking" xml:space="preserve"><value>checking</value></data>
   <data name="UpdateStatus.downloading" xml:space="preserve"><value>downloading</value></data>
   <data name="UpdateStatus.verifying" xml:space="preserve"><value>verifying</value></data>
-  <data name="UpdateStatus.waiting" xml:space="preserve"><value>waiting for a tap</value></data>
+  <data name="UpdateStatus.waiting" xml:space="preserve"><value>waiting</value></data>
   <data name="ServerAdmin.Categories" xml:space="preserve"><value>Website categories</value></data>
   <data name="ServerAdmin.CategoriesHelp" xml:space="preserve"><value>Block list categories refresh once a day. A failed refresh keeps the previous list.</value></data>
   <data name="ServerAdmin.CategoryNever" xml:space="preserve"><value>No category has been loaded yet.</value></data>
@@ -2046,4 +2046,5 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.PowerScreenOffHelp" xml:space="preserve"><value>Locks the phone screen right away. A phone cannot be restarted or shut down by an app.</value></data>
   <data name="Error.PowerPhoneScreenOnly" xml:space="preserve"><value>Android phones only support turning the screen off.</value></data>
   <data name="Activity.Power.ScreenOff" xml:space="preserve"><value>Screen off requested</value></data>
+  <data name="Downloads.AndroidPlayProtectHelp" xml:space="preserve"><value>During an update, Google Play Protect may ask "App scan recommended". Tap "Scan app" so the update can finish.</value></data>
 </root>

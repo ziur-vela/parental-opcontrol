@@ -494,9 +494,12 @@
     <string name="setup_open_camera">Allow camera</string>
     <string name="setup_updates_title">Allow app updates</string>
     <string name="setup_updates_body">Lets Parental OpControl install its own updates from your family server. Android will ask you to allow installs from this app.</string>
+    <string name="setup_updates_play_protect">During an update, Google Play Protect may ask "App scan recommended". Tap "Scan app" so the update can finish.</string>
     <string name="setup_open_updates">Allow app updates</string>
     <string name="update_channel_name">App updates</string>
     <string name="update_ready_title">Update ready</string>
     <string name="update_ready_body">Tap to finish updating Parental OpControl to version %1$s.</string>
     <string name="update_ready_body_generic">Tap to finish updating Parental OpControl.</string>
+    <string name="update_play_protect_title">Tap Scan app to finish the update</string>
+    <string name="update_play_protect_body">Google Play Protect is asking about update %1$s. Tap "Scan app" to continue installing Parental OpControl.</string>
 </resources>

@@ -219,6 +219,57 @@ object UpdateInstallGate {
     }
 }
 
+enum class UpdatePendingStep {
+    NONE,
+    NOTIFY_TAP,
+    TIMEOUT
+}
+
+/** Job 45: rules for a committed install session that has not produced a result yet. */
+object UpdatePendingPolicy {
+    const val PLAY_PROTECT_NOTICE_MS = 60_000L
+    const val SESSION_TIMEOUT_MS = 3L * 60L * 60L * 1000L
+    const val PLAY_PROTECT_DETAIL = "The phone needs a tap: Google Play Protect is asking to scan the app"
+    const val QUIET_WAIT_DETAIL = "Waiting for a quiet moment"
+
+    fun nextStep(committedAtMs: Long, nowMs: Long, tapNotified: Boolean): UpdatePendingStep {
+        if (committedAtMs <= 0L) return UpdatePendingStep.NONE
+        val elapsed = nowMs - committedAtMs
+        if (elapsed < 0L) return UpdatePendingStep.NONE
+        if (elapsed >= SESSION_TIMEOUT_MS) return UpdatePendingStep.TIMEOUT
+        if (elapsed >= PLAY_PROTECT_NOTICE_MS && !tapNotified) return UpdatePendingStep.NOTIFY_TAP
+        return UpdatePendingStep.NONE
+    }
+}
+
+object UpdateInstallResultPolicy {
+    const val STATUS_BLOCKED = 2
+    const val STATUS_ABORTED = 3
+    const val STATUS_INVALID = 4
+    const val STATUS_CONFLICT = 5
+    const val STATUS_STORAGE = 6
+    const val STATUS_INCOMPATIBLE = 7
+    const val STATUS_TIMEOUT = 8
+
+    /** Plain reason shown on the dashboard for an installer failure status. */
+    fun failureReason(status: Int, message: String?): String = when (status) {
+        STATUS_BLOCKED -> "The install was blocked on the phone (Google Play Protect or the installer declined it)"
+        STATUS_ABORTED -> "The install was declined on the phone (Don't install app)"
+        STATUS_INVALID -> "The downloaded update file is not valid"
+        STATUS_CONFLICT -> "The install could not continue because of a package conflict on the phone"
+        STATUS_STORAGE -> "The install failed: not enough storage on the phone"
+        STATUS_INCOMPATIBLE -> "The install failed: the update is not compatible with this phone"
+        STATUS_TIMEOUT -> "The install timed out on the phone"
+        else -> {
+            val extra = message?.trim()?.takeIf { it.isNotEmpty() }
+            if (extra == null) "The installer failed on the phone (status $status)"
+            else "The installer failed on the phone: $extra"
+        }
+    }
+
+    fun timeoutReason(): String = "The update timed out waiting for the installer or Google Play Protect"
+}
+
 object UpdateInstallScreenPolicy {
     val INSTALLER_PACKAGES: Set<String> = setOf(
         "com.android.packageinstaller",
@@ -242,6 +293,23 @@ object UpdateInstallScreenPolicy {
         "update",
         "instalar",
         "actualizar"
+    )
+
+    val PLAY_PROTECT_PACKAGES: Set<String> = INSTALLER_PACKAGES + setOf(
+        "com.google.android.gms",
+        "com.android.vending"
+    )
+
+    private val PLAY_PROTECT_MARKERS = listOf(
+        "app scan recommended",
+        "play protect hasn't seen this app",
+        "play protect has not seen this app",
+        "scan app",
+        "don't install app",
+        "se recomienda analizar",
+        "proteccion de play",
+        "analizar aplicacion",
+        "no instalar aplicacion"
     )
 
     private val DENIED_TEXT_MARKERS = listOf(
@@ -284,6 +352,30 @@ object UpdateInstallScreenPolicy {
         val textIsInstall = normalizedTexts.any { text -> INSTALL_TEXT_MARKERS.any { text.contains(it) } }
         return classIsInstall || textIsInstall
     }
+
+    fun isPlayProtectDialog(
+        promptActive: Boolean,
+        packageName: String?,
+        texts: List<String>
+    ): Boolean {
+        if (!promptActive) return false
+        val pkg = packageName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (pkg.isEmpty() || pkg !in PLAY_PROTECT_PACKAGES) return false
+        val normalizedTexts = texts.map { normalize(it) }.filter { it.isNotEmpty() }
+        return normalizedTexts.any { text -> PLAY_PROTECT_MARKERS.any { text.contains(it) } }
+    }
+
+    /** Allow either our installer confirmation screen or Google Play Protect's scan question. */
+    fun isAllowedUpdateScreen(
+        promptActive: Boolean,
+        packageName: String?,
+        className: String?,
+        texts: List<String>,
+        ourPackage: String,
+        appLabels: List<String>
+    ): Boolean =
+        isAllowedInstallerScreen(promptActive, packageName, className, texts, ourPackage, appLabels)
+        || isPlayProtectDialog(promptActive, packageName, texts)
 
     private fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT)

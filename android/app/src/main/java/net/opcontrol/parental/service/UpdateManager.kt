@@ -36,6 +36,9 @@ import net.opcontrol.parental.core.UpdateFailureReason
 import net.opcontrol.parental.core.UpdateInstallGate
 import net.opcontrol.parental.core.UpdateNetworkPolicy
 import net.opcontrol.parental.core.UpdatePhase
+import net.opcontrol.parental.core.UpdatePendingPolicy
+import net.opcontrol.parental.core.UpdatePendingStep
+import net.opcontrol.parental.core.UpdateInstallResultPolicy
 import net.opcontrol.parental.core.UpdateStateMachine
 import net.opcontrol.parental.core.UpdateVerification
 import net.opcontrol.parental.core.UpdateVerificationResult
@@ -59,11 +62,14 @@ object UpdateManager {
     private const val PROMPT_TTL_MS = 30L * 60 * 1000
     private const val UPDATE_CHANNEL_ID = "app_updates"
     private const val UPDATE_NOTIFICATION_ID = 1010
+    private const val UPDATE_TAP_NOTIFICATION_ID = 1011
+    private const val ORPHAN_FILE_AGE_MS = 60L * 60L * 1000
     private const val UPDATE_DOWNLOAD_DIR = "updates"
     private const val MAX_DOWNLOAD_BYTES = 250L * 1024 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val tickMutex = Mutex()
     private val gson = Gson()
 
     private data class ApkInspection(
@@ -74,6 +80,20 @@ object UpdateManager {
 
     fun onConnected(context: Context) {
         maybeCheckDue(context.applicationContext)
+    }
+
+    fun onTick(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            if (!tickMutex.tryLock()) return@launch
+            try {
+                tickPending(app)
+            } catch (ex: Exception) {
+                Log.w(TAG, "Update pending tick failed", ex)
+            } finally {
+                tickMutex.unlock()
+            }
+        }
     }
 
     fun maybeCheckDue(context: Context, nowMs: Long = System.currentTimeMillis()) {
@@ -105,6 +125,7 @@ object UpdateManager {
         infoHint: UpdateInfoDto?
     ) = mutex.withLock {
         if (!AppRepository.isEnrolled()) return@withLock
+        if (parentRequested) cleanupExistingPending(context)
         val enrolled = AppRepository.enrollment.value ?: return@withLock
         val serverUrl = enrolled.serverUrl
         var credential = AppRepository.currentCredential() ?: return@withLock
@@ -233,7 +254,17 @@ object UpdateManager {
             return@withLock
         }
 
-        val gateError = awaitInstallGate(context)
+        val gateError = awaitInstallGate(context) { decision ->
+            val detail = when (decision) {
+                InstallGateDecision.WAIT_PREFERRED_QUIET -> UpdatePendingPolicy.QUIET_WAIT_DETAIL
+                InstallGateDecision.WAIT_CHAT_OPEN -> "Waiting for the lock-screen chat to close"
+                InstallGateDecision.WAIT_CALL_ACTIVE -> "Waiting for the phone call to end"
+                else -> null
+            }
+            if (detail != null) {
+                postHealth(serverUrl, credential, targetName, installedName, "waiting", detail)
+            }
+        }
         if (gateError != null) {
             deleteQuiet(file)
             postHealth(serverUrl, credential, targetName, installedName, "failed", gateError)
@@ -244,7 +275,8 @@ object UpdateManager {
         UpdateStore.setPending(context, PendingAppUpdate(installedName, targetName, file.absolutePath))
         postHealth(serverUrl, credential, targetName, installedName, "installing", null)
         try {
-            commitSession(context, file)
+            val sessionId = commitSession(context, file)
+            UpdateStore.setCommitted(context, sessionId)
             advance(UpdateEvent.INSTALL_COMMITTED)
         } catch (ex: Exception) {
             Log.w(TAG, "Package installer session failed", ex)
@@ -259,7 +291,7 @@ object UpdateManager {
         }
     }
 
-    private fun commitSession(context: Context, file: File) {
+    private fun commitSession(context: Context, file: File): Int {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -280,6 +312,7 @@ object UpdateManager {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
             val pending = PendingIntent.getBroadcast(context, sessionId, resultIntent, flags)
             session.commit(pending.intentSender)
+            return sessionId
         } catch (ex: Exception) {
             try { session.abandon() } catch (_: Exception) {
             }
@@ -290,8 +323,12 @@ object UpdateManager {
         }
     }
 
-    private suspend fun awaitInstallGate(context: Context): String? {
+    private suspend fun awaitInstallGate(
+        context: Context,
+        onWait: suspend (InstallGateDecision) -> Unit = {}
+    ): String? {
         val start = System.currentTimeMillis()
+        var notifiedDecision: InstallGateDecision? = null
         while (true) {
             val power = context.getSystemService(PowerManager::class.java)
             val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -304,7 +341,15 @@ object UpdateManager {
                 waitedMs = System.currentTimeMillis() - start,
                 preferQuietMs = QUIET_WAIT_MS
             )
-            when (UpdateInstallGate.decide(gate)) {
+            val decision = UpdateInstallGate.decide(gate)
+            if (decision != InstallGateDecision.PROCEED && decision != notifiedDecision) {
+                notifiedDecision = decision
+                try {
+                    onWait(decision)
+                } catch (_: Exception) {
+                }
+            }
+            when (decision) {
                 InstallGateDecision.PROCEED -> return null
                 InstallGateDecision.WAIT_CHAT_OPEN,
                 InstallGateDecision.WAIT_CALL_ACTIVE -> {
@@ -353,17 +398,20 @@ object UpdateManager {
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 UpdateStore.setPromptActive(app, false)
-                cancelUpdateNotification(app)
+                cancelUpdateNotifications(app)
             }
             else -> {
-                val reason = "Package installer failed: " + (message?.takeIf { it.isNotBlank() } ?: "status $status")
+                val reason = UpdateInstallResultPolicy.failureReason(status, message)
+                val sessionId = UpdateStore.sessionId(app)
                 UpdateStore.setPromptActive(app, false)
                 UpdateStore.clearPending(app)
                 pending?.let { deleteQuiet(File(it.filePath)) }
-                cancelUpdateNotification(app)
+                abandonSession(app, sessionId)
+                cancelUpdateNotifications(app)
                 if (pending != null) {
                     scope.launch { reportPending(app, pending, "failed", reason) }
                 }
+                Log.w(TAG, "Install result failed (status $status): $reason")
             }
         }
     }
@@ -385,16 +433,91 @@ object UpdateManager {
         val pending = UpdateStore.pending(app)
         val current = BuildConfig.VERSION_NAME
         UpdateStore.setPromptActive(app, false)
-        cancelUpdateNotification(app)
-        if (pending == null) return
+        cancelUpdateNotifications(app)
+        if (pending == null) {
+            cleanupOrphanFiles(app, preservePath = null)
+            return
+        }
         deleteQuiet(File(pending.filePath))
         UpdateStore.clearPending(app)
+        cleanupOrphanFiles(app, preservePath = null)
         scope.launch {
             if (UpdateVersion.compare(current, pending.toVersion) >= 0) {
                 reportHealth(app, current, pending.fromVersion, "updated", "Updated from ${pending.fromVersion} to $current")
             } else if (UpdateVersion.compare(current, pending.fromVersion) == 0) {
                 reportHealth(app, current, pending.toVersion, "failed", "Update did not apply; still on ${pending.fromVersion}")
             }
+        }
+    }
+
+    private suspend fun tickPending(context: Context) {
+        val pending = UpdateStore.pending(context)
+        if (pending == null) {
+            if (!UpdateStore.isPromptActive(context)) cancelUpdateNotifications(context)
+            cleanupOrphanFiles(context, preservePath = null)
+            return
+        }
+        var committedAt = UpdateStore.committedAtMs(context)
+        if (committedAt <= 0L) {
+            committedAt = System.currentTimeMillis()
+            UpdateStore.setCommittedAtMs(context, committedAt)
+        }
+        val step = UpdatePendingPolicy.nextStep(
+            committedAt,
+            System.currentTimeMillis(),
+            UpdateStore.tapNotified(context)
+        )
+        when (step) {
+            UpdatePendingStep.TIMEOUT -> {
+                val sessionId = UpdateStore.sessionId(context)
+                abandonSession(context, sessionId)
+                UpdateStore.setPromptActive(context, false)
+                UpdateStore.clearPending(context)
+                cancelUpdateNotifications(context)
+                deleteQuiet(File(pending.filePath))
+                cleanupOrphanFiles(context, preservePath = null)
+                reportPending(context, pending, "failed", UpdateInstallResultPolicy.timeoutReason())
+                Log.w(TAG, "Update session timed out for ${pending.toVersion}")
+            }
+            UpdatePendingStep.NOTIFY_TAP -> {
+                UpdateStore.setTapNotified(context, true)
+                showPlayProtectNotification(context, pending)
+                reportPending(context, pending, "waiting", UpdatePendingPolicy.PLAY_PROTECT_DETAIL)
+            }
+            UpdatePendingStep.NONE -> cleanupOrphanFiles(context, preservePath = pending.filePath)
+        }
+    }
+
+    private fun cleanupExistingPending(context: Context) {
+        val pending = UpdateStore.pending(context) ?: return
+        val sessionId = UpdateStore.sessionId(context)
+        UpdateStore.setPromptActive(context, false)
+        UpdateStore.clearPending(context)
+        abandonSession(context, sessionId)
+        deleteQuiet(File(pending.filePath))
+        cancelUpdateNotifications(context)
+        cleanupOrphanFiles(context, preservePath = null)
+    }
+
+    private fun abandonSession(context: Context, sessionId: Int?) {
+        if (sessionId == null || sessionId < 0) return
+        try {
+            val session = context.packageManager.packageInstaller.openSession(sessionId)
+            try { session.abandon() } finally { try { session.close() } catch (_: Exception) { } }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cleanupOrphanFiles(context: Context, preservePath: String?) {
+        try {
+            val dir = File(context.cacheDir, UPDATE_DOWNLOAD_DIR)
+            if (!dir.exists()) return
+            val cutoff = System.currentTimeMillis() - ORPHAN_FILE_AGE_MS
+            dir.listFiles()?.forEach { file ->
+                if (preservePath != null && file.absolutePath == preservePath) return@forEach
+                if (file.isFile && file.lastModified() < cutoff) deleteQuiet(file)
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -440,14 +563,7 @@ object UpdateManager {
         try {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             val localized = AppLanguage.localizedContext(context, AppRepository.deviceState.value?.language)
-            if (manager.getNotificationChannel(UPDATE_CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    UPDATE_CHANNEL_ID,
-                    localized.getString(R.string.update_channel_name),
-                    NotificationManager.IMPORTANCE_HIGH
-                )
-                manager.createNotificationChannel(channel)
-            }
+            ensureUpdateChannel(manager, localized)
             val contentIntent = if (confirmation != null) {
                 PendingIntent.getActivity(
                     context,
@@ -485,9 +601,57 @@ object UpdateManager {
         }
     }
 
+    private fun ensureUpdateChannel(manager: NotificationManager, localized: Context) {
+        if (manager.getNotificationChannel(UPDATE_CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            UPDATE_CHANNEL_ID,
+            localized.getString(R.string.update_channel_name),
+            NotificationManager.IMPORTANCE_HIGH
+        )
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun showPlayProtectNotification(context: Context, pending: PendingAppUpdate) {
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val localized = AppLanguage.localizedContext(context, AppRepository.deviceState.value?.language)
+            ensureUpdateChannel(manager, localized)
+            val open = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                UPDATE_TAP_NOTIFICATION_ID,
+                open,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val text = localized.getString(R.string.update_play_protect_body, pending.toVersion)
+            val notification = Notification.Builder(context, UPDATE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(localized.getString(R.string.update_play_protect_title))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setOnlyAlertOnce(true)
+                .setContentIntent(contentIntent)
+                .build()
+            manager.notify(UPDATE_TAP_NOTIFICATION_ID, notification)
+        } catch (ex: Exception) {
+            Log.w(TAG, "Could not post Play Protect notification", ex)
+        }
+    }
+
     private fun cancelUpdateNotification(context: Context) {
         try {
             context.getSystemService(NotificationManager::class.java)?.cancel(UPDATE_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelUpdateNotifications(context: Context) {
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager?.cancel(UPDATE_NOTIFICATION_ID)
+            manager?.cancel(UPDATE_TAP_NOTIFICATION_ID)
         } catch (_: Exception) {
         }
     }

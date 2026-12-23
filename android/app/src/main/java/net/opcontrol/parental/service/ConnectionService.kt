@@ -98,6 +98,7 @@ class ConnectionService : Service() {
     private var lastLocationServiceAttempt: Instant = Instant.EPOCH
     private var locationTracker: LocationTracker? = null
     private var lastUpdateCheck: Instant = Instant.EPOCH
+    private var lastUpdateTick: Instant = Instant.EPOCH
     @Volatile private var metricsFastMode: Boolean = false
     @Volatile private var lastMetricsSentMs: Long = 0L
     private var packageReceiverRegistered = false
@@ -297,6 +298,13 @@ class ConnectionService : Service() {
                 lastUpdateCheck = now
                 try {
                     UpdateManager.maybeCheckDue(applicationContext)
+                } catch (_: Exception) {
+                }
+            }
+            if (Duration.between(lastUpdateTick, now).seconds >= 10) {
+                lastUpdateTick = now
+                try {
+                    UpdateManager.onTick(applicationContext)
                 } catch (_: Exception) {
                 }
             }

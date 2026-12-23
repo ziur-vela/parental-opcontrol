@@ -180,7 +180,8 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
         )
         SetupItem(
             title = context.getString(R.string.setup_updates_title),
-            body = context.getString(R.string.setup_updates_body),
+            body = context.getString(R.string.setup_updates_body) + "\n\n" +
+                context.getString(R.string.setup_updates_play_protect),
             done = status.canInstallUpdates,
             buttonText = context.getString(R.string.setup_open_updates),
             onOpen = { DeviceSettings.openAppUpdateSettings(context) }

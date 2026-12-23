@@ -37,6 +37,7 @@ else
 {
     var device = SelectedDevice!;
     var updateStatus = _updateStatuses.GetValueOrDefault(device.DeviceId);
+    var updateDetail = _updateDetails.GetValueOrDefault(device.DeviceId);
     var deviceLatest = LatestVersionFor(device);
     var updateText = !string.IsNullOrWhiteSpace(updateStatus)
         ? L["Devices.UpdateStatus", UpdateStatusText(updateStatus)].Value
@@ -110,7 +111,7 @@ else
                         {
                             <li><span class="dv-sq"></span>@OsLabel(device.Platform) · @(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"].Value : L["Home.ClientVersion", device.ClientVersion].Value)</li>
                         }
-                        <li><span class="dv-sq @(IsOutdatedCurrent(device) ? "warn" : "ok")"></span>@(updateText + (deviceLatest is not null ? " · " + L["Devices.Latest", deviceLatest].Value : ""))</li>
+                        <li><span class="dv-sq @(IsOutdatedCurrent(device) ? "warn" : "ok")"></span>@(updateText + (deviceLatest is not null ? " · " + L["Devices.Latest", deviceLatest].Value : ""))@if (!string.IsNullOrWhiteSpace(updateDetail) && !string.IsNullOrWhiteSpace(updateStatus)) { <span class="muted tiny" style="display:block">@updateDetail</span> }</li>
                     </ul>
                 </div>
 
@@ -401,6 +402,7 @@ else
     private string? _latestApkRelease;
     private string? _error;
     private Dictionary<Guid, string?> _updateStatuses = [];
+    private Dictionary<Guid, string?> _updateDetails = [];
     private Dictionary<Guid, NoticeSettings> _noticeSettings = new();
     private Dictionary<Guid, string?> _deviceLanguages = [];
     private Dictionary<Guid, bool> _notifyOffline = [];
@@ -640,6 +642,14 @@ else
             .Where(u => u.FamilyId == _familyId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName);
         _updateStatuses = devices.ToDictionary(d => d.Id, d => d.UpdateStatus is null ? null : $"{d.UpdateStatus} {d.UpdateTargetVersion}".Trim());
+        var updateEvents = await db.DeviceUpdateEvents.AsNoTracking()
+            .Where(e => e.FamilyId == _familyId && e.CreatedUtc >= DateTime.UtcNow.AddDays(-7))
+            .OrderByDescending(e => e.CreatedUtc)
+            .Select(e => new { e.DeviceId, e.Detail })
+            .ToListAsync();
+        _updateDetails = updateEvents
+            .GroupBy(e => e.DeviceId)
+            .ToDictionary(g => g.Key, g => g.First().Detail);
         _noticeSettings = devices.ToDictionary(d => d.Id, d => new NoticeSettings(d.ScreenNoticeEnabled, d.CameraNoticeEnabled, d.HasCameraLightOrShutter));
         _deviceLanguages = devices.ToDictionary(d => d.Id, d => d.ClientLanguage);
         _notifyOffline = devices.ToDictionary(d => d.Id, d => d.NotifyOffline);

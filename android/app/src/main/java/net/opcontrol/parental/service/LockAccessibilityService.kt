@@ -371,8 +371,8 @@ class LockAccessibilityService : AccessibilityService() {
             lastInstallerTexts.addAll(texts)
         }
         val labels = updateAppLabels()
-        if (UpdateStore.isPromptActive(applicationContext) &&
-            UpdateInstallScreenPolicy.isAllowedInstallerScreen(true, pkg, className, texts, packageName, labels)
+        if (UpdateStore.isUpdateAwaitingUser(applicationContext) &&
+            UpdateInstallScreenPolicy.isAllowedUpdateScreen(true, pkg, className, texts, packageName, labels)
         ) {
             updateAllowedScreen = true
             tamperScreen = RemovalScreen.NONE
@@ -417,14 +417,15 @@ class LockAccessibilityService : AccessibilityService() {
      */
     private fun evaluateUpdateAllowed(foregroundPackage: String?, chatVisible: Boolean): Boolean {
         if (chatVisible) return false
-        if (!UpdateStore.isPromptActive(applicationContext)) {
+        if (!UpdateStore.isUpdateAwaitingUser(applicationContext)) {
             updateAllowedScreen = false
             return false
         }
+        val allowedPackages = UpdateInstallScreenPolicy.PLAY_PROTECT_PACKAGES
         val installerPackage = foregroundPackage?.trim()?.lowercase(Locale.ROOT)
-            ?.takeIf { it in UpdateInstallScreenPolicy.INSTALLER_PACKAGES }
+            ?.takeIf { it in allowedPackages }
             ?: lastForegroundPackage?.trim()?.lowercase(Locale.ROOT)
-                ?.takeIf { it in UpdateInstallScreenPolicy.INSTALLER_PACKAGES }
+                ?.takeIf { it in allowedPackages }
             ?: return false
         val root = try { rootInActiveWindow } catch (_: Exception) { null }
         val rootPackage = root?.packageName?.toString()?.lowercase(Locale.ROOT)
@@ -440,7 +441,7 @@ class LockAccessibilityService : AccessibilityService() {
             className = lastInstallerClassName
             texts = lastInstallerTexts.toList()
         }
-        val allowed = UpdateInstallScreenPolicy.isAllowedInstallerScreen(
+        val allowed = UpdateInstallScreenPolicy.isAllowedUpdateScreen(
             true, installerPackage, className, texts, packageName, updateAppLabels()
         )
         updateAllowedScreen = allowed
