@@ -1982,3 +1982,8 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .home-action-row { gap: 14px; }
     .home-action-row .home-action-look { margin-left: 0; }
 }
+
+/* Section pages: buttons inside the sheet, under the page title */
+.content > .page-head { order: -2; }
+.content > .fm-subbar { order: -1; padding: 0; flex-wrap: wrap; overflow: visible; }
+.content > .fm-subbar .fm-icons { flex-wrap: wrap; }

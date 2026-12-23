@@ -85,7 +85,7 @@ else
                                 <option value="">@L["Messages.AllDevices"]</option>
                                 @foreach (var device in _devices)
                                 {
-                                    <option value="@device.Id">@device.Name</option>
+                                    <option value="@device.Id">@DeviceDisplayName.Clean(device.Name)</option>
                                 }
                             </select>
                         </label>

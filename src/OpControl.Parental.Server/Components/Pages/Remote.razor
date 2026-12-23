@@ -146,7 +146,7 @@
             .OrderBy(d => d.Name)
             .Join(db.Children.AsNoTracking(), d => d.ChildId, c => c.Id, (d, c) => new { d.Id, d.Name, d.Platform, ChildName = c.Name })
             .ToListAsync();
-        _devices = rows.Select(d => new DeviceRow(d.Id, d.Name, d.ChildName, d.Platform, Presence.IsOnline(d.Id))).ToList();
+        _devices = rows.Select(d => new DeviceRow(d.Id, DeviceDisplayName.Clean(d.Name), d.ChildName, d.Platform, Presence.IsOnline(d.Id))).ToList();
         _selected = _devices.FirstOrDefault(d => d.DeviceId == DeviceQuery)
             ?? _devices.FirstOrDefault(d => d.DeviceId == _selected?.DeviceId)
             ?? _devices.FirstOrDefault(d => d.Online)

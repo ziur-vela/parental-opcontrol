@@ -73,8 +73,8 @@
         </div>
     </header>
     <SchoolNav Part="tabs" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
-    <SchoolNav Part="sub" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
     <main class="content">
+        <SchoolNav Part="sub" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
         @Body
     </main>
     <footer class="sch-footer">

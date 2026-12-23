@@ -2,8 +2,8 @@
    SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
 
 @* School navigation: one top tab per feature (Home, Schedule, Permissions,
-   Activity, Live view, Location, Messages, Luna, Family) and a small row of
-   sub-tabs for the sections that hold more than one page. Settings lives in
+   Activity, Live view, Location, Messages, Luna, Family). Sections with more
+   than one page show a row of buttons inside the sheet, under the page title. Settings lives in
    the header, with its sub-tabs shown only on settings pages. Used by
    MainLayout and by the Razor Pages layout. *@
 @using OpControl.Parental.Contracts
@@ -33,7 +33,7 @@ else if (_active is not null && _active.Items.Count > 1)
             @foreach (var item in _active.Items)
             {
                 var on = ReferenceEquals(item, _activeItem);
-                <a class="fm-icon-link @(on ? "active" : "")" href="@item.Href" aria-current="@(on ? "page" : null)">
+                <a class="btn sub-btn @(on ? "btn-primary active" : "")" href="@item.Href" aria-current="@(on ? "page" : null)">
                     <span class="fm-icon-label">@item.Label</span>
                     @if (item.Badge > 0)
                     {
@@ -91,7 +91,6 @@ else if (_active is not null && _active.Items.Count > 1)
 
         var schedule = new List<Item>();
         if (Can(ParentPermissions.SchedulesLimits)) schedule.Add(Make("/schedules", "Nav.Schedules"));
-        if (Can(ParentPermissions.ViewReports)) schedule.Add(Make("/screen-time", "Nav.ScreenTime"));
         var scheduleGroup = Add("Nav.Schedule", schedule, "/schedules");
         if (scheduleGroup is not null) tabs.Add(scheduleGroup);
 

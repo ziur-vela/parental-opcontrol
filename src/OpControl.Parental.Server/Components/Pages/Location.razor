@@ -66,7 +66,7 @@ else
                 <select value="@_deviceId" @onchange="OnDeviceChangedAsync">
                     @foreach (var phone in _phones)
                     {
-                        <option value="@phone.Id">@phone.Name</option>
+                        <option value="@phone.Id">@DeviceDisplayName.Clean(phone.Name)</option>
                     }
                 </select>
             </label>
@@ -144,7 +144,7 @@ else
 
             <div class="loc-side">
                 <section class="loc-summary" aria-label="@(_device?.Name ?? L["Location.Phone"])">
-                    <h2 class="loc-summary-title">@(_device?.Name ?? L["Location.Phone"])</h2>
+                    <h2 class="loc-summary-title">@(_device is null ? L["Location.Phone"].Value : DeviceDisplayName.Clean(_device.Name))</h2>
                     <div class="loc-summary-status">
                         <b>@PlaceStatusText</b><br />
                         @AgeText

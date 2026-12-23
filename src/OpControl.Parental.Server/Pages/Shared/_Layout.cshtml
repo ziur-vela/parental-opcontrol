@@ -120,8 +120,8 @@
             </div>
         </header>
         <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" param-Alerts="layoutAlerts" param-Messages="layoutMessages" param-Luna="layoutLuna" />
-        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" param-Alerts="layoutAlerts" param-Messages="layoutMessages" param-Luna="layoutLuna" />
         <main class="content">
+            <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" param-Alerts="layoutAlerts" param-Messages="layoutMessages" param-Luna="layoutLuna" />
             @RenderBody()
         </main>
         <footer class="sch-footer">
