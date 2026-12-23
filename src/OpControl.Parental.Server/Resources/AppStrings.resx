@@ -2169,4 +2169,122 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Home.Left" xml:space="preserve"><value>Left</value></data>
   <data name="Home.JustNow" xml:space="preserve"><value>just now</value></data>
   <data name="Home.Bonus60" xml:space="preserve"><value>+60</value></data>
+  <data name="Schedule.WeekTitle" xml:space="preserve"><value>{0}'s week</value></data>
+  <data name="Schedule.WeekSubtitle" xml:space="preserve"><value>Lock times for all of {0}'s devices.</value></data>
+  <data name="Schedule.LegendLocks" xml:space="preserve"><value>Lock schedules</value></data>
+  <data name="Schedule.LegendRules" xml:space="preserve"><value>Also used by rules</value></data>
+  <data name="Schedule.LegendFree" xml:space="preserve"><value>Free time</value></data>
+  <data name="Schedule.LegendNow" xml:space="preserve"><value>Right now</value></data>
+  <data name="Schedule.NowMarker" xml:space="preserve"><value>Now {0}</value></data>
+  <data name="Schedule.UsedBy" xml:space="preserve"><value>Used by {0}</value></data>
+  <data name="Schedule.WhatNext" xml:space="preserve"><value>What happens next</value></data>
+  <data name="Schedule.NextStarts" xml:space="preserve"><value>{0} starts at {1}</value></data>
+  <data name="Schedule.NextLocks" xml:space="preserve"><value>{0} locks screens at {1}</value></data>
+  <data name="Schedule.NextUnlocks" xml:space="preserve"><value>{0} unlocks at {1}</value></data>
+  <data name="Schedule.NextThen" xml:space="preserve"><value>Then {0}</value></data>
+  <data name="Schedule.NextLocked" xml:space="preserve"><value>{0} is locking screens until {1}</value></data>
+  <data name="Schedule.NextNone" xml:space="preserve"><value>No schedules are enabled.</value></data>
+  <data name="Schedule.DailyLimit" xml:space="preserve"><value>Daily limit</value></data>
+  <data name="Schedule.SharedAll" xml:space="preserve"><value>shared by all devices</value></data>
+  <data name="Schedule.Unsaved" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="Schedule.SavedToast" xml:space="preserve"><value>Daily limit saved.</value></data>
+  <data name="Schedule.LimitNote" xml:space="preserve"><value>When the limit runs out the screens lock until midnight. Calls and messages to parents still work.</value></data>
+  <data name="Schedule.MinutesAria" xml:space="preserve"><value>Minutes for {0}</value></data>
+  <data name="Schedule.EditTitle" xml:space="preserve"><value>Edit schedule</value></data>
+  <data name="Schedule.NewTitle" xml:space="preserve"><value>New schedule</value></data>
+  <data name="Schedule.Save" xml:space="preserve"><value>Save schedule</value></data>
+  <data name="Schedule.TimeRange" xml:space="preserve"><value>{0} to {1}</value></data>
+  <data name="Schedule.DeleteLabel" xml:space="preserve"><value>Delete {0}</value></data>
+  <data name="Schedule.EditLabel" xml:space="preserve"><value>Edit {0}</value></data>
+  <data name="Permissions.WaitingTitle" xml:space="preserve"><value>Waiting for your decision</value></data>
+  <data name="Permissions.NewAppDetail" xml:space="preserve"><value>New app on {0}'s {1}, {2}</value></data>
+  <data name="Permissions.Limit" xml:space="preserve"><value>Limit</value></data>
+  <data name="Permissions.SearchApps" xml:space="preserve"><value>Search {0}'s apps</value></data>
+  <data name="Permissions.ShowSystemApps" xml:space="preserve"><value>Show system apps</value></data>
+  <data name="Permissions.LoadMore" xml:space="preserve"><value>Show more</value></data>
+  <data name="Permissions.Showing" xml:space="preserve"><value>Showing {0} of {1}</value></data>
+  <data name="Permissions.NoWebsites" xml:space="preserve"><value>No websites match this filter.</value></data>
+  <data name="Permissions.NoApps" xml:space="preserve"><value>No apps match this filter.</value></data>
+  <data name="Permissions.NoRule" xml:space="preserve"><value>No rule</value></data>
+  <data name="Permissions.OnSchedule" xml:space="preserve"><value>On schedule</value></data>
+  <data name="Permissions.BlockedOnSchedule" xml:space="preserve"><value>Blocked during {0}</value></data>
+  <data name="Permissions.Change" xml:space="preserve"><value>Change</value></data>
+  <data name="Permissions.BlockAlways" xml:space="preserve"><value>Always block</value></data>
+  <data name="Permissions.BlockOnSchedule" xml:space="preserve"><value>Block on a schedule</value></data>
+  <data name="Permissions.PickSchedule" xml:space="preserve"><value>Pick a schedule</value></data>
+  <data name="Permissions.Details" xml:space="preserve"><value>Details</value></data>
+  <data name="Permissions.AddSiteLabel" xml:space="preserve"><value>Type a website, like roblox.com</value></data>
+  <data name="Permissions.DailyLimitAction" xml:space="preserve"><value>Daily limit</value></data>
+  <data name="Permissions.DailyLimitMinutes" xml:space="preserve"><value>Daily limit in minutes</value></data>
+  <data name="Permissions.Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Permissions.AppLimitSet" xml:space="preserve"><value>Set a {1}-minute daily limit for {0}.</value></data>
+  <data name="Permissions.LimitInvalid" xml:space="preserve"><value>Enter minutes between 1 and 1440.</value></data>
+  <data name="Permissions.StatusLimit" xml:space="preserve"><value>{0} a day</value></data>
+  <data name="Permissions.CategoriesTitle" xml:space="preserve"><value>Block whole categories</value></data>
+  <data name="Permissions.CategoriesSubtitle" xml:space="preserve"><value>On every device; the lists update by themselves</value></data>
+  <data name="Permissions.CategoryAria" xml:space="preserve"><value>Block {0}</value></data>
+  <data name="Permissions.NoCategories" xml:space="preserve"><value>No categories are loaded yet.</value></data>
+  <data name="Permissions.NoPermissionWebsites" xml:space="preserve"><value>You do not have permission to change website rules.</value></data>
+  <data name="Permissions.NoPermissionApps" xml:space="preserve"><value>You do not have permission to change app rules.</value></data>
+  <data name="Permissions.NoPermissionCategories" xml:space="preserve"><value>You do not have permission to change website categories.</value></data>
+  <data name="Permissions.ScheduleUsedBy" xml:space="preserve"><value>Used by {0}</value></data>
+  <data name="Permissions.ChangeFor" xml:space="preserve"><value>Change {0}</value></data>
+  <data name="Permissions.LimitFor" xml:space="preserve"><value>Set a daily limit for {0}</value></data>
+  <data name="Permissions.NoDeviceMatch" xml:space="preserve"><value>No device matches this filter.</value></data>
+  <data name="Activity.RangeTo" xml:space="preserve"><value>{0} to {1}</value></data>
+  <data name="Activity.DeviceFilter" xml:space="preserve"><value>Device filter</value></data>
+  <data name="Activity.TotalWeek" xml:space="preserve"><value>{0} this week</value></data>
+  <data name="Activity.TotalMonth" xml:space="preserve"><value>{0} this month</value></data>
+  <data name="Activity.CompareLessWeek" xml:space="preserve"><value>{0} less than last week</value></data>
+  <data name="Activity.CompareMoreWeek" xml:space="preserve"><value>{0} more than last week</value></data>
+  <data name="Activity.CompareLessMonth" xml:space="preserve"><value>{0} less than last month</value></data>
+  <data name="Activity.CompareMoreMonth" xml:space="preserve"><value>{0} more than last month</value></data>
+  <data name="Activity.CompareLessDay" xml:space="preserve"><value>{0} less than the day before</value></data>
+  <data name="Activity.CompareMoreDay" xml:space="preserve"><value>{0} more than the day before</value></data>
+  <data name="Activity.CompareSame" xml:space="preserve"><value>Same as the previous period</value></data>
+  <data name="Activity.MostUsed" xml:space="preserve"><value>Most used</value></data>
+  <data name="Activity.BothDevices" xml:space="preserve"><value>both</value></data>
+  <data name="Activity.WhatHappened" xml:space="preserve"><value>What happened</value></data>
+  <data name="Activity.FilterEverything" xml:space="preserve"><value>Everything</value></data>
+  <data name="Activity.FilterLocksBonus" xml:space="preserve"><value>Locks and bonus</value></data>
+  <data name="Activity.BadgeOpened" xml:space="preserve"><value>Opened</value></data>
+  <data name="Activity.BadgeBonus" xml:space="preserve"><value>Bonus</value></data>
+  <data name="Activity.BadgeNewApp" xml:space="preserve"><value>New app</value></data>
+  <data name="Activity.BadgeUnlocked" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="Activity.BadgeLocked" xml:space="preserve"><value>Locked</value></data>
+  <data name="Activity.BadgeChanged" xml:space="preserve"><value>Changed</value></data>
+  <data name="Activity.BadgeAlert" xml:space="preserve"><value>Alert</value></data>
+  <data name="Activity.OnDevice" xml:space="preserve"><value>on {0}</value></data>
+  <data name="Activity.OnDeviceTries" xml:space="preserve"><value>on {0}, {1} tries</value></data>
+  <data name="Activity.OnDeviceOneTry" xml:space="preserve"><value>on {0}, 1 try</value></data>
+  <data name="Activity.InstalledOn" xml:space="preserve"><value>installed on {0}, waiting for your decision</value></data>
+  <data name="Activity.NoEvents" xml:space="preserve"><value>No events for this filter.</value></data>
+  <data name="Activity.NoUsage" xml:space="preserve"><value>No screen time recorded for this period.</value></data>
+  <data name="Activity.FilterAria" xml:space="preserve"><value>Event filter</value></data>
+  <data name="Activity.PeriodAria" xml:space="preserve"><value>Period</value></data>
+  <data name="Activity.MostUsedAria" xml:space="preserve"><value>Most used type</value></data>
+  <data name="Activity.OpenInPermissions" xml:space="preserve"><value>Open Permissions</value></data>
+  <data name="Activity.PeriodTotal" xml:space="preserve"><value>{0} for this period</value></data>
+  <data name="Activity.DeviceUnknown" xml:space="preserve"><value>Device</value></data>
+  <data name="Permissions.SchedulePickAria" xml:space="preserve"><value>Schedule for {0}</value></data>
+  <data name="Permissions.BrowserDetails" xml:space="preserve"><value>Browser rules</value></data>
+  <data name="Permissions.ScheduleUsedByTitle" xml:space="preserve"><value>Schedule usage</value></data>
+  <data name="Schedule.TodayLabel" xml:space="preserve"><value>Today</value></data>
+  <data name="Schedule.LegendLocksNamed" xml:space="preserve"><value>Lock schedules: {0}</value></data>
+  <data name="Schedule.LegendRulesNamed" xml:space="preserve"><value>Also used by rules: {0}</value></data>
+  <data name="Schedule.EditAction" xml:space="preserve"><value>Edit</value></data>
+  <data name="Schedule.ConfirmDeleteYes" xml:space="preserve"><value>Yes, delete</value></data>
+  <data name="Schedule.ScheduleSaved" xml:space="preserve"><value>Schedule saved.</value></data>
+  <data name="Schedule.DeleteSaved" xml:space="preserve"><value>Schedule deleted.</value></data>
+  <data name="Schedule.MinutesInvalid" xml:space="preserve"><value>Enter minutes between 0 and 1440.</value></data>
+  <data name="Schedule.Weekdays" xml:space="preserve"><value>Monday to Friday</value></data>
+  <data name="Schedule.TimesValid" xml:space="preserve"><value>Start and end must be different.</value></data>
+  <data name="Schedule.EditSchedule" xml:space="preserve"><value>Edit schedule</value></data>
+  <data name="Schedule.NewSchedule" xml:space="preserve"><value>New schedule</value></data>
+  <data name="Schedule.Decrease" xml:space="preserve"><value>Decrease {0}</value></data>
+  <data name="Schedule.Increase" xml:space="preserve"><value>Increase {0}</value></data>
+  <data name="Schedule.Then" xml:space="preserve"><value>Then</value></data>
+  <data name="Permissions.DeviceFilterAria" xml:space="preserve"><value>Device filter</value></data>
+  <data name="Schedule.PageTitle" xml:space="preserve"><value>Schedule · Parental OpControl</value></data>
+  <data name="Permissions.PageTitle" xml:space="preserve"><value>Permissions · Parental OpControl</value></data>
 </root>

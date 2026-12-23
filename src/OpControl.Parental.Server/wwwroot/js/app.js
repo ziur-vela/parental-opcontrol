@@ -289,3 +289,13 @@ window.ocpHomeGetSelection = function (familyId) {
 window.ocpHomeSetSelection = function (familyId, value) {
     try { localStorage.setItem('ocp-home-device-' + familyId, value || ''); } catch (e) { }
 };
+
+// Job 47: open the right Permissions card for old /websites and /apps links,
+// and reach a category anchor such as /websites#category-ai.
+window.ocpScrollToId = function (id) {
+    if (!id) return;
+    var el = document.getElementById(id);
+    if (el && typeof el.scrollIntoView === 'function') {
+        try { el.scrollIntoView({ block: 'start' }); } catch (e) { }
+    }
+};

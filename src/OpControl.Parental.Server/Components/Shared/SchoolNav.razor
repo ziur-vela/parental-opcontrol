@@ -90,25 +90,19 @@ else if (_active is not null && _active.Items.Count > 1)
         tabs.Add(homeGroup);
 
         var schedule = new List<Item>();
-        if (Can(ParentPermissions.SchedulesLimits)) schedule.Add(Make("/schedules", "Nav.Schedules"));
-        if (Can(ParentPermissions.ViewReports)) schedule.Add(Make("/screen-time", "Nav.ScreenTime"));
-        var scheduleGroup = Add("Nav.Schedule", schedule, "/schedules");
+        if (Can(ParentPermissions.SchedulesLimits)) schedule.Add(Make("/schedule", "Nav.Schedule"));
+        var scheduleGroup = Add("Nav.Schedule", schedule, "/schedule", "/schedules");
         if (scheduleGroup is not null) tabs.Add(scheduleGroup);
 
         var permissionsItems = new List<Item>();
-        if (Can(ParentPermissions.WebsiteRules)) permissionsItems.Add(Make("/websites", "Nav.Websites"));
-        if (Can(ParentPermissions.AppRules)) permissionsItems.Add(Make("/apps", "Nav.Apps"));
-        var permissionsGroup = Add("Nav.Permissions", permissionsItems);
+        if (Can(ParentPermissions.WebsiteRules) || Can(ParentPermissions.AppRules))
+            permissionsItems.Add(Make("/permissions", "Nav.Permissions"));
+        var permissionsGroup = Add("Nav.Permissions", permissionsItems, "/permissions", "/websites", "/apps");
         if (permissionsGroup is not null) tabs.Add(permissionsGroup);
 
         var activityItems = new List<Item>();
-        if (Can(ParentPermissions.ViewReports))
-        {
-            activityItems.Add(Make("/screen-time", "Nav.ScreenTime"));
-            activityItems.Add(Make("/activity", "Nav.ActivityHistory"));
-            activityItems.Add(Make("/alerts", "Nav.Alerts", Alerts));
-        }
-        var activityGroup = Add("Nav.Activity", activityItems);
+        if (Can(ParentPermissions.ViewReports)) activityItems.Add(Make("/activity", "Nav.Activity", Alerts));
+        var activityGroup = Add("Nav.Activity", activityItems, "/activity", "/screen-time", "/alerts");
         if (activityGroup is not null) tabs.Add(activityGroup);
 
         void AddTab(Group group) { all.Add(group); tabs.Add(group); }

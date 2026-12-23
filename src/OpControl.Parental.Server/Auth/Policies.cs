@@ -13,6 +13,7 @@ public static class ParentalPolicies
     public const string LockUnlockBonus = "Permission.LockUnlockBonus";
     public const string WebsiteRules = "Permission.WebsiteRules";
     public const string AppRules = "Permission.AppRules";
+    public const string RulesAny = "Permission.RulesAny";
     public const string SchedulesLimits = "Permission.SchedulesLimits";
     public const string ViewReports = "Permission.ViewReports";
     public const string ManageDevices = "Permission.ManageDevices";
@@ -32,6 +33,15 @@ public static class ParentalPolicies
         AddPermission(options, LockUnlockBonus, ParentPermissions.LockUnlockBonus);
         AddPermission(options, WebsiteRules, ParentPermissions.WebsiteRules);
         AddPermission(options, AppRules, ParentPermissions.AppRules);
+        options.AddPolicy(RulesAny, policy => policy.RequireAssertion(ctx =>
+        {
+            if (string.Equals(ctx.User.FindFirst(ParentalClaims.FamilyRole)?.Value, FamilyRole.Owner.ToString(), StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!int.TryParse(ctx.User.FindFirst(ParentalClaims.Permissions)?.Value, out var value)) return false;
+            var permissions = (ParentPermissions)value;
+            return (permissions & ParentPermissions.WebsiteRules) == ParentPermissions.WebsiteRules
+                || (permissions & ParentPermissions.AppRules) == ParentPermissions.AppRules;
+        }));
         AddPermission(options, SchedulesLimits, ParentPermissions.SchedulesLimits);
         AddPermission(options, ViewReports, ParentPermissions.ViewReports);
         AddPermission(options, ManageDevices, ParentPermissions.ManageDevices);
