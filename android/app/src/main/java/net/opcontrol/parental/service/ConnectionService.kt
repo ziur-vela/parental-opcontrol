@@ -13,6 +13,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -76,7 +78,19 @@ class ConnectionService : Service() {
     private var lastSyncKick: Instant = Instant.EPOCH
     private var lastInventoryCheck: Instant = Instant.EPOCH
     private var packageReceiverRegistered = false
+    private var networkCallbackRegistered = false
     private var lastNotificationSignature: String? = null
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            scope.launch {
+                try {
+                    DeviceSyncManager.kick()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
     private var lastNotificationMinute: Long = -1L
     private var speaker: MessageSpeaker? = null
 
@@ -96,6 +110,7 @@ class ConnectionService : Service() {
         AppRepository.init(applicationContext)
         createChannel()
         registerPackageReceiver()
+        registerNetworkCallback()
         speaker = MessageSpeaker(applicationContext)
         scope.launch {
             AppRepository.deviceState.collect { state ->
@@ -143,6 +158,25 @@ class ConnectionService : Service() {
         }
     }
 
+    private fun registerNetworkCallback() {
+        if (networkCallbackRegistered) return
+        try {
+            val manager = getSystemService(ConnectivityManager::class.java) ?: return
+            manager.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        if (!networkCallbackRegistered) return
+        try {
+            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+        }
+        networkCallbackRegistered = false
+    }
+
     private fun unregisterPackageReceiver() {
         if (!packageReceiverRegistered) return
         try {
@@ -185,6 +219,7 @@ class ConnectionService : Service() {
 
     override fun onDestroy() {
         unregisterPackageReceiver()
+        unregisterNetworkCallback()
         sampler?.stop()
         sampler = null
         tickerJob?.cancel()
@@ -423,6 +458,7 @@ class ConnectionService : Service() {
             watchdog.onConnected(now)
             AppRepository.setConnection(ConnectionState.ONLINE, now)
             Log.i(TAG, "Connected to hub as device ${enrollment.deviceId}")
+            DeviceSyncManager.kick()
         } catch (ex: Exception) {
             if (ex is CancellationException) throw ex
             Log.w(TAG, "Hub connection failed", ex)

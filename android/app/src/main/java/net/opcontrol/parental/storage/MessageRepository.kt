@@ -11,9 +11,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import net.opcontrol.parental.core.MessageJson
 import net.opcontrol.parental.core.MessageOutboxItem
 import net.opcontrol.parental.core.MessageOutboxQueue
 import net.opcontrol.parental.core.MessageRules
@@ -65,7 +68,9 @@ object MessageRepository {
             _thread.value = MessageRules.normalizeThread(
                 readList<ChildMessageDto>(p.getString(KEY_THREAD, null), object : TypeToken<List<ChildMessageDto>>() {}.type)
             )
-            _outbox.value = readList<MessageOutboxItem>(p.getString(KEY_OUTBOX, null), object : TypeToken<List<MessageOutboxItem>>() {}.type)
+            val persistedOutbox = readList<MessageOutboxItem>(p.getString(KEY_OUTBOX, null), object : TypeToken<List<MessageOutboxItem>>() {}.type)
+            _outbox.value = MessageRules.reconcileOutbox(_thread.value, persistedOutbox)
+            if (_outbox.value.size != persistedOutbox.size) persistOutbox()
             statusQueue = readList<MessageStatusAction>(p.getString(KEY_STATUS, null), object : TypeToken<List<MessageStatusAction>>() {}.type).toMutableList()
             sendTimes = readList<String>(p.getString(KEY_SEND_TIMES, null), object : TypeToken<List<String>>() {}.type)
                 .mapNotNull { TimeUtils.parseServerInstant(it) }.toMutableList()
@@ -134,6 +139,13 @@ object MessageRepository {
         persistOutbox()
     }
 
+    private fun reconcileOutboxLocked() {
+        val current = _outbox.value
+        if (current.isEmpty()) return
+        val remaining = MessageRules.reconcileOutbox(_thread.value, current)
+        if (remaining.size != current.size) setOutbox(remaining)
+    }
+
     suspend fun sync() {
         initIfNeeded()
         mutex.withLock {
@@ -164,6 +176,7 @@ object MessageRepository {
             }
             if (message.id.isNullOrBlank()) return
             upsertLocal(message)
+            if (MessageRules.isOwnMessage(message)) reconcileOutboxLocked()
             if (MessageRules.isParentMessage(message)) {
                 if (message.deliveredUtc == null) {
                     reportStatusLocked(message.id, MessageRules.statusActionKindDelivered())
@@ -182,6 +195,7 @@ object MessageRepository {
                 return
             }
             upsertLocal(message)
+            if (MessageRules.isOwnMessage(message)) reconcileOutboxLocked()
         }
     }
 
@@ -229,22 +243,28 @@ object MessageRepository {
                     queue.remove(clientMessageId)
                     setOutbox(queue.all())
                     upsertLocal(result.message)
-                    MessageSendResult(ok = true, message = result.message)
+                    MessageSendResult(ok = true, message = result.message, clientMessageId = clientMessageId)
                 }
                 is PostOutcome.RateLimited -> {
                     MessageSendResult(
                         ok = false,
                         error = MessageSendError.RATE_LIMITED,
-                        retryAfterMinutes = result.minutes
+                        retryAfterMinutes = result.minutes,
+                        clientMessageId = clientMessageId
                     )
                 }
                 is PostOutcome.Rejected -> {
                     queue.markFailed(clientMessageId)
                     setOutbox(queue.all())
-                    MessageSendResult(ok = false, error = MessageSendError.REJECTED)
+                    MessageSendResult(ok = false, error = MessageSendError.REJECTED, clientMessageId = clientMessageId)
                 }
                 PostOutcome.Offline -> {
-                    MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
+                    MessageSendResult(
+                        ok = false,
+                        queued = true,
+                        error = MessageSendError.SEND_FAILED,
+                        clientMessageId = clientMessageId
+                    )
                 }
             }
         }
@@ -269,11 +289,7 @@ object MessageRepository {
     private suspend fun fetchThreadLocked() {
         val response = getWithAuth("api/device/messages") ?: return
         if (response.status !in 200..299 || response.body.isNullOrBlank()) return
-        val list = try {
-            gson.fromJson<List<ChildMessageDto>>(response.body, object : TypeToken<List<ChildMessageDto>>() {}.type)
-        } catch (_: Exception) {
-            null
-        } ?: return
+        val list = MessageJson.decodeList(response.body) ?: return
         val localById = _thread.value.associateBy { it.id }
         val merged = list.map { incoming ->
             val local = localById[incoming.id]
@@ -288,6 +304,7 @@ object MessageRepository {
         val normalized = MessageRules.normalizeThread(merged)
         _thread.value = normalized.takeLast(MAX_THREAD)
         persistThread()
+        reconcileOutboxLocked()
         for (message in normalized) {
             if (!MessageRules.isParentMessage(message) || message.deleted == true) continue
             if (message.deliveredUtc == null && !message.id.isNullOrBlank()) {
@@ -358,11 +375,8 @@ object MessageRepository {
         if (statusQueue.any { it.messageId == messageId && it.kind == kind }) return
         val response = postWithAuth("api/device/messages/$messageId/$kind", null)
         if (response != null && response.status in 200..299) {
-            try {
-                val dto = gson.fromJson(response.body, ChildMessageDto::class.java)
-                if (dto != null && !dto.id.isNullOrBlank()) upsertLocal(dto)
-            } catch (_: Exception) {
-            }
+            val dto = MessageJson.decodeDto(response.body)
+            if (dto != null && !dto.id.isNullOrBlank()) upsertLocal(dto)
             return
         }
         if (response != null && response.status in 400..499) return
@@ -400,11 +414,7 @@ object MessageRepository {
         val response = postWithAuth("api/device/messages", body)
         if (response == null) return PostOutcome.Offline
         if (response.status in 200..299) {
-            val message = try {
-                gson.fromJson(response.body, ChildMessageDto::class.java)
-            } catch (_: Exception) {
-                null
-            }
+            val message = MessageJson.decodeDto(response.body)
             if (message != null && !message.id.isNullOrBlank()) return PostOutcome.Sent(message)
             return PostOutcome.Offline
         }
@@ -422,25 +432,27 @@ object MessageRepository {
         return PostOutcome.Offline
     }
 
-    private suspend fun getWithAuth(path: String): net.opcontrol.parental.net.ApiResponse? {
-        val enrollment = AppRepository.enrollment.value ?: return null
-        var credential = AppRepository.currentCredential() ?: return null
-        var response = DeviceApi.get(enrollment.serverUrl, credential, path)
-        if (response?.status == 401 && AppRepository.forceRefreshCredential()) {
-            credential = AppRepository.currentCredential() ?: return null
-            response = DeviceApi.get(enrollment.serverUrl, credential, path)
+    private suspend fun getWithAuth(path: String): net.opcontrol.parental.net.ApiResponse? =
+        withContext(Dispatchers.IO) {
+            val enrollment = AppRepository.enrollment.value ?: return@withContext null
+            var credential = AppRepository.currentCredential() ?: return@withContext null
+            var response = DeviceApi.get(enrollment.serverUrl, credential, path)
+            if (response?.status == 401 && AppRepository.forceRefreshCredential()) {
+                credential = AppRepository.currentCredential() ?: return@withContext null
+                response = DeviceApi.get(enrollment.serverUrl, credential, path)
+            }
+            response
         }
-        return response
-    }
 
-    private suspend fun postWithAuth(path: String, body: Any?): net.opcontrol.parental.net.ApiResponse? {
-        val enrollment = AppRepository.enrollment.value ?: return null
-        var credential = AppRepository.currentCredential() ?: return null
-        var response = DeviceApi.postResponse(enrollment.serverUrl, credential, path, body)
-        if (response?.status == 401 && AppRepository.forceRefreshCredential()) {
-            credential = AppRepository.currentCredential() ?: return null
-            response = DeviceApi.postResponse(enrollment.serverUrl, credential, path, body)
+    private suspend fun postWithAuth(path: String, body: Any?): net.opcontrol.parental.net.ApiResponse? =
+        withContext(Dispatchers.IO) {
+            val enrollment = AppRepository.enrollment.value ?: return@withContext null
+            var credential = AppRepository.currentCredential() ?: return@withContext null
+            var response = DeviceApi.postResponse(enrollment.serverUrl, credential, path, body)
+            if (response?.status == 401 && AppRepository.forceRefreshCredential()) {
+                credential = AppRepository.currentCredential() ?: return@withContext null
+                response = DeviceApi.postResponse(enrollment.serverUrl, credential, path, body)
+            }
+            response
         }
-        return response
-    }
 }

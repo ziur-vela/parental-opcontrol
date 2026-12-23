@@ -27,6 +27,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,7 @@ private sealed interface SendFeedback {
     data object EmptyInput : SendFeedback
     data object TooLong : SendFeedback
     data object Rejected : SendFeedback
+    data object Failed : SendFeedback
     data class RateLimited(val minutes: Int) : SendFeedback
 }
 
@@ -265,9 +268,28 @@ fun MessageComposer(
     onFeedbackChanged: ((String?) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
+    val outbox by MessageRepository.outbox.collectAsState()
+    val thread by MessageRepository.thread.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<SendFeedback?>(null) }
+    var queuedClientMessageId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(outbox, thread, feedback, queuedClientMessageId) {
+        if (feedback != SendFeedback.Queued) return@LaunchedEffect
+        val queuedId = queuedClientMessageId ?: return@LaunchedEffect
+        val item = outbox.firstOrNull { it.clientMessageId == queuedId }
+        if (item?.failed == true) {
+            feedback = SendFeedback.Failed
+            return@LaunchedEffect
+        }
+        val stillPending = MessageRules.reconcileOutbox(thread, outbox, includeHeuristic = true)
+            .any { it.clientMessageId == queuedId }
+        if (!stillPending) {
+            feedback = null
+            queuedClientMessageId = null
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(
@@ -347,13 +369,16 @@ fun MessageComposer(
                     }
                     sending = true
                     feedback = null
+                    queuedClientMessageId = null
                     scope.launch {
                         val result: MessageSendResult = try {
                             MessageRepository.send(text)
                         } catch (_: Exception) {
                             MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
                         }
-                        feedback = feedbackFor(result)
+                        val next = feedbackFor(result)
+                        feedback = next
+                        queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
                         if (result.ok || result.queued) input = ""
                         sending = false
                     }
@@ -386,12 +411,13 @@ fun MessageComposer(
                 SendFeedback.EmptyInput -> stringResourceCompat(R.string.msg_empty_input)
                 SendFeedback.TooLong -> stringResourceCompat(R.string.msg_too_long)
                 SendFeedback.Rejected -> stringResourceCompat(R.string.msg_send_failed_hint)
+                SendFeedback.Failed -> stringResourceCompat(R.string.msg_send_failed)
                 is SendFeedback.RateLimited -> stringResourceCompat(R.string.msg_rate_limited, current.minutes)
                 null -> ""
             }
             Text(
                 text = feedbackText,
-                color = if (feedback is SendFeedback.RateLimited || feedback is SendFeedback.Rejected) {
+                color = if (feedback is SendFeedback.RateLimited || feedback is SendFeedback.Rejected || feedback is SendFeedback.Failed) {
                     palette.danger.lunaColor()
                 } else palette.muted.lunaColor(),
                 fontFamily = LunaBodyFont,

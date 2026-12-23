@@ -17,7 +17,8 @@ data class MessageSendResult(
     val queued: Boolean = false,
     val error: MessageSendError? = null,
     val retryAfterMinutes: Int? = null,
-    val message: ChildMessageDto? = null
+    val message: ChildMessageDto? = null,
+    val clientMessageId: String? = null
 )
 
 data class MessageOutboxItem(
@@ -138,6 +139,68 @@ object MessageRules {
     fun statusActionKindSeen(): String = "seen"
     fun statusActionKindAck(): String = "ack"
 
+    const val MATCH_SKEW_SECONDS = 30L
+
+    /**
+     * Outbox items that are already in the server thread.
+     * Direct id matches (server id or clientMessageId) are authoritative confirmations.
+     * When [includeHeuristic] is true, a pending item is also matched to an unmatched own
+     * server message with the same text created at or after the item was queued; this only
+     * hides the local row while the idempotent re-post confirms it, it never removes the item
+     * from the persisted outbox.
+     */
+    fun reconcileOutbox(
+        thread: List<ChildMessageDto>,
+        outbox: List<MessageOutboxItem>,
+        includeHeuristic: Boolean = false
+    ): List<MessageOutboxItem> {
+        if (outbox.isEmpty()) return emptyList()
+        val ownServers = thread.filter { !it.id.isNullOrBlank() && it.deleted != true && isOwnMessage(it) }
+        val usedServerIds = mutableSetOf<String>()
+        val matchedClientIds = mutableSetOf<String>()
+
+        for (item in outbox) {
+            val direct = ownServers.firstOrNull { server ->
+                server.id !in usedServerIds && (
+                    server.id == item.clientMessageId ||
+                        server.clientMessageId == item.clientMessageId
+                    )
+            }
+            if (direct != null) {
+                matchedClientIds.add(item.clientMessageId)
+                usedServerIds.add(direct.id!!)
+            }
+        }
+
+        if (includeHeuristic) {
+            val serverTimes = ownServers
+                .filter { it.id !in usedServerIds }
+                .map { server -> server to TimeUtils.parseServerInstant(server.createdUtc) }
+            val pendingItems = outbox
+                .filter { it.clientMessageId !in matchedClientIds && it.pending && !it.failed }
+                .sortedBy { TimeUtils.parseServerInstant(it.createdUtc) ?: Instant.EPOCH }
+            for (item in pendingItems) {
+                val itemCreated = TimeUtils.parseServerInstant(item.createdUtc) ?: continue
+                val text = item.text.trim()
+                val candidate = serverTimes
+                    .filter { (server, created) ->
+                        server.id !in usedServerIds &&
+                            created != null &&
+                            !created.isBefore(itemCreated.minusSeconds(MATCH_SKEW_SECONDS)) &&
+                            server.text.orEmpty().trim() == text
+                    }
+                    .minByOrNull { (_, created) ->
+                        kotlin.math.abs(Duration.between(itemCreated, created!!).seconds)
+                    }
+                    ?: continue
+                matchedClientIds.add(item.clientMessageId)
+                usedServerIds.add(candidate.first.id!!)
+            }
+        }
+
+        return outbox.filter { it.clientMessageId !in matchedClientIds }
+    }
+
     private fun parseSortInstant(value: String?): Instant =
         TimeUtils.parseServerInstant(value) ?: Instant.EPOCH
 }
@@ -145,7 +208,8 @@ object MessageRules {
 object MessageTimeline {
     fun build(thread: List<ChildMessageDto>, outbox: List<MessageOutboxItem>): List<MessageTimelineRow> {
         val rows = ArrayList<MessageTimelineRow>(thread.size + outbox.size)
-        val outboxById = outbox.associateBy { it.clientMessageId }
+        val remainingOutbox = MessageRules.reconcileOutbox(thread, outbox, includeHeuristic = true)
+        val outboxById = remainingOutbox.associateBy { it.clientMessageId }
         for (message in thread) {
             val id = message.id.orEmpty()
             val local = outboxById[id]
@@ -166,8 +230,7 @@ object MessageTimeline {
                 )
             )
         }
-        for (item in outbox) {
-            if (thread.any { it.id == item.clientMessageId }) continue
+        for (item in remainingOutbox) {
             rows.add(
                 MessageTimelineRow(
                     key = "local:${item.clientMessageId}",

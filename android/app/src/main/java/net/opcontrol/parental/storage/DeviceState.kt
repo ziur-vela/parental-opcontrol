@@ -98,7 +98,8 @@ data class ChildMessageDto(
     val seenBy: String? = null,
     val acknowledgedBy: String? = null,
     val parentDeliveredBy: String? = null,
-    val parentReadBy: String? = null
+    val parentReadBy: String? = null,
+    val clientMessageId: String? = null
 )
 
 data class DeviceMessageRequest(
