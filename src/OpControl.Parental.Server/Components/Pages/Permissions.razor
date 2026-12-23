@@ -48,8 +48,8 @@ else
         @if (_newApps.Count > 0)
         {
             <section class="tab-card accent-line">
-                <span class="cap">@L["Permissions.WaitingTitle"]</span>
-                <div class="waiting-grid">
+                <div class="waiting-head"><span class="cap">@L["Permissions.WaitingTitle"]</span><span class="waiting-count">@_newApps.Count</span></div>
+                <div class="waiting-grid" tabindex="0" role="region" aria-label="@L["Permissions.WaitingTitle"]">
                     @foreach (var app in _newApps)
                     {
                         <div class="waiting-item" @key="app.Identity">
@@ -64,7 +64,7 @@ else
                                 }
                             </span>
                             <div class="waiting-main">
-                                <b>@app.DisplayName</b>
+                                <b title="@app.DisplayName">@app.DisplayName</b>
                                 <div class="waiting-sub">@NewAppDetail(app)</div>
                             </div>
                             <div class="waiting-actions">
@@ -200,6 +200,7 @@ else
                 }
                 else
                 {
+                    <div class="perm-app-scroll" tabindex="0" role="region" aria-label="@L["Nav.Apps"]">
                     @foreach (var app in _filteredApps.Take(_appPageSize))
                     {
                         <div class="perm-item" @key="app.Identity">
@@ -266,6 +267,7 @@ else
                             </div>
                         </div>
                     }
+                    </div>
                     <div class="perm-more">
                         <span class="tab-muted tab-small">@L["Permissions.Showing", Math.Min(_appPageSize, _filteredApps.Count), _filteredApps.Count]</span>
                         @if (_filteredApps.Count > _appPageSize)
@@ -275,117 +277,117 @@ else
                     </div>
                 }
             </section>
-        </div>
 
-        <section class="tab-card soft">
-            <div class="tab-card-head">
-                <span class="tab-card-title">@L["Permissions.CategoriesTitle"]</span>
-                <span class="tab-card-sub">@L["Permissions.CategoriesSubtitle"]</span>
-            </div>
-            @if (!_canWebsites)
-            {
-                <div class="perm-readonly">@L["Permissions.NoPermissionCategories"]</div>
-            }
-            @if (_categories.Count == 0)
-            {
-                <p class="perm-empty">@L["Permissions.NoCategories"]</p>
-            }
-            else
-            {
-                <div class="category-grid">
-                    @foreach (var category in _categories)
-                    {
-                        var name = CategoryDisplay(category);
-                        var count = _categoryDomainCounts.GetValueOrDefault(category.Key);
-                        <div class="category-card @(category.Key == CategoryKeys.Ads ? "wide" : "")" id="@($"category-{category.Key}")" @key="category.Key">
+            <section class="tab-card soft perm-side">
+                <div class="tab-card-head">
+                    <span class="tab-card-title">@L["Permissions.CategoriesTitle"]</span>
+                    <span class="tab-card-sub">@L["Permissions.CategoriesSubtitle"]</span>
+                </div>
+                @if (!_canWebsites)
+                {
+                    <div class="perm-readonly">@L["Permissions.NoPermissionCategories"]</div>
+                }
+                @if (_categories.Count == 0)
+                {
+                    <p class="perm-empty">@L["Permissions.NoCategories"]</p>
+                }
+                else
+                {
+                    <div class="category-grid">
+                        @foreach (var category in _categories)
+                        {
+                            var name = CategoryDisplay(category);
+                            var count = _categoryDomainCounts.GetValueOrDefault(category.Key);
+                            <div class="category-card @(category.Key == CategoryKeys.Ads ? "wide" : "")" id="@($"category-{category.Key}")" @key="category.Key">
+                                <div class="category-main">
+                                    <div class="category-name">@name</div>
+                                    <div class="category-meta">@L["ServerAdmin.CategoryVersion", category.Version, count]</div>
+                                    @if (category.Key == CategoryKeys.Ads)
+                                    {
+                                        <div class="category-note">@L["Websites.Ads.Subtitle"]</div>
+                                        <div class="category-count">@L["Websites.Ads.Count", _adBlocksToday]</div>
+                                    }
+                                </div>
+                                <button type="button" class="switch-btn" role="switch"
+                                        aria-checked="@(category.Enabled ? "true" : "false")"
+                                        aria-label="@L["Permissions.CategoryAria", name]"
+                                        disabled="@(!_canWebsites || _busy)"
+                                        @onclick="() => ToggleCategoryAsync(category.Key, !category.Enabled)">
+                                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (_categories.FirstOrDefault(c => c.Key == AiCategoryCatalog.Key) is { } aiCategory)
+                {
+                    <details class="ai-category-help">
+                        <summary>@L["Websites.Ai.WhatTitle"]</summary>
+                        <ul>
+                            <li><b>@L["Websites.Ai.BlocksLabel"]</b> @L["Websites.Ai.Blocks"]</li>
+                            <li><b>@L["Websites.Ai.DoesNotBlockLabel"]</b> @L["Websites.Ai.DoesNotBlock"]</li>
+                        </ul>
+                        <p class="muted tiny">@L["Websites.Ai.Updates"]</p>
+                        @if (_reportMailto is not null)
+                        {
+                            <a class="ghost-btn ai-report-link" href="@_reportMailto">@L["Websites.Ai.Report"]</a>
+                        }
+                    </details>
+                    <p class="tab-muted tab-small">@L["Websites.Ai.Subtitle"]</p>
+                }
+                <details class="perm-browser-details">
+                    <summary>@L["Websites.BrowserRules.Title"]</summary>
+                    <div class="browser-rules-body">
+                        <p class="tab-muted tab-small">@L["Websites.BrowserRules.Subtitle", _childName]</p>
+                        <div class="toggle-row">
                             <div class="category-main">
-                                <div class="category-name">@name</div>
-                                <div class="category-meta">@L["ServerAdmin.CategoryVersion", category.Version, count]</div>
-                                @if (category.Key == CategoryKeys.Ads)
-                                {
-                                    <div class="category-note">@L["Websites.Ads.Subtitle"]</div>
-                                    <div class="category-count">@L["Websites.Ads.Count", _adBlocksToday]</div>
-                                }
+                                <div class="category-name">@L["Websites.BrowserRules.Shorts"]</div>
+                                <div class="category-meta">@L["Websites.BrowserRules.ShortsHelp"]</div>
                             </div>
                             <button type="button" class="switch-btn" role="switch"
-                                    aria-checked="@(category.Enabled ? "true" : "false")"
-                                    aria-label="@L["Permissions.CategoryAria", name]"
+                                    aria-checked="@(_browserPolicy?.BlockYouTubeShorts == true ? "true" : "false")"
+                                    aria-label="@L["Websites.BrowserRules.Shorts"]"
                                     disabled="@(!_canWebsites || _busy)"
-                                    @onclick="() => ToggleCategoryAsync(category.Key, !category.Enabled)">
+                                    @onclick="ToggleShortsAsync">
                                 <span class="switch-track"><span class="switch-thumb"></span></span>
                             </button>
                         </div>
-                    }
-                </div>
-            }
-            @if (_categories.FirstOrDefault(c => c.Key == AiCategoryCatalog.Key) is { } aiCategory)
-            {
-                <details class="ai-category-help">
-                    <summary>@L["Websites.Ai.WhatTitle"]</summary>
-                    <ul>
-                        <li><b>@L["Websites.Ai.BlocksLabel"]</b> @L["Websites.Ai.Blocks"]</li>
-                        <li><b>@L["Websites.Ai.DoesNotBlockLabel"]</b> @L["Websites.Ai.DoesNotBlock"]</li>
-                    </ul>
-                    <p class="muted tiny">@L["Websites.Ai.Updates"]</p>
-                    @if (_reportMailto is not null)
-                    {
-                        <a class="ghost-btn ai-report-link" href="@_reportMailto">@L["Websites.Ai.Report"]</a>
-                    }
-                </details>
-                <p class="tab-muted tab-small">@L["Websites.Ai.Subtitle"]</p>
-            }
-            <details class="perm-browser-details">
-                <summary>@L["Websites.BrowserRules.Title"]</summary>
-                <div class="browser-rules-body">
-                    <p class="tab-muted tab-small">@L["Websites.BrowserRules.Subtitle", _childName]</p>
-                    <div class="toggle-row">
-                        <div class="category-main">
-                            <div class="category-name">@L["Websites.BrowserRules.Shorts"]</div>
-                            <div class="category-meta">@L["Websites.BrowserRules.ShortsHelp"]</div>
+                        <p class="tab-muted tab-tiny">@L["Websites.BrowserRules.Support"] @L["Websites.BrowserRules.ApplyNote"]</p>
+                        <div class="tab-field">
+                            <span>@L["Websites.BrowserRules.Custom"]</span>
+                            <span class="tab-muted tab-small">@L["Websites.BrowserRules.CustomHelp"]</span>
                         </div>
-                        <button type="button" class="switch-btn" role="switch"
-                                aria-checked="@(_browserPolicy?.BlockYouTubeShorts == true ? "true" : "false")"
-                                aria-label="@L["Websites.BrowserRules.Shorts"]"
-                                disabled="@(!_canWebsites || _busy)"
-                                @onclick="ToggleShortsAsync">
-                            <span class="switch-track"><span class="switch-thumb"></span></span>
-                        </button>
-                    </div>
-                    <p class="tab-muted tab-tiny">@L["Websites.BrowserRules.Support"] @L["Websites.BrowserRules.ApplyNote"]</p>
-                    <div class="tab-field">
-                        <span>@L["Websites.BrowserRules.Custom"]</span>
-                        <span class="tab-muted tab-small">@L["Websites.BrowserRules.CustomHelp"]</span>
-                    </div>
-                    <form class="perm-toolbar" @onsubmit="AddBrowserRuleAsync" @onsubmit:preventDefault>
-                        <input class="tab-input" placeholder="@L["Websites.BrowserRules.HostPlaceholder"]" aria-label="@L["Websites.BrowserRules.HostPlaceholder"]" @bind="_newBrowserRule" disabled="@(!_canWebsites)" />
-                        <button type="submit" class="key-btn" disabled="@(!_canWebsites || _busy)">@L["Websites.BrowserRules.Add"]</button>
-                    </form>
-                    @if (_browserPolicy is null || _browserPolicy.Rules.Count == 0)
-                    {
-                        <p class="perm-empty">@L["Websites.BrowserRules.None"]</p>
-                    }
-                    else
-                    {
-                        @foreach (var rule in _browserPolicy.Rules)
+                        <form class="perm-toolbar" @onsubmit="AddBrowserRuleAsync" @onsubmit:preventDefault>
+                            <input class="tab-input" placeholder="@L["Websites.BrowserRules.HostPlaceholder"]" aria-label="@L["Websites.BrowserRules.HostPlaceholder"]" @bind="_newBrowserRule" disabled="@(!_canWebsites)" />
+                            <button type="submit" class="key-btn" disabled="@(!_canWebsites || _busy)">@L["Websites.BrowserRules.Add"]</button>
+                        </form>
+                        @if (_browserPolicy is null || _browserPolicy.Rules.Count == 0)
                         {
-                            <div class="perm-item" @key="rule.Id">
-                                <div class="perm-item-main"><div class="perm-item-name">@rule.Host@rule.Path</div></div>
-                                <button type="button" class="key-btn small danger" disabled="@(!_canWebsites || _busy)" @onclick="() => RemoveBrowserRuleAsync(rule)">@L["Websites.BrowserRules.Remove"]</button>
-                            </div>
+                            <p class="perm-empty">@L["Websites.BrowserRules.None"]</p>
                         }
-                    }
-                    <p class="tab-muted tab-tiny">
-                        @L["Websites.BrowserRules.Sticks"]
-                        <a href="/apps">@L["Nav.Apps"]</a>.
-                        @L["Websites.BrowserRules.Kept"]
-                    </p>
-                    <div class="perm-toolbar">
-                        <button type="button" class="key-btn" disabled="@(!_canWebsites || _busy)" @onclick="BlockOtherBrowsersAsync">@L["Websites.BrowserRules.BlockOthers"]</button>
-                        <span class="tab-muted tab-tiny">@L["Websites.BrowserRules.BlockOthersHelp"]</span>
+                        else
+                        {
+                            @foreach (var rule in _browserPolicy.Rules)
+                            {
+                                <div class="perm-item" @key="rule.Id">
+                                    <div class="perm-item-main"><div class="perm-item-name">@rule.Host@rule.Path</div></div>
+                                    <button type="button" class="key-btn small danger" disabled="@(!_canWebsites || _busy)" @onclick="() => RemoveBrowserRuleAsync(rule)">@L["Websites.BrowserRules.Remove"]</button>
+                                </div>
+                            }
+                        }
+                        <p class="tab-muted tab-tiny">
+                            @L["Websites.BrowserRules.Sticks"]
+                            <a href="/apps">@L["Nav.Apps"]</a>.
+                            @L["Websites.BrowserRules.Kept"]
+                        </p>
+                        <div class="perm-toolbar">
+                            <button type="button" class="key-btn" disabled="@(!_canWebsites || _busy)" @onclick="BlockOtherBrowsersAsync">@L["Websites.BrowserRules.BlockOthers"]</button>
+                            <span class="tab-muted tab-tiny">@L["Websites.BrowserRules.BlockOthersHelp"]</span>
+                        </div>
                     </div>
-                </div>
-            </details>
-        </section>
+                </details>
+            </section>
+        </div>
     </div>
 
     @if (_review is not null || _reviewLoading)
@@ -612,7 +614,7 @@ else
     private Guid? _appDeviceId;
     private string _appSearch = "";
     private bool _showSystem;
-    private const int AppPage = 10;
+    private const int AppPage = 50;
     private int _appPageSize = AppPage;
     private BrowserPolicyDto? _browserPolicy;
     private string _newBrowserRule = "";
@@ -1015,7 +1017,7 @@ else
         ApplyAppFilter();
     }
 
-    private void LoadMoreApps() => _appPageSize += 20;
+    private void LoadMoreApps() => _appPageSize += AppPage;
 
     private void ToggleSiteMenu(WebsiteRow row)
     {

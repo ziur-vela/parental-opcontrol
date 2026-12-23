@@ -38,13 +38,11 @@ else
                 </div>
                 <h1>@L["Luna.Setup.Title"]</h1>
                 <p>@L["Luna.Setup.Subtitle"]</p>
+                <LunaWelcome />
             </div>
         </div>
-        <div class="button-row">
-            <LunaWelcome />
-            <a class="btn" href="/luna">@L["Luna.Setup.Back"]</a>
-        </div>
     </div>
+    <LunaTabs Current="setup" />
 
     @if (_error is not null) { <div class="alert danger">@_error</div> }
     @if (_notice is not null) { <div class="alert ok">@_notice</div> }

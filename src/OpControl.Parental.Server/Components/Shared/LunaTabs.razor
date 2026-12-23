@@ -1,0 +1,23 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@* The same three buttons on every Luna page, with the current one marked. *@
+@using OpControl.Parental.Server.Auth
+@inject IStringLocalizer<OpControl.Parental.Server.Resources.AppStrings> L
+
+<div class="fm-subbar">
+    <nav class="fm-icons" aria-label="@L["Nav.Luna"]">
+        <a class="btn sub-btn @(Current == "home" ? "btn-primary active" : "")" href="@("/luna" + Query)" aria-current="@(Current == "home" ? "page" : null)">@L["Luna.Tabs.Overview"]</a>
+        <a class="btn sub-btn @(Current == "review" ? "btn-primary active" : "")" href="@("/luna/review" + Query)" aria-current="@(Current == "review" ? "page" : null)">@L["Luna.Child.ReviewButton"]</a>
+        <AuthorizeView Policy="@ParentalPolicies.Owner">
+            <a class="btn sub-btn @(Current == "setup" ? "btn-primary active" : "")" href="/luna/setup" aria-current="@(Current == "setup" ? "page" : null)">@L["Luna.Child.SetupButton"]</a>
+        </AuthorizeView>
+    </nav>
+</div>
+
+@code {
+    [Parameter] public string Current { get; set; } = "home";
+    [Parameter] public Guid ChildId { get; set; }
+
+    private string Query => ChildId == Guid.Empty ? "" : "?child=" + ChildId;
+}

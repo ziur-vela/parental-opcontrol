@@ -45,16 +45,17 @@ else
                 </div>
                 <h1>@L["Luna.Review.Title", _childName]</h1>
                 <p>@L["Luna.Review.Subtitle", _childName]</p>
+                <LunaWelcome />
             </div>
         </div>
         <div class="button-row">
-            <LunaWelcome />
             @if (_chats.Count > 0)
             {
                 <button type="button" class="btn btn-danger" disabled="@_busy" @onclick="ClearAsync">@L["Luna.Review.DeleteAll"]</button>
             }
         </div>
     </div>
+    <LunaTabs Current="review" ChildId="_childId" />
 
     @if (_error is not null) { <div class="alert danger">@_error</div> }
     @if (_notice is not null) { <div class="alert ok">@_notice</div> }

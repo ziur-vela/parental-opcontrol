@@ -168,7 +168,7 @@ else
             }
             else
             {
-                <div class="what-list">
+                <div class="what-list" tabindex="0" role="region" aria-label="@L["Activity.WhatHappened"]">
                     @foreach (var item in _visibleEvents.Take(_eventPageSize))
                     {
                         <div class="what-row @(item.AlertUnread ? "unread" : "")" @key="item.Key">
@@ -221,7 +221,7 @@ else
                 {
                     <div class="perm-more">
                         <span class="tab-muted tab-small">@L["Permissions.Showing", _eventPageSize, _visibleEvents.Count]</span>
-                        <button type="button" class="key-btn small" @onclick="() => _eventPageSize += 30">@L["Permissions.LoadMore"]</button>
+                        <button type="button" class="key-btn small" @onclick="() => _eventPageSize += EventPage">@L["Permissions.LoadMore"]</button>
                     </div>
                 }
             }
@@ -317,7 +317,7 @@ else
     private List<ActivityBucket> _buckets = [];
     private List<MostUsedItem> _mostUsed = [];
     private List<ActivityEvent> _allEvents = [];
-    private const int EventPage = 15;
+    private const int EventPage = 50;
     private int _eventPageSize = EventPage;
     private List<ActivityEvent> _visibleEvents = [];
     private int _unreadAlerts;

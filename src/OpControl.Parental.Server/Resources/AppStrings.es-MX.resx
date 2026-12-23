@@ -1277,6 +1277,7 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Luna.SubjectTitle.Dictionary" xml:space="preserve"><value>Chat de Diccionario</value></data>
   <data name="Luna.SubjectTitle.Languages" xml:space="preserve"><value>Chat de Idiomas</value></data>
   <data name="Luna.SubjectTitle.Curious" xml:space="preserve"><value>Chat de Curiosidades</value></data>
+  <data name="Luna.Tabs.Overview" xml:space="preserve"><value>Resumen</value></data>
   <data name="Nav.Luna" xml:space="preserve"><value>Luna IA</value></data>
   <data name="Alert.Luna.SetupBroken.Title" xml:space="preserve"><value>La configuración de Luna IA necesita atención</value></data>
   <data name="Alert.Luna.SetupBroken.Detail" xml:space="preserve"><value>Luna IA está en pausa porque falló la configuración del proveedor. Abre la configuración de Luna IA y ejecuta Probar conexión.</value></data>

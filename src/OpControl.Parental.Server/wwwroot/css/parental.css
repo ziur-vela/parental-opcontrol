@@ -2219,3 +2219,71 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 /* The page already sits on the main sheet: no second frame around the three new tabs */
 .content > .tab-sheet { border: 0; border-radius: 0; padding: 0; background: transparent; }
 .what-date { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+
+/* Permissions: tidy decision cards, capped lists, categories at the side */
+.waiting-head { display: flex; align-items: center; gap: 8px; }
+.waiting-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.waiting-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 4px; max-height: 286px; overflow-y: auto; overscroll-behavior: contain; }
+.waiting-item { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.waiting-main b, .waiting-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: auto; }
+.perm-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 340px; gap: 18px; align-items: stretch; }
+.perm-card { min-width: 0; }
+.perm-card .perm-site-scroll, .perm-app-scroll { flex: 1 1 0; height: auto; min-height: 460px; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding-right: 8px; }
+.perm-card .seg-group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.perm-filter-line .tab-input { flex: 1 1 200px; }
+.perm-side .category-grid { grid-template-columns: minmax(0, 1fr); }
+.perm-side .category-card.wide { grid-column: auto; }
+.perm-app-scroll:focus-visible, .waiting-grid:focus-visible, .what-list:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (min-width: 901px) {
+    /* The menu opens under its row, so the scrolling list never cuts it off */
+    .perm-app-scroll .perm-item, .perm-site-scroll .perm-item { flex-wrap: wrap; }
+    .perm-app-scroll .perm-change-wrap, .perm-site-scroll .perm-change-wrap { display: contents; }
+    .perm-app-scroll .perm-menu, .perm-site-scroll .perm-menu { position: static; flex: 1 0 100%; max-width: none; box-shadow: none; background: var(--soft); }
+}
+@media (max-width: 1240px) {
+    .perm-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .perm-side { grid-column: 1 / -1; order: -1; }
+    .perm-side .category-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    .perm-side .category-card.wide { grid-column: span 2; }
+}
+@media (max-width: 900px) {
+    .perm-columns { grid-template-columns: minmax(0, 1fr); }
+    .perm-card .perm-site-scroll, .perm-app-scroll { flex: none; min-height: 0; max-height: 440px; }
+}
+@media (max-width: 620px) { .perm-side .category-card.wide { grid-column: auto; } }
+
+/* Activity: the list scrolls inside its own box */
+.what-list { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px; }
+@media (min-width: 621px) {
+    .what-body { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+    .what-alert-actions { margin: 0 0 0 auto; }
+}
+
+/* Luna: what is it, right under the title */
+.luna-what-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-top: 4px; color: var(--blue); font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: 0; }
+.luna-what-link:hover { color: var(--ink); }
+
+/* Small windows and phones: tabs and header buttons become icons, everything fits without scrolling */
+.fm-tab-ico, .phone-ico, .fm-tab-name { display: none; }
+@media (max-width: 1080px) {
+    .fm-tabs { flex-wrap: nowrap; overflow: visible; gap: 3px; }
+    .fm-tab, .fm-tab.active { position: relative; flex: 1 1 0; min-width: 0; justify-content: center; padding: 9px 2px 7px; min-height: 46px; }
+    .fm-tab.active { flex: 0 0 auto; padding: 9px 16px 7px; font-size: 16px; }
+    .fm-tab-ico { display: block; flex: none; }
+    .fm-tab:not(.active) .fm-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .fm-tab .nav-count { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+}
+@media (max-width: 760px) {
+    .topbar-actions .btn-label, .topbar-actions .theme-name-light, .topbar-actions .theme-name-dark, .topbar-actions .qc-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .topbar-actions .phone-ico { display: block; }
+    .topbar-actions .btn, .topbar-actions .qc-open-btn { position: relative; padding: 0 12px; min-width: 44px; }
+    .topbar-actions { flex-wrap: nowrap; }
+}
+@media (max-width: 480px) {
+    .fm-tab.active { flex: 1 1 0; padding: 9px 2px 7px; }
+    .fm-tab.active .fm-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .fm-tabs { padding: 0 8px; gap: 2px; }
+    .content > .fm-tab-name { display: block; order: -3; font-family: var(--display); font-size: 24px; font-weight: 800; line-height: 1.1; }
+    .content:has(> .page-head) .fm-tab-name { display: none; }
+}

@@ -16,18 +16,23 @@
         @foreach (var group in _tabs)
         {
             var on = ReferenceEquals(group, _active);
-            <a class="fm-tab @(on ? "active" : "")" href="@group.Items[0].Href" aria-current="@(on ? "page" : null)">
-                @group.Label
+            <a class="fm-tab @(on ? "active" : "")" href="@group.Items[0].Href" title="@group.Label" aria-current="@(on ? "page" : null)">
+                <svg class="fm-tab-ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="@Icon(group.Items[0].Href)" /></svg>
+                <span class="fm-tab-label">@group.Label</span>
                 @if (group.Badge > 0)
                 {
-                    <span class="nav-count" aria-label="@L["Nav.UnreadCount", group.Badge]">@group.Badge</span>
+                    <span class="nav-count" aria-label="@L["Nav.UnreadCount", group.Badge]">@(group.Badge > 99 ? "99+" : group.Badge.ToString())</span>
                 }
             </a>
         }
     </nav>
 }
-else if (_active is not null && _active.Items.Count > 1)
+else if (_active is not null)
 {
+    @* Phones show icon tabs, so the page says its own name when it has no title. *@
+    <div class="fm-tab-name" aria-hidden="true">@_active.Label</div>
+    @if (_active.Items.Count > 1)
+    {
     <div class="fm-subbar">
         <nav class="fm-icons" aria-label="@_active.Label">
             @foreach (var item in _active.Items)
@@ -43,6 +48,7 @@ else if (_active is not null && _active.Items.Count > 1)
             }
         </nav>
     </div>
+    }
 }
 
 @code {
@@ -54,6 +60,20 @@ else if (_active is not null && _active.Items.Count > 1)
     [Parameter] public int Alerts { get; set; }
     [Parameter] public int Messages { get; set; }
     [Parameter] public int Luna { get; set; }
+
+    /// <summary>One simple line icon per tab, by its first page.</summary>
+    private static string Icon(string href) => href switch
+    {
+        "/" => "M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-5.5h4V20",
+        "/schedule" => "M4 6h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4",
+        "/permissions" => "M12 3l7.5 2.8v5.7c0 4.7-3.2 8-7.500 9.500-4.300-1.500-7.500-4.800-7.500-9.500V5.800zM9 12l2.200 2.200L15.200 10",
+        "/activity" => "M4 20.500h16M6.500 17v-5M12 17V5M17.500 17V9",
+        "/remote" => "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.300a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400z",
+        "/location" => "M12 21s-6.500-6-6.500-11.200a6.500 6.500 0 0 1 13 0C18.500 15 12 21 12 21zM12 7.500a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600z",
+        "/messages" => "M4 5h16v11H10l-5 4v-4H4z",
+        "/luna" => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.500 14.200a4.300 4.300 0 0 0 7 0M9.200 9.500v.6M14.800 9.500v.6",
+        _ => "M9 4.500a3.200 3.200 0 1 0 0 6.400 3.200 3.200 0 0 0 0-6.400zM2.800 19.500c0-3.600 2.600-5.700 6.200-5.700s6.200 2.100 6.200 5.700M15.800 4.900a3.200 3.200 0 0 1 0 5.700M17.800 14.300c2.200.7 3.400 2.600 3.400 5.200"
+    };
 
     private sealed record Item(string Href, string Label, int Badge);
     private sealed class Group(string label, List<Item> items, params string[] prefixes)

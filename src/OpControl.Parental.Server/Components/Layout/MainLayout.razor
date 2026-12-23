@@ -61,14 +61,14 @@
                 <span class="theme-name-light">@L["Layout.ThemeLight"]</span>
                 <span class="theme-name-dark">@L["Layout.ThemeDark"]</span>
             </button>
-            <a class="btn" href="/settings">
+            <a class="btn" href="/settings" title="@L["Nav.Settings"]">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" /></svg>
-                @L["Nav.Settings"]
+                <span class="btn-label">@L["Nav.Settings"]</span>
             </a>
             <span class="user-chip"><span class="user-avatar" aria-hidden="true">@_initial</span><span class="user-name">@_displayName</span></span>
             <form method="post" action="/logout" class="inline-form">
                 <AntiforgeryToken />
-                <button type="submit" class="btn">@L["Layout.SignOut"]</button>
+                <button type="submit" class="btn" title="@L["Layout.SignOut"]"><svg class="phone-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4H5v16h9M10 12h11M17.500 8.500 21 12l-3.500 3.500" /></svg><span class="btn-label">@L["Layout.SignOut"]</span></button>
             </form>
         </div>
     </header>

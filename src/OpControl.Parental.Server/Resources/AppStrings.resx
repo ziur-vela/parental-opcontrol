@@ -1277,6 +1277,7 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Luna.SubjectTitle.Dictionary" xml:space="preserve"><value>Dictionary chat</value></data>
   <data name="Luna.SubjectTitle.Languages" xml:space="preserve"><value>Languages chat</value></data>
   <data name="Luna.SubjectTitle.Curious" xml:space="preserve"><value>Just curious chat</value></data>
+  <data name="Luna.Tabs.Overview" xml:space="preserve"><value>Overview</value></data>
   <data name="Nav.Luna" xml:space="preserve"><value>Luna AI</value></data>
   <data name="Alert.Luna.SetupBroken.Title" xml:space="preserve"><value>Luna AI setup needs attention</value></data>
   <data name="Alert.Luna.SetupBroken.Detail" xml:space="preserve"><value>Luna AI is paused because its provider setup failed. Open Luna AI setup and run Test connection.</value></data>
