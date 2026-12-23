@@ -13,11 +13,15 @@ KEYSTORE="$SECRETS_DIR/android-release.jks"
 ENV_FILE="$SECRETS_DIR/android-release.env"
 KEY_ALIAS="opcontrolparental"
 
-VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT_DIR/Directory.Build.props" | head -n 1 | tr -d '\r')"
+VERSION="${OC_APP_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT_DIR/Directory.Build.props" | head -n 1 | tr -d '\r')}"
 if [[ -z "$VERSION" ]]; then
     echo "Could not read <Version> from $ROOT_DIR/Directory.Build.props" >&2
     exit 1
 fi
+EXPECTED_CERT_SHA256="${OC_EXPECTED_CERT_SHA256:-3C:47:71:3C:A1:13:70:46:C8:0C:62:93:8D:0A:00:E9:40:37:7B:43:77:F5:7D:F5:7F:C0:14:93:EF:4B:07:71}"
+normalize_sha256() {
+    printf '%s' "$1" | tr -d ': ' | tr '[:upper:]' '[:lower:]'
+}
 
 mkdir -p "$SECRETS_DIR" "$CACHE_DIR/android-sdk" "$CACHE_DIR/gradle" "$CACHE_DIR/home" "$CACHE_DIR/android-home" "$SCRIPT_DIR/dist" "$ARTIFACTS_DIR"
 chmod 700 "$SECRETS_DIR"
@@ -106,8 +110,30 @@ echo "==> APK: $OUT_APK"
 ls -l "$OUT_APK"
 
 echo "==> Release certificate SHA-256"
-docker run --rm --user "$(id -u):$(id -g)" \
+CERT_OUTPUT="$(docker run --rm --user "$(id -u):$(id -g)" \
     -v "$SECRETS_DIR":/secrets:ro \
     "$IMAGE" \
-    keytool -list -v -keystore "/secrets/$(basename "$KEYSTORE")" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" \
-    | grep -E "SHA256:|SHA-256:" || true
+    keytool -list -v -keystore "/secrets/$(basename "$KEYSTORE")" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null \
+    | grep -E "SHA256:|SHA-256:" || true)"
+printf '%s\n' "$CERT_OUTPUT"
+KEYSTORE_SHA256="$(printf '%s\n' "$CERT_OUTPUT" | sed -n 's/.*SHA[ -]*256: *//p' | head -n 1)"
+if [[ "$(normalize_sha256 "$KEYSTORE_SHA256")" != "$(normalize_sha256 "$EXPECTED_CERT_SHA256")" ]]; then
+    echo "Keystore certificate SHA-256 does not match the expected OpControl release certificate." >&2
+    exit 1
+fi
+
+echo "==> APK signing certificate SHA-256"
+APK_CERT_SHA256="$(docker run --rm -u "$(id -u):$(id -g)" \
+    -v "$ROOT_DIR":/src:ro \
+    -v "$CACHE_DIR":/cache \
+    "$IMAGE" \
+    bash -lc 'SDK=/cache/android-sdk; if [ -x "$SDK/build-tools/37.0.0/apksigner" ]; then "$SDK/build-tools/37.0.0/apksigner" verify --print-certs /src/android/app/build/outputs/apk/release/app-release.apk | sed -n "s/.*certificate SHA-256 digest: //p" | head -n 1; fi' 2>/dev/null || true)"
+if [[ -n "$APK_CERT_SHA256" ]]; then
+    echo "APK signer certificate SHA-256: $APK_CERT_SHA256"
+    if [[ "$(normalize_sha256 "$APK_CERT_SHA256")" != "$(normalize_sha256 "$EXPECTED_CERT_SHA256")" ]]; then
+        echo "APK signing certificate SHA-256 does not match the expected OpControl release certificate." >&2
+        exit 1
+    fi
+else
+    echo "apksigner certificate check unavailable; keystore certificate check passed." >&2
+fi

@@ -10,8 +10,14 @@ val appVersion = (findProperty("appVersion") as String?)
 fun versionCodeOf(version: String): Int {
     val match = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(version.trim())
         ?: error("Version '$version' must start with major.minor.patch")
-    val (major, minor, patch) = match.destructured
-    return major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+    val (majorText, minorText, patchText) = match.destructured
+    val major = majorText.toInt()
+    val minor = minorText.toInt()
+    val patch = patchText.toInt()
+    require(major in 0..20) { "Major version must stay between 0 and 20" }
+    require(minor in 0 until 10_000) { "Minor version must stay below 10000" }
+    require(patch in 0 until 10_000) { "Patch version must stay below 10000" }
+    return major * 100_000_000 + minor * 10_000 + patch
 }
 
 plugins {

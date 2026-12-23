@@ -954,10 +954,32 @@ app.MapGet("/downloads/msi", (ReleaseCatalog releases) =>
     return Results.File(release.MsiPath, "application/octet-stream", $"OpControlParental-{release.Version}.msi", enableRangeProcessing: true);
 }).RequireAuthorization();
 
+app.MapGet("/downloads/apk", (ReleaseCatalog releases) =>
+{
+    var apk = releases.CurrentApkInfo();
+    if (apk is null || !File.Exists(apk.Path)) return Results.NotFound(new { error = AppText.Get("Install.NoAndroidApp") });
+    return Results.File(apk.Path, "application/vnd.android.package-archive", $"OpControlParental-{apk.Version}.apk", enableRangeProcessing: true);
+}).RequireAuthorization();
+
 app.MapGet("/api/releases", (ReleaseCatalog releases) =>
 {
     var current = releases.CurrentInfo();
-    return Results.Ok(new { current, all = releases.All().Select(r => r.ToDto(null)) });
+    var apk = releases.CurrentApkInfo();
+    return Results.Ok(new
+    {
+        current,
+        apk = apk is null ? null : new
+        {
+            version = apk.Version,
+            sha256 = apk.Sha256,
+            sizeBytes = apk.SizeBytes,
+            publishedUtc = apk.PublishedUtc,
+            downloadPath = "/downloads/apk",
+            signedBy = AndroidRelease.Publisher,
+            certificateSha256 = AndroidRelease.CertificateSha256
+        },
+        all = releases.All().Select(r => r.ToDto(null))
+    });
 }).RequireAuthorization();
 
 app.MapPost("/api/install-links", async (InstallLinkCreateRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, InstallService installs, CancellationToken ct) =>
@@ -1007,6 +1029,13 @@ app.MapGet("/api/device/update/download", async (string version, ClaimsPrincipal
 {
     var device = await DeviceFromClaimsAsync(user, db, ct);
     if (device is null) return Results.Unauthorized();
+    if (device.Platform == DevicePlatform.Android)
+    {
+        var apk = releases.CurrentApkInfo();
+        if (apk is null || !File.Exists(apk.Path) || !string.Equals(apk.Version, version, StringComparison.OrdinalIgnoreCase))
+            return Results.NotFound();
+        return Results.File(apk.Path, "application/vnd.android.package-archive", $"OpControlParental-{apk.Version}.apk", enableRangeProcessing: true);
+    }
     var release = releases.Get(version);
     if (release?.MsiPath is null || !File.Exists(release.MsiPath)) return Results.NotFound();
     return Results.File(release.MsiPath, "application/octet-stream", $"OpControlParental-{release.Version}.msi", enableRangeProcessing: true);

@@ -448,4 +448,11 @@
     <string name="pill_unlocked_until_label">Unlocked until</string>
     <string name="kid_tray_unlocked_until">UNLOCKED UNTIL · %1$s</string>
     <string name="kid_tray_unlocked">UNLOCKED</string>
+    <string name="setup_updates_title">Allow app updates</string>
+    <string name="setup_updates_body">Lets Parental OpControl install its own updates from your family server. Android will ask you to allow installs from this app.</string>
+    <string name="setup_open_updates">Allow app updates</string>
+    <string name="update_channel_name">App updates</string>
+    <string name="update_ready_title">Update ready</string>
+    <string name="update_ready_body">Tap to finish updating Parental OpControl to version %1$s.</string>
+    <string name="update_ready_body_generic">Tap to finish updating Parental OpControl.</string>
 </resources>

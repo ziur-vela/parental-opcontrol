@@ -185,6 +185,18 @@ object DevicePermissions {
         return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.applicationContext.packageManager.canRequestPackageInstalls()
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         return try {
             val pm = context.getSystemService(PowerManager::class.java)
@@ -208,7 +220,8 @@ object DevicePermissions {
         val deviceAdmin: Boolean = false,
         val mediaListener: Boolean = false,
         val assistant: Boolean = false,
-        val powerButtonAssistant: PowerButtonAssistantState = PowerButtonAssistantState.UNKNOWN
+        val powerButtonAssistant: PowerButtonAssistantState = PowerButtonAssistantState.UNKNOWN,
+        val canInstallUpdates: Boolean = true
     ) {
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
@@ -243,7 +256,8 @@ object DevicePermissions {
             deviceAdmin = isDeviceAdminActive(context),
             mediaListener = hasNotificationListenerAccess(context),
             assistant = isAssistantRoleHeld(context),
-            powerButtonAssistant = powerButtonAssistantState(context)
+            powerButtonAssistant = powerButtonAssistantState(context),
+            canInstallUpdates = canRequestPackageInstalls(context)
         )
     }
 }

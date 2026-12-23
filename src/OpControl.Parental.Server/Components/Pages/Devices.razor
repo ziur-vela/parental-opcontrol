@@ -37,6 +37,7 @@ else
 {
     var device = SelectedDevice!;
     var updateStatus = _updateStatuses.GetValueOrDefault(device.DeviceId);
+    var deviceLatest = LatestVersionFor(device);
     var updateText = !string.IsNullOrWhiteSpace(updateStatus)
         ? L["Devices.UpdateStatus", UpdateStatusText(updateStatus)].Value
         : IsOutdatedCurrent(device) ? L["Devices.UpdateAvailable"].Value : L["Devices.UpdateUpToDate"].Value;
@@ -101,8 +102,15 @@ else
                     <div class="dv-dash" aria-hidden="true"></div>
                     <ul class="dv-bullets">
                         <li><span class="dv-sq @(device.Online ? "ok" : "bad")"></span>@(device.Online ? L["Common.Online"] : L["Common.Offline"]) · @L["Devices.FmSeen", device.LastSeenUtc is { } seen ? Formats.CompactDateTime(DashboardTime.Convert(seen, device.TimeZoneId)) : L["Common.Never"].Value]</li>
-                        <li><span class="dv-sq"></span>@OsLabel(device.Platform) · @(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"].Value : L["Home.ClientVersion", device.ClientVersion].Value)</li>
-                        <li><span class="dv-sq @(IsOutdatedCurrent(device) ? "warn" : "ok")"></span>@(updateText + (_currentRelease is not null ? " · " + L["Devices.Latest", _currentRelease].Value : ""))</li>
+                        @if (phone)
+                        {
+                            <li><span class="dv-sq"></span>@(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"].Value : L["Devices.AndroidClientSigned", device.ClientVersion].Value)</li>
+                        }
+                        else
+                        {
+                            <li><span class="dv-sq"></span>@OsLabel(device.Platform) · @(string.IsNullOrWhiteSpace(device.ClientVersion) ? L["Common.VersionUnknown"].Value : L["Home.ClientVersion", device.ClientVersion].Value)</li>
+                        }
+                        <li><span class="dv-sq @(IsOutdatedCurrent(device) ? "warn" : "ok")"></span>@(updateText + (deviceLatest is not null ? " · " + L["Devices.Latest", deviceLatest].Value : ""))</li>
                     </ul>
                 </div>
 
@@ -327,7 +335,7 @@ else
                                 <MessageComposer ChildId="device.ChildId" DeviceId="device.DeviceId" Compact="true" />
                             </details>
                         }
-                        @if (device.Platform == DevicePlatform.Windows && _currentRelease is not null && IsOutdatedCurrent(device))
+                        @if (deviceLatest is not null && IsOutdatedCurrent(device))
                         {
                             <button type="button" class="ghost-btn" onclick="ocpRequestUpdate(this, '@device.DeviceId')">@L["Devices.UpdateNow"]</button>
                         }
@@ -380,6 +388,7 @@ else
         ?? _devices.FirstOrDefault(d => d.Online)
         ?? _devices.FirstOrDefault();
     private string? _currentRelease;
+    private string? _latestApkRelease;
     private string? _error;
     private Dictionary<Guid, string?> _updateStatuses = [];
     private Dictionary<Guid, NoticeSettings> _noticeSettings = new();
@@ -558,16 +567,21 @@ else
         catch (Exception ex) { _error = ex.Message; }
     }
 
+    private string? LatestVersionFor(DeviceStatusDto device) =>
+        device.Platform == DevicePlatform.Android ? _latestApkRelease : _currentRelease;
+
     private bool IsOutdatedCurrent(DeviceStatusDto device)
     {
         if (string.IsNullOrWhiteSpace(device.ClientVersion)) return true;
-        if (_currentRelease is null) return false;
-        return ReleaseCatalog.ParseVersion(device.ClientVersion) < ReleaseCatalog.ParseVersion(_currentRelease);
+        var latest = LatestVersionFor(device);
+        if (latest is null) return false;
+        return ReleaseCatalog.ParseVersion(device.ClientVersion) < ReleaseCatalog.ParseVersion(latest);
     }
 
     protected override async Task OnInitializedAsync()
     {
         _currentRelease = Releases.CurrentInfo()?.Version;
+        _latestApkRelease = Releases.CurrentApkInfo()?.Version;
         var auth = await AuthState.GetAuthenticationStateAsync();
         Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId);
         _isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);

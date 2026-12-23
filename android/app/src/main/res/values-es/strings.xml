@@ -448,4 +448,11 @@
     <string name="pill_unlocked_until_label">Desbloqueado hasta</string>
     <string name="kid_tray_unlocked_until">DESBLOQUEADO HASTA LAS · %1$s</string>
     <string name="kid_tray_unlocked">DESBLOQUEADO</string>
+    <string name="setup_updates_title">Permitir actualizaciones de la app</string>
+    <string name="setup_updates_body">Permite que Parental OpControl instale sus propias actualizaciones desde el servidor de la familia. Android te pedirá permitir instalaciones desde esta app.</string>
+    <string name="setup_open_updates">Permitir actualizaciones</string>
+    <string name="update_channel_name">Actualizaciones de la app</string>
+    <string name="update_ready_title">Actualización lista</string>
+    <string name="update_ready_body">Toca para terminar de actualizar Parental OpControl a la versión %1$s.</string>
+    <string name="update_ready_body_generic">Toca para terminar de actualizar Parental OpControl.</string>
 </resources>

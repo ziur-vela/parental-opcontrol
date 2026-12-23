@@ -47,6 +47,33 @@ else
     </div>
 }
 
+@if (_apk is null)
+{
+    <div class="card">
+        <div class="card-title-row">
+            <h2>@L["Downloads.AndroidTitle"]</h2>
+        </div>
+        <p class="muted">@L["Downloads.NotPublished"]</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="card-title-row">
+            <h2>@L["Downloads.AndroidTitle"]</h2>
+            <span class="pill-soft">v@_apk.Version</span>
+        </div>
+        <p class="muted">@L["Downloads.AndroidHelp"]</p>
+        <div class="button-row">
+            <a class="btn btn-primary" href="/downloads/apk">@L["Downloads.DownloadApk"]</a>
+        </div>
+        <p class="muted tiny">@L["Downloads.ApkSize", (_apk.SizeBytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)]</p>
+        <p class="muted tiny">@L["Downloads.ApkSha", _apk.Sha256]</p>
+        <p class="muted tiny">@L["Downloads.ApkSigned", AndroidRelease.CertificateSha256]</p>
+        <p class="muted tiny">@L["Downloads.Published", Formats.DateTimeLocal(DashboardTime.Convert(_apk.PublishedUtc, _timeZone))]</p>
+    </div>
+}
+
 <div class="card">
     <div class="card-title-row"><h2>@L["Downloads.Luna.Title"]</h2><span class="pill-soft">@L["Luna.Alias"]</span></div>
     <p class="muted">@L["Downloads.Luna.Body"]</p>
@@ -64,11 +91,13 @@ else
 
 @code {
     private ReleaseInfoDto? _current;
+    private ApkReleaseInfo? _apk;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Utc;
 
     protected override async Task OnInitializedAsync()
     {
         _current = Releases.CurrentInfo();
+        _apk = Releases.CurrentApkInfo();
         var auth = await AuthState.GetAuthenticationStateAsync();
         if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out var familyId)) return;
         using var scope = Scopes.CreateScope();

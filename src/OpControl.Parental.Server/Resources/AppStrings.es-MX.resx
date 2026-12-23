@@ -1877,4 +1877,17 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="QuickChat.Message.NotNow" xml:space="preserve"><value>Ahora no.</value></data>
   <data name="Error.MoreTimeAlreadyAnswered" xml:space="preserve"><value>Esta solicitud ya fue respondida o expiró.</value></data>
   <data name="Activity.Option.DashboardBonusDevice" xml:space="preserve"><value>Tiempo extra desde el chat</value></data>
+  <data name="Downloads.AndroidTitle" xml:space="preserve"><value>Aplicación para Android</value></data>
+  <data name="Downloads.AndroidHelp" xml:space="preserve"><value>Instala o actualiza Parental OpControl en un teléfono o tableta Android (Android 8.0 o más reciente).</value></data>
+  <data name="Downloads.DownloadApk" xml:space="preserve"><value>Descargar APK</value></data>
+  <data name="Downloads.ApkSize" xml:space="preserve"><value>Tamaño: {0} MB</value></data>
+  <data name="Downloads.ApkSha" xml:space="preserve"><value>SHA-256 del APK: {0}</value></data>
+  <data name="Downloads.ApkSigned" xml:space="preserve"><value>Paquete firmado por OpControl · SHA-256 del certificado: {0}</value></data>
+  <data name="Downloads.NotPublished" xml:space="preserve"><value>Aún no hay una aplicación para Android publicada en este servidor.</value></data>
+  <data name="Devices.AndroidClientSigned" xml:space="preserve"><value>Android · app {0} · firmada por OpControl</value></data>
+  <data name="UpdateStatus.requested" xml:space="preserve"><value>solicitada</value></data>
+  <data name="UpdateStatus.checking" xml:space="preserve"><value>comprobando</value></data>
+  <data name="UpdateStatus.downloading" xml:space="preserve"><value>descargando</value></data>
+  <data name="UpdateStatus.verifying" xml:space="preserve"><value>verificando</value></data>
+  <data name="UpdateStatus.waiting" xml:space="preserve"><value>esperando confirmación</value></data>
 </root>

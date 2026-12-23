@@ -170,6 +170,13 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             onOpen = { DeviceSettings.requestIgnoreBatteryOptimizations(context) }
         )
         SetupItem(
+            title = context.getString(R.string.setup_updates_title),
+            body = context.getString(R.string.setup_updates_body),
+            done = status.canInstallUpdates,
+            buttonText = context.getString(R.string.setup_open_updates),
+            onOpen = { DeviceSettings.openAppUpdateSettings(context) }
+        )
+        SetupItem(
             title = context.getString(R.string.setup_vpn_title),
             body = context.getString(R.string.setup_vpn_body),
             done = status.vpnActive && status.vpnConsent,

@@ -56,17 +56,20 @@ import net.opcontrol.parental.core.MessageRules
 import net.opcontrol.parental.core.NeverBlocked
 import net.opcontrol.parental.core.RemovalScreen
 import net.opcontrol.parental.core.TamperGuard
+import net.opcontrol.parental.core.UpdateInstallScreenPolicy
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.ChildMessageDto
 import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TamperEventDto
+import net.opcontrol.parental.storage.UpdateStore
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.ui.AppLanguage
 import net.opcontrol.parental.ui.MessageTexts
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 class LockAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -88,6 +91,9 @@ class LockAccessibilityService : AccessibilityService() {
     private var imePackages: Set<String> = emptySet()
     private var tamperScreen: RemovalScreen = RemovalScreen.NONE
     private var lastTamperReportKey: String? = null
+    private var lastInstallerClassName: String = ""
+    private val lastInstallerTexts = ArrayList<String>()
+    @Volatile private var updateAllowedScreen = false
     private var lastBlockedIdentity: String? = null
     private var fallbackBlockedPackage: String? = null
     private var tamperFallbackVisible = false
@@ -238,9 +244,13 @@ class LockAccessibilityService : AccessibilityService() {
         } else if (pkg == packageName && ownActivityVisible) {
             tamperScreen = RemovalScreen.NONE
             lastTamperReportKey = null
+            updateAllowedScreen = false
         } else if (pkg !in TamperGuard.WATCHED_PACKAGES) {
             tamperScreen = RemovalScreen.NONE
             lastTamperReportKey = null
+            updateAllowedScreen = false
+            lastInstallerTexts.clear()
+            lastInstallerClassName = ""
         }
         if (pkg != lastForegroundPackage) {
             lastForegroundPackage = pkg
@@ -300,10 +310,21 @@ class LockAccessibilityService : AccessibilityService() {
             ?: try { rootInActiveWindow?.className?.toString() } catch (_: Exception) { null }
             ?: ""
         val texts = collectWindowTexts(event)
-        val labels = listOf(
-            try { getString(R.string.app_name) } catch (_: Exception) { "Parental OpControl" },
-            AppInventoryReporter.appLabel(this, packageName)
-        )
+        if (pkg in UpdateInstallScreenPolicy.INSTALLER_PACKAGES) {
+            lastInstallerClassName = className
+            lastInstallerTexts.clear()
+            lastInstallerTexts.addAll(texts)
+        }
+        val labels = updateAppLabels()
+        if (UpdateStore.isPromptActive(applicationContext) &&
+            UpdateInstallScreenPolicy.isAllowedInstallerScreen(true, pkg, className, texts, packageName, labels)
+        ) {
+            updateAllowedScreen = true
+            tamperScreen = RemovalScreen.NONE
+            lastTamperReportKey = null
+            return
+        }
+        updateAllowedScreen = false
         val detected = TamperGuard.detect(pkg, className, texts, packageName, labels)
         val screen = if (detected == RemovalScreen.APP_INFO && !AppRepository.setupCompleted()) {
             RemovalScreen.NONE
@@ -325,6 +346,47 @@ class LockAccessibilityService : AccessibilityService() {
             }
         }
         updateOverlay(forceReattach = true)
+    }
+
+    private fun updateAppLabels(): List<String> = listOf(
+        try { getString(R.string.app_name) } catch (_: Exception) { "Parental OpControl" },
+        AppInventoryReporter.appLabel(this, packageName)
+    )
+
+    /**
+     * The lock overlay and the tamper guard allow exactly the system installer confirmation
+     * screen for our own package while an update prompt is active, and nothing else.
+     */
+    private fun evaluateUpdateAllowed(foregroundPackage: String?, chatVisible: Boolean): Boolean {
+        if (chatVisible) return false
+        if (!UpdateStore.isPromptActive(applicationContext)) {
+            updateAllowedScreen = false
+            return false
+        }
+        val installerPackage = foregroundPackage?.trim()?.lowercase(Locale.ROOT)
+            ?.takeIf { it in UpdateInstallScreenPolicy.INSTALLER_PACKAGES }
+            ?: lastForegroundPackage?.trim()?.lowercase(Locale.ROOT)
+                ?.takeIf { it in UpdateInstallScreenPolicy.INSTALLER_PACKAGES }
+            ?: return false
+        val root = try { rootInActiveWindow } catch (_: Exception) { null }
+        val rootPackage = root?.packageName?.toString()?.lowercase(Locale.ROOT)
+        val className: String
+        val texts: List<String>
+        if (root != null && rootPackage == installerPackage) {
+            className = try { root.className?.toString() } catch (_: Exception) { null } ?: lastInstallerClassName
+            val collected = ArrayList<String>()
+            try { collectNodeTexts(root, collected, 0) } catch (_: Exception) {
+            }
+            texts = if (collected.isEmpty()) lastInstallerTexts.toList() else collected
+        } else {
+            className = lastInstallerClassName
+            texts = lastInstallerTexts.toList()
+        }
+        val allowed = UpdateInstallScreenPolicy.isAllowedInstallerScreen(
+            true, installerPackage, className, texts, packageName, updateAppLabels()
+        )
+        updateAllowedScreen = allowed
+        return allowed
     }
 
     private fun collectWindowTexts(event: AccessibilityEvent): List<String> {
@@ -371,7 +433,8 @@ class LockAccessibilityService : AccessibilityService() {
         val neverBlockedFn: (String) -> Boolean = { candidate ->
             NeverBlocked.isNeverBlocked(candidate, packageName, phonePackages, homePackages, imePackages)
         }
-        val tamperNow = tamperScreen != RemovalScreen.NONE && AppRepository.isEnrolled()
+        val updateInstallAllowed = evaluateUpdateAllowed(pkg, chatVisible = AppRepository.lockedChatVisible)
+        val tamperNow = tamperScreen != RemovalScreen.NONE && AppRepository.isEnrolled() && !updateInstallAllowed
         val chatVisible = AppRepository.lockedChatVisible
         val allowed = if (chatVisible) {
             LockedChatPolicy.overlayStepsAsideFor(pkg, packageName, true)
@@ -383,7 +446,7 @@ class LockAccessibilityService : AccessibilityService() {
                 phonePackages,
                 AppRepository.deviceState.value,
                 imePackages
-            )
+            ) || updateInstallAllowed
         }
         val callStatus = callTracker?.status() ?: net.opcontrol.parental.core.CallStatus.IDLE
         val callStepsAside = CallLockPolicy.shouldStepAside(callStatus, pkg, phonePackages)

@@ -59,8 +59,64 @@ jobs:
             artifacts/OpControlParental-Setup-*.exe
           if-no-files-found: error
 
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches Directory.Build.props
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          props="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1 | tr -d '\r')"
+          if [ "$version" != "$props" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Directory.Build.props version $props." >&2
+            exit 1
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-cache
+          key: android-builder-${{ runner.os }}-v1
+      - name: Prepare signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64 secret}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD secret}"
+          : "${ANDROID_KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD secret}"
+          : "${ANDROID_KEY_ALIAS:?Missing ANDROID_KEY_ALIAS secret}"
+          secrets_dir="$RUNNER_TEMP/android-secrets"
+          install -d -m 700 "$secrets_dir"
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$secrets_dir/android-release.jks"
+          {
+            printf 'KEYSTORE_PASSWORD=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf 'KEY_PASSWORD=%s\n' "$ANDROID_KEY_PASSWORD"
+            printf 'KEY_ALIAS=%s\n' "$ANDROID_KEY_ALIAS"
+          } > "$secrets_dir/android-release.env"
+          chmod 600 "$secrets_dir/android-release.jks" "$secrets_dir/android-release.env"
+          echo "OC_SECRETS_DIR=$secrets_dir" >> "$GITHUB_ENV"
+      - name: Build and test the Android APK
+        env:
+          OC_ANDROID_CACHE_DIR: ${{ runner.temp }}/android-cache
+          OC_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+          OC_EXPECTED_CERT_SHA256: '3C:47:71:3C:A1:13:70:46:C8:0C:62:93:8D:0A:00:E9:40:37:7B:43:77:F5:7D:F5:7F:C0:14:93:EF:4B:07:71'
+        run: ./android/build.sh
+      - name: Remove signing secrets
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/android-secrets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-artifacts
+          path: artifacts/OpControlParental-*.apk
+          if-no-files-found: error
+
   images:
-    needs: [test, windows]
+    needs: [test, windows, android]
     runs-on: ubuntu-latest
     outputs:
       digest: ${{ steps.web.outputs.digest }}
@@ -71,12 +127,17 @@ jobs:
         with:
           name: windows-artifacts
           path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-artifacts
+          path: release-assets
       - name: Prepare baked release assets
         run: |
           version="${GITHUB_REF_NAME#v}"
           find release-assets -maxdepth 1 -type f -print
           test -f "release-assets/OpControlParental-$version.msi"
           test -f "release-assets/OpControlParental-Setup-$version.exe"
+          test -f "release-assets/OpControlParental-$version.apk"
       - name: Release date
         run: echo "RELEASE_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@v3
@@ -138,13 +199,17 @@ jobs:
           push-to-registry: true
 
   release:
-    needs: [windows, images]
+    needs: [windows, android, images]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: windows-artifacts
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-artifacts
           path: dist
       - name: Assemble release files
         env:
@@ -166,6 +231,7 @@ jobs:
           subject-path: |
             dist/*.msi
             dist/*.exe
+            dist/*.apk
             dist/docker-compose.yml
             dist/.env.example
             dist/LICENSE

@@ -47,7 +47,7 @@ object AppInventoryReporter {
                 AppInventoryItemDto(
                     identity = item.identity,
                     displayName = item.label,
-                    publisher = null,
+                    publisher = if (item.packageName == context.packageName) "OpControl" else null,
                     path = null,
                     source = "android",
                     version = item.version,

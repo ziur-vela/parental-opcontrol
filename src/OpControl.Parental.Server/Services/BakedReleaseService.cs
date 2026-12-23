@@ -38,7 +38,8 @@ public sealed class BakedReleaseService
                 var name = Path.GetFileName(source);
                 if (!name.StartsWith("OpControlParental", StringComparison.OrdinalIgnoreCase)) continue;
                 if (!name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)
-                    && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    && !name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
                 var target = Path.Combine(destination, name);
                 if (File.Exists(target) && new FileInfo(target).Length == new FileInfo(source).Length) continue;
                 File.Copy(source, target, overwrite: true);

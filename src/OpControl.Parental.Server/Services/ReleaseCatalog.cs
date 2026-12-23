@@ -19,6 +19,15 @@ public sealed record ReleaseFiles(string Version, string? SetupPath, string? Msi
         previous);
 }
 
+public sealed record ApkReleaseInfo(string Version, string Path, string Sha256, long SizeBytes, DateTime PublishedUtc);
+
+public static class AndroidRelease
+{
+    public const string PackageName = "net.opcontrol.parental";
+    public const string Publisher = "OpControl";
+    public const string CertificateSha256 = "3C:47:71:3C:A1:13:70:46:C8:0C:62:93:8D:0A:00:E9:40:37:7B:43:77:F5:7D:F5:7F:C0:14:93:EF:4B:07:71";
+}
+
 public sealed class ReleaseCatalog
 {
     private static readonly Regex VersionPattern = new(@"(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)", RegexOptions.Compiled);
@@ -81,16 +90,31 @@ public sealed class ReleaseCatalog
     /// </summary>
     public (string Version, string Path)? CurrentApk()
     {
+        var info = CurrentApkInfo();
+        return info is null ? null : (info.Version, info.Path);
+    }
+
+    /// <summary>
+    /// Newest Android client APK with its catalog size, SHA-256 and publish time.
+    /// </summary>
+    public ApkReleaseInfo? CurrentApkInfo()
+    {
         try
         {
             if (!System.IO.Directory.Exists(Directory)) return null;
-            return System.IO.Directory.EnumerateFiles(Directory, "OpControlParental*.apk")
-                .Select(path => (Match: VersionPattern.Match(Path.GetFileName(path)), Path: path))
+            var newest = System.IO.Directory.EnumerateFiles(Directory, "OpControlParental*.apk")
+                .Select(path => (Match: VersionPattern.Match(Path.GetFileNameWithoutExtension(path)), Path: path))
                 .Where(x => x.Match.Success)
-                .Select(x => (Version: x.Match.Groups[1].Value, x.Path))
+                .Select(x => (Version: x.Match.Groups[1].Value, Path: x.Path))
                 .OrderByDescending(x => ParseVersion(x.Version))
-                .Select(x => ((string, string)?)(x.Version, x.Path))
                 .FirstOrDefault();
+            if (string.IsNullOrEmpty(newest.Path)) return null;
+            lock (_gate)
+            {
+                var (sha, size) = HashFileCached(newest.Path);
+                var published = File.GetLastWriteTimeUtc(newest.Path);
+                return new ApkReleaseInfo(newest.Version, newest.Path, sha, size, published);
+            }
         }
         catch (Exception ex)
         {
@@ -135,7 +159,7 @@ public sealed class ReleaseCatalog
                         !extension.Equals(".msi", StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (!name.StartsWith("OpControlParental", StringComparison.OrdinalIgnoreCase)) continue;
-                    var match = VersionPattern.Match(name);
+                    var match = VersionPattern.Match(Path.GetFileNameWithoutExtension(name));
                     if (!match.Success) continue;
                     var version = match.Groups[1].Value;
                     var published = File.GetLastWriteTimeUtc(path);

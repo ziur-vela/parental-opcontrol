@@ -53,6 +53,7 @@ import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
 import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.TamperEventDto
+import net.opcontrol.parental.storage.UpdateInfoDto
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.sync.UsageSampler
@@ -77,6 +78,7 @@ class ConnectionService : Service() {
     private var lastTamperCheck: Instant = Instant.EPOCH
     private var lastSyncKick: Instant = Instant.EPOCH
     private var lastInventoryCheck: Instant = Instant.EPOCH
+    private var lastUpdateCheck: Instant = Instant.EPOCH
     private var packageReceiverRegistered = false
     private var networkCallbackRegistered = false
     private var lastNotificationSignature: String? = null
@@ -251,6 +253,13 @@ class ConnectionService : Service() {
                 lastSyncKick = now
                 DnsVpnService.ensureStarted(applicationContext)
                 DeviceSyncManager.kick()
+            }
+            if (Duration.between(lastUpdateCheck, now).seconds >= 60) {
+                lastUpdateCheck = now
+                try {
+                    UpdateManager.maybeCheckDue(applicationContext)
+                } catch (_: Exception) {
+                }
             }
             if (Duration.between(lastInventoryCheck, now).seconds >= 60) {
                 lastInventoryCheck = now
@@ -477,6 +486,15 @@ class ConnectionService : Service() {
                 }
             }
         }, ChildMessageDto::class.java)
+        hub.on(DeviceHubMethods.UpdateRequested, { info: UpdateInfoDto ->
+            scope.launch {
+                try {
+                    UpdateManager.onUpdateRequested(applicationContext, info)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "UpdateRequested handling failed", ex)
+                }
+            }
+        }, UpdateInfoDto::class.java)
         hub.onClosed { Log.i(TAG, "Hub connection closed") }
         activeHub = hub
 
@@ -491,6 +509,11 @@ class ConnectionService : Service() {
             AppRepository.setConnection(ConnectionState.ONLINE, now)
             Log.i(TAG, "Connected to hub as device ${enrollment.deviceId}")
             DeviceSyncManager.kick()
+            try {
+                UpdateManager.onConnected(applicationContext)
+            } catch (ex: Exception) {
+                Log.w(TAG, "Update check after connect failed", ex)
+            }
         } catch (ex: Exception) {
             if (ex is CancellationException) throw ex
             Log.w(TAG, "Hub connection failed", ex)
