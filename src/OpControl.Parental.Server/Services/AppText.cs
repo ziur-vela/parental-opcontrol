@@ -173,6 +173,7 @@ public static class AlertText
         "clock-changed" => AppText.Get("Activity.Tamper.Clock", language),
         "uninstall-attempted" => AppText.Get("Activity.Tamper.Uninstall", language),
         "usage-sanity" => AppText.Get("Activity.Tamper.UsageSanity", language),
+        "location-permission-changed" => AppText.Get("Activity.Tamper.LocationPermission", language),
         _ => kind
     };
 

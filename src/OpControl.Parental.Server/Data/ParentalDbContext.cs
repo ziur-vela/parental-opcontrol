@@ -65,6 +65,12 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
     public DbSet<LunaUsageDay> LunaUsageDays => Set<LunaUsageDay>();
     public DbSet<LunaMoreRequest> LunaMoreRequests => Set<LunaMoreRequest>();
     public DbSet<LunaGameResult> LunaGameResults => Set<LunaGameResult>();
+    public DbSet<LocationPoint> LocationPoints => Set<LocationPoint>();
+    public DbSet<LocationPlace> LocationPlaces => Set<LocationPlace>();
+    public DbSet<LocationPlaceEvent> LocationPlaceEvents => Set<LocationPlaceEvent>();
+    public DbSet<DeviceLocationSetting> DeviceLocationSettings => Set<DeviceLocationSetting>();
+    public DbSet<LocationPlaceState> LocationPlaceStates => Set<LocationPlaceState>();
+    public DbSet<LocationCommand> LocationCommands => Set<LocationCommand>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -624,6 +630,83 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.Level).HasMaxLength(16).IsRequired();
             e.Property(x => x.Result).HasMaxLength(16).IsRequired();
             e.HasIndex(x => new { x.FamilyId, x.ChildId, x.CreatedUtc });
+        });
+
+        builder.Entity<FamilySettings>(e =>
+        {
+            e.Property(x => x.LocationHistoryDays).HasDefaultValue(30);
+        });
+
+        builder.Entity<AlertPreference>(e =>
+        {
+            e.Property(x => x.MutedLocation).HasDefaultValue(false);
+        });
+
+        builder.Entity<ServerSettings>(e =>
+        {
+            e.Property(x => x.LocationMapStyleDarkUrl).HasMaxLength(500);
+            e.Property(x => x.LocationMapStyleLightUrl).HasMaxLength(500);
+        });
+
+        builder.Entity<PushPreference>(e =>
+        {
+            e.Property(x => x.Location).HasDefaultValue(true);
+        });
+
+        builder.Entity<LocationPoint>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ClientId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Source).HasMaxLength(16).IsRequired();
+            e.HasIndex(x => new { x.DeviceId, x.ClientId }).IsUnique();
+            e.HasIndex(x => new { x.DeviceId, x.RecordedUtc });
+            e.HasIndex(x => new { x.FamilyId, x.ChildId, x.RecordedUtc });
+            e.HasIndex(x => new { x.ReceivedUtc });
+        });
+
+        builder.Entity<LocationPlace>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Icon).HasMaxLength(24).IsRequired();
+            e.HasIndex(x => new { x.FamilyId, x.ChildId });
+        });
+
+        builder.Entity<LocationPlaceEvent>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PlaceName).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(16).IsRequired();
+            e.HasIndex(x => new { x.FamilyId, x.ChildId, x.OccurredUtc });
+            e.HasIndex(x => new { x.DeviceId, x.OccurredUtc });
+        });
+
+        builder.Entity<DeviceLocationSetting>(e =>
+        {
+            e.HasKey(x => x.DeviceId);
+            e.Property(x => x.PermissionState).HasMaxLength(24).IsRequired();
+            e.Property(x => x.LastSource).HasMaxLength(16);
+            e.Property(x => x.LastAlertedIssue).HasMaxLength(24);
+            e.HasIndex(x => x.FamilyId);
+            e.HasIndex(x => x.ChildId);
+        });
+
+        builder.Entity<LocationPlaceState>(e =>
+        {
+            e.HasKey(x => new { x.DeviceId, x.PlaceId });
+            e.Property(x => x.CandidateKind).HasMaxLength(16);
+            e.HasIndex(x => x.FamilyId);
+        });
+
+        builder.Entity<LocationCommand>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasMaxLength(24).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.RequestedByName).HasMaxLength(120);
+            e.Property(x => x.ResultDetail).HasMaxLength(300);
+            e.HasIndex(x => new { x.DeviceId, x.Status, x.ExpiresUtc });
+            e.HasIndex(x => new { x.FamilyId, x.CreatedUtc });
         });
     }
 }

@@ -36,7 +36,8 @@ public enum ParentPermissions
     RemoteView = 128,
     Messaging = 256,
     Luna = 512,
-    All = LockUnlockBonus | WebsiteRules | AppRules | SchedulesLimits | ViewReports | ManageDevices | ManagePin | RemoteView | Messaging | Luna
+    Location = 1024,
+    All = LockUnlockBonus | WebsiteRules | AppRules | SchedulesLimits | ViewReports | ManageDevices | ManagePin | RemoteView | Messaging | Luna | Location
 }
 
 public enum MessageDirection
@@ -510,7 +511,63 @@ public static class DeviceHubMethods
     public const string PowerCommand = "PowerCommand";
     public const string PowerCancel = "PowerCancel";
     public const string ReportPowerResult = "ReportPowerResult";
+    public const string LocationCommand = "LocationCommand";
+    public const string ReportLocationCommandResult = "ReportLocationCommandResult";
 }
+
+public static class LocationCommandKinds
+{
+    public const string LocateNow = "LocateNow";
+    public const string StartLive = "StartLive";
+    public const string StopLive = "StopLive";
+    public const string RingPhone = "RingPhone";
+    public const string StopRing = "StopRing";
+
+    public static readonly string[] All = [LocateNow, StartLive, StopLive, RingPhone, StopRing];
+    public static bool IsValid(string? kind) => kind is not null && All.Contains(kind, StringComparer.Ordinal);
+}
+
+public enum LocationCommandStatus
+{
+    Pending = 0,
+    Accepted = 1,
+    Answered = 2,
+    Failed = 3,
+    Expired = 4
+}
+
+public sealed record LocationPointDto(
+    string ClientId,
+    double Latitude,
+    double Longitude,
+    double AccuracyMeters,
+    DateTime RecordedUtc,
+    double? SpeedMps = null,
+    int? BatteryPercent = null,
+    bool? Charging = null,
+    string? Source = null,
+    bool IsMock = false);
+
+public sealed record LocationBatchRequest(IReadOnlyList<LocationPointDto>? Points);
+
+public sealed record LocationStatusRequest(
+    string? PermissionState,
+    bool LocationEnabled,
+    bool IsMock = false,
+    DateTime? OccurredUtc = null);
+
+public sealed record LocationCommandDto(
+    Guid Id,
+    string Kind,
+    DateTime ExpiresUtc,
+    int? DurationSeconds = null);
+
+public sealed record LocationCommandResultDto(
+    Guid Id,
+    string Kind,
+    string Status,
+    string? Detail,
+    DateTime CompletedUtc);
 
 public sealed record ChildMessageDto(
     Guid Id,
@@ -710,7 +767,8 @@ public sealed record AlertPreferencesDto(
     int QuietStartMinutes,
     int QuietEndMinutes,
     bool DailyDigest,
-    int DigestHour);
+    int DigestHour,
+    bool MutedLocation = false);
 
 
 public sealed record RemoteSessionRequest(

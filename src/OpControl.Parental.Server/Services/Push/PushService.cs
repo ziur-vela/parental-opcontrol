@@ -171,6 +171,7 @@ public sealed class PushService
         pref.NewApp = values.NewApp;
         pref.Luna = values.Luna;
         pref.Other = values.Other;
+        pref.Location = values.Location;
         pref.RespectQuietHours = values.RespectQuietHours;
         pref.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
@@ -321,6 +322,7 @@ public sealed class PushService
         "device-offline" or "device-online" => "offline",
         "repeated-blocked-site" or "repeated-blocked-app" => "blocked",
         "new-app" => "newapp",
+        "location-arrived" or "location-left" or "location-off" or "location-permission" or "location-restored" or "location-low-battery" or "location-mock" => "location",
         "luna-flagged" or "luna-urgent" or "luna-more-request" or "luna-setup-broken" => "luna",
         _ => "other"
     };
@@ -334,6 +336,7 @@ public sealed class PushService
         "offline" => p.Offline,
         "blocked" => p.RepeatedBlock,
         "newapp" => p.NewApp,
+        "location" => p.Location,
         "luna" => p.Luna,
         _ => p.Other
     };
@@ -346,6 +349,7 @@ public sealed class PushService
         {
             "messages" => ParentPermissions.Messaging,
             "luna" => ParentPermissions.Luna,
+            "location" => ParentPermissions.Location,
             _ => ParentPermissions.ViewReports
         };
         return (parent.Permissions & needed) == needed;

@@ -1877,4 +1877,37 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="QuickChat.Message.NotNow" xml:space="preserve"><value>Not right now.</value></data>
   <data name="Error.MoreTimeAlreadyAnswered" xml:space="preserve"><value>This request was already answered or has expired.</value></data>
   <data name="Activity.Option.DashboardBonusDevice" xml:space="preserve"><value>More time from chat</value></data>
+  <data name="Error.LocationPhonesOnly" xml:space="preserve"><value>Location is only available on Android phones.</value></data>
+  <data name="Error.LocationPlaceName" xml:space="preserve"><value>Enter a name for the place.</value></data>
+  <data name="Error.LocationPlacePosition" xml:space="preserve"><value>Choose a valid position on the map.</value></data>
+  <data name="Error.LocationPlaceNotFound" xml:space="preserve"><value>Place not found.</value></data>
+  <data name="Error.LocationCommandUnknown" xml:space="preserve"><value>Unknown phone command.</value></data>
+  <data name="Error.LocationRateLimit" xml:space="preserve"><value>Too many location uploads. Try again in a minute.</value></data>
+  <data name="Error.LocationRetention" xml:space="preserve"><value>Choose 7, 30, 90 days or off.</value></data>
+  <data name="Alert.LocationArrived.Title" xml:space="preserve"><value>Arrived at {0}</value></data>
+  <data name="Alert.LocationArrived.Detail" xml:space="preserve"><value>{1} arrived at {0} on {2}.</value></data>
+  <data name="Alert.LocationLeft.Title" xml:space="preserve"><value>Left {0}</value></data>
+  <data name="Alert.LocationLeft.Detail" xml:space="preserve"><value>{1} left {0} on {2}.</value></data>
+  <data name="Alert.LocationOff.Title" xml:space="preserve"><value>Location is off</value></data>
+  <data name="Alert.LocationOff.Detail" xml:space="preserve"><value>Location was turned off on {0} for {1}.</value></data>
+  <data name="Alert.LocationPermission.Title" xml:space="preserve"><value>Location permission changed</value></data>
+  <data name="Alert.LocationPermission.Denied.Detail" xml:space="preserve"><value>Location permission was removed on {0} for {1}.</value></data>
+  <data name="Alert.LocationPermission.Background.Detail" xml:space="preserve"><value>{0} for {1} no longer allows location all the time.</value></data>
+  <data name="Alert.LocationPermission.Approximate.Detail" xml:space="preserve"><value>{0} for {1} is now approximate only.</value></data>
+  <data name="Alert.LocationRestored.Title" xml:space="preserve"><value>Location is back on</value></data>
+  <data name="Alert.LocationRestored.Detail" xml:space="preserve"><value>Location is working again on {0} for {1}.</value></data>
+  <data name="Alert.LocationLowBattery.Title" xml:space="preserve"><value>Phone battery low</value></data>
+  <data name="Alert.LocationLowBattery.Detail" xml:space="preserve"><value>{0} is at {1}% battery. Open Location to see the last position.</value></data>
+  <data name="Alert.LocationLowBattery.DetailPlace" xml:space="preserve"><value>{0} is at {1}% battery. Last known place: {2}.</value></data>
+  <data name="Alert.LocationMock.Title" xml:space="preserve"><value>Mock location detected</value></data>
+  <data name="Alert.LocationMock.Detail" xml:space="preserve"><value>{0} reported a mock location for {1}.</value></data>
+  <data name="Location.CommandExpired" xml:space="preserve"><value>No answer before the command expired.</value></data>
+  <data name="Team.Perm.Location" xml:space="preserve"><value>Location</value></data>
+  <data name="Nav.Location" xml:space="preserve"><value>Location</value></data>
+  <data name="FieldNav.Location" xml:space="preserve"><value>LOCATION</value></data>
+  <data name="Activity.Tamper.LocationPermission" xml:space="preserve"><value>Location permission changed</value></data>
+  <data name="Settings.MuteLocation" xml:space="preserve"><value>Mute location alerts (places, location off, low battery)</value></data>
+  <data name="Push.Pref.Location" xml:space="preserve"><value>Location (places, location off, low battery)</value></data>
+  <data name="Error.LocationBatchTooLarge" xml:space="preserve"><value>A batch can have at most {0} points.</value></data>
+  <data name="Error.LocationInvalidPoint" xml:space="preserve"><value>Invalid location point: {0}.</value></data>
 </root>

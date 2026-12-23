@@ -20,6 +20,7 @@ public static class ParentalPolicies
     public const string RemoteView = "Permission.RemoteView";
     public const string Messaging = "Permission.Messaging";
     public const string Luna = "Permission.Luna";
+    public const string Location = "Permission.Location";
 
     public static void AddParentalPolicies(this AuthorizationOptions options)
     {
@@ -38,6 +39,7 @@ public static class ParentalPolicies
         AddPermission(options, RemoteView, ParentPermissions.RemoteView);
         AddPermission(options, Messaging, ParentPermissions.Messaging);
         AddPermission(options, Luna, ParentPermissions.Luna);
+        AddPermission(options, Location, ParentPermissions.Location);
     }
 
     private static void AddPermission(AuthorizationOptions options, string name, ParentPermissions permission)

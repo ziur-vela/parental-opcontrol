@@ -17,6 +17,7 @@ public sealed class DashboardEventBus
     public event Action<Guid>? DeviceMetricsChanged;
     public event Action<Guid>? PowerChanged;
     public event Action<Guid>? DeviceLockChanged;
+    public event Action<Guid>? LocationChanged;
     public event Action? LunaChanged;
 
     public void PublishDeviceStatus(DeviceStatusDto status) => DeviceStatusChanged?.Invoke(status);
@@ -26,6 +27,7 @@ public sealed class DashboardEventBus
     public void PublishDeviceMetrics(Guid deviceId) => DeviceMetricsChanged?.Invoke(deviceId);
     public void PublishPowerChanged(Guid deviceId) => PowerChanged?.Invoke(deviceId);
     public void PublishDeviceLockChanged(Guid childId) => DeviceLockChanged?.Invoke(childId);
+    public void PublishLocationChanged(Guid deviceId) => LocationChanged?.Invoke(deviceId);
     public void PublishLunaChanged() => LunaChanged?.Invoke();
 }
 

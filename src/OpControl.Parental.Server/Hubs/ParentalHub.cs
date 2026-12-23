@@ -22,10 +22,11 @@ public sealed class ParentalHub : Hub
     private readonly DeviceMetricsService _metrics;
     private readonly DeviceMetricsFocusService _focus;
     private readonly DevicePowerService _power;
+    private readonly LocationService _location;
     private readonly ILogger<ParentalHub> _logger;
 
     public ParentalHub(ParentalDbContext db, DevicePresenceService presence, LockService locks, MessageService messages,
-        DeviceMetricsService metrics, DeviceMetricsFocusService focus, DevicePowerService power, ILogger<ParentalHub> logger)
+        DeviceMetricsService metrics, DeviceMetricsFocusService focus, DevicePowerService power, LocationService location, ILogger<ParentalHub> logger)
     {
         _db = db;
         _presence = presence;
@@ -34,6 +35,7 @@ public sealed class ParentalHub : Hub
         _metrics = metrics;
         _focus = focus;
         _power = power;
+        _location = location;
         _logger = logger;
     }
 
@@ -56,6 +58,9 @@ public sealed class ParentalHub : Hub
 
         foreach (var message in await _messages.GetPendingForDeviceAsync(device, 100, Context.ConnectionAborted))
             await Clients.Caller.SendAsync(DeviceHubMethods.MessageReceived, message, Context.ConnectionAborted);
+
+        foreach (var command in await _location.GetPendingOnConnectAsync(device, Context.ConnectionAborted))
+            await Clients.Caller.SendAsync(DeviceHubMethods.LocationCommand, LocationService.ToCommandDto(command), Context.ConnectionAborted);
 
         _logger.LogInformation("Device {DeviceId} ({DeviceName}) connected on {ConnectionId}", device.Id, device.Name, Context.ConnectionId);
         await base.OnConnectedAsync();
@@ -93,6 +98,13 @@ public sealed class ParentalHub : Hub
         var value = Context.User?.FindFirstValue(ParentalClaims.DeviceId);
         if (Guid.TryParse(value, out var deviceId))
             await _power.ApplyResultAsync(deviceId, result, Context.ConnectionAborted);
+    }
+
+    public async Task ReportLocationCommandResult(LocationCommandResultDto result)
+    {
+        var value = Context.User?.FindFirstValue(ParentalClaims.DeviceId);
+        if (Guid.TryParse(value, out var deviceId))
+            await _location.ApplyCommandResultAsync(deviceId, result, Context.ConnectionAborted);
     }
 
     private async Task<Device?> CurrentDeviceAsync()

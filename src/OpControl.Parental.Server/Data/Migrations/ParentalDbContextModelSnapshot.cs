@@ -245,6 +245,11 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<bool>("MutedLimit")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("MutedLocation")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("MutedNewApp")
                         .HasColumnType("boolean");
 
@@ -878,7 +883,6 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
-
                     b.Property<bool>("HasCameraLightOrShutter")
                         .HasColumnType("boolean");
 
@@ -972,13 +976,6 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<bool>("ScreenNoticeEnabled")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("TimerPillOnPhones")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasDefaultValue("on");
-
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -987,6 +984,13 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<string>("TimeZoneOverrideId")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<string>("TimerPillOnPhones")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("on");
 
                     b.Property<DateTime?>("UpdateRequestedUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1048,6 +1052,85 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("DeviceAccounts");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.DeviceLocationSetting", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsMock")
+                        .HasColumnType("boolean");
+
+                    b.Property<double?>("LastAccuracyMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("LastAlertedIssue")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<int?>("LastBatteryPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("LastCharging")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("LastIsMock")
+                        .HasColumnType("boolean");
+
+                    b.Property<double?>("LastLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("LastLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("LastReceivedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastRecordedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double?>("LastSpeedMps")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("LocationServiceEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("LowBatteryAlerted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PermissionState")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("StatusUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeviceId");
+
+                    b.HasIndex("ChildId");
+
+                    b.HasIndex("FamilyId");
+
+                    b.ToTable("DeviceLocationSettings");
                 });
 
             modelBuilder.Entity("OpControl.Parental.Server.Data.DevicePowerCommand", b =>
@@ -1306,6 +1389,11 @@ namespace OpControl.Parental.Server.Data.Migrations
 
                     b.Property<int>("InstallLinkMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<int>("LocationHistoryDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
 
                     b.Property<string>("NoticeText")
                         .IsRequired()
@@ -1599,6 +1687,272 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.HasIndex("FamilyId", "ChildId", "UntilUtc");
 
                     b.ToTable("ItemBonuses");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.LocationCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AcceptedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CompletedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("LiveUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestedByName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("RequestedByParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ResultDetail")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("SentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId", "CreatedUtc");
+
+                    b.HasIndex("DeviceId", "Status", "ExpiresUtc");
+
+                    b.ToTable("LocationCommands");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.LocationPlace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AlertOnArrive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AlertOnLeave")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("CenterLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("CenterLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CreatedByParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("RadiusMeters")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId", "ChildId");
+
+                    b.ToTable("LocationPlaces");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.LocationPlaceEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AlertSent")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PlaceName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("ReceivedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "OccurredUtc");
+
+                    b.HasIndex("FamilyId", "ChildId", "OccurredUtc");
+
+                    b.ToTable("LocationPlaceEvents");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.LocationPlaceState", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CandidateCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CandidateKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Inside")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastPointRecordedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeviceId", "PlaceId");
+
+                    b.HasIndex("FamilyId");
+
+                    b.ToTable("LocationPlaceStates");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.LocationPoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("AccuracyMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("BatteryPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("Charging")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsMock")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("ReceivedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("RecordedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double?>("SpeedMps")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceivedUtc");
+
+                    b.HasIndex("DeviceId", "ClientId")
+                        .IsUnique();
+
+                    b.HasIndex("DeviceId", "RecordedUtc");
+
+                    b.HasIndex("FamilyId", "ChildId", "RecordedUtc");
+
+                    b.ToTable("LocationPoints");
                 });
 
             modelBuilder.Entity("OpControl.Parental.Server.Data.LockState", b =>
@@ -2239,6 +2593,11 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<bool>("Limits")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("Location")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("Luna")
                         .HasColumnType("boolean");
 
@@ -2684,6 +3043,14 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<string>("LatestVersion")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<string>("LocationMapStyleDarkUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("LocationMapStyleLightUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<bool>("NotifyNewVersion")
                         .HasColumnType("boolean");

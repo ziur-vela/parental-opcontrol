@@ -402,6 +402,7 @@ else
                 int.TryParse(detail, out var minutes) ? L["Activity.Tamper.Minutes", minutes] : LegacyClock(detail)),
             "uninstall-attempted" => (L["Activity.Tamper.Uninstall"], detail),
             "usage-sanity" => (L["Activity.Tamper.UsageSanity"], detail),
+            "location-permission-changed" => (L["Activity.Tamper.LocationPermission"], detail),
             _ => (L["Activity.ClientTampering"], detail)
         };
     }

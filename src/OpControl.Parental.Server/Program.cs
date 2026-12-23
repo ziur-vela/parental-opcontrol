@@ -229,6 +229,10 @@ builder.Services.AddSingleton<DeviceMetricsFocusService>();
 builder.Services.AddScoped<DeviceMetricsService>();
 builder.Services.AddScoped<DevicePowerService>();
 builder.Services.AddHostedService<DevicePowerSweeper>();
+builder.Services.AddSingleton<LocationRateLimiter>();
+builder.Services.AddScoped<LocationService>();
+builder.Services.AddHostedService<LocationRetentionService>();
+builder.Services.AddHostedService<LocationCommandSweeper>();
 builder.Services.AddHostedService<LockExpiryService>();
 builder.Services.AddHostedService<DeviceLockExpiryService>();
 builder.Services.AddHostedService<CategoryRefreshService>();
@@ -872,6 +876,40 @@ app.MapPost("/api/device/tamper", async (TamperEventRequest request, ClaimsPrinc
     if (device is null) return Results.Unauthorized();
     await rules.SyncTamperEventsAsync(device, request, ct);
     return Results.Ok(new { ok = true });
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
+app.MapPost("/api/device/location/points", async (LocationBatchRequest request, HttpContext context, ClaimsPrincipal user, ParentalDbContext db, LocationService location, LocationRateLimiter limiter, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    if (context.Request.ContentLength is { } length && length > 256 * 1024)
+        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    if (!limiter.TryAcquire(device.Id, DateTime.UtcNow))
+        return Results.Json(new { error = AppText.Get("Error.LocationRateLimit") }, statusCode: StatusCodes.Status429TooManyRequests);
+    try
+    {
+        var result = await location.ProcessBatchAsync(device, request, ct);
+        return Results.Ok(new { ok = true, accepted = result.Accepted, duplicates = result.Duplicates });
+    }
+    catch (LocationValidationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
+app.MapPost("/api/device/location/status", async (LocationStatusRequest request, ClaimsPrincipal user, ParentalDbContext db, LocationService location, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    try
+    {
+        await location.ProcessStatusAsync(device, request, ct);
+        return Results.Ok(new { ok = true });
+    }
+    catch (LocationValidationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
 }).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
 
 app.MapGet("/api/device/categories/{key}", async (string key, int? since, ClaimsPrincipal user, ParentalDbContext db, RuleService rules, CancellationToken ct) =>

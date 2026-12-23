@@ -44,6 +44,7 @@ public sealed record FamilyAccess(
         ParentPermissions.RemoteView => "Team.Perm.Remote",
         ParentPermissions.Messaging => "Team.Perm.Messages",
         ParentPermissions.Luna => "Team.Perm.Luna",
+        ParentPermissions.Location => "Team.Perm.Location",
         _ => "Team.AllPermissions"
     });
 

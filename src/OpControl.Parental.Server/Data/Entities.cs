@@ -485,6 +485,7 @@ public class FamilySettings
     public string NoticeText { get; set; } = "Parent's watching you";
     public bool AlertOnDeviceWarnings { get; set; }
     public string? TimeZoneId { get; set; }
+    public int LocationHistoryDays { get; set; } = 30;
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -598,6 +599,8 @@ public class ServerSettings
     public DateTime? SetupCompletedUtc { get; set; }
     public string? VapidPublicKey { get; set; }
     public string? VapidPrivateKeyProtected { get; set; }
+    public string? LocationMapStyleDarkUrl { get; set; }
+    public string? LocationMapStyleLightUrl { get; set; }
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -632,6 +635,7 @@ public class PushPreference
     public bool NewApp { get; set; }
     public bool Luna { get; set; } = true;
     public bool Other { get; set; } = true;
+    public bool Location { get; set; } = true;
     public bool RespectQuietHours { get; set; } = true;
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
@@ -646,6 +650,7 @@ public class AlertPreference
     public bool MutedOffline { get; set; }
     public bool MutedTampering { get; set; }
     public bool MutedChildMessage { get; set; }
+    public bool MutedLocation { get; set; }
     public int QuietStartMinutes { get; set; }
     public int QuietEndMinutes { get; set; }
     public bool DailyDigest { get; set; }
@@ -853,4 +858,117 @@ public class LunaGameResult
     public int Score { get; set; }
     public int DurationSeconds { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>One location fix uploaded by a phone. Coordinates are never logged.</summary>
+public class LocationPoint
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public Guid DeviceId { get; set; }
+    public string ClientId { get; set; } = "";
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public double AccuracyMeters { get; set; }
+    public double? SpeedMps { get; set; }
+    public int? BatteryPercent { get; set; }
+    public bool? Charging { get; set; }
+    public string Source { get; set; } = "unknown";
+    public bool IsMock { get; set; }
+    public DateTime RecordedUtc { get; set; }
+    public DateTime ReceivedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A named place for a child (Home, School...). Places are per child.</summary>
+public class LocationPlace
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public string Name { get; set; } = "";
+    public string Icon { get; set; } = "home";
+    public double CenterLatitude { get; set; }
+    public double CenterLongitude { get; set; }
+    public int RadiusMeters { get; set; } = 150;
+    public bool IsEnabled { get; set; } = true;
+    public bool AlertOnArrive { get; set; } = true;
+    public bool AlertOnLeave { get; set; } = true;
+    public Guid? CreatedByParentId { get; set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>An arrival or departure produced by the hysteresis detector.</summary>
+public class LocationPlaceEvent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public Guid DeviceId { get; set; }
+    public Guid PlaceId { get; set; }
+    public string PlaceName { get; set; } = "";
+    public string Kind { get; set; } = "arrived";
+    public DateTime OccurredUtc { get; set; }
+    public DateTime ReceivedUtc { get; set; } = DateTime.UtcNow;
+    public bool AlertSent { get; set; }
+}
+
+/// <summary>Per-device location settings plus the last known point/status.</summary>
+public class DeviceLocationSetting
+{
+    public Guid DeviceId { get; set; }
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public bool Enabled { get; set; } = true;
+    public string PermissionState { get; set; } = "unknown";
+    public bool LocationServiceEnabled { get; set; } = true;
+    public bool IsMock { get; set; }
+    public double? LastLatitude { get; set; }
+    public double? LastLongitude { get; set; }
+    public double? LastAccuracyMeters { get; set; }
+    public double? LastSpeedMps { get; set; }
+    public int? LastBatteryPercent { get; set; }
+    public bool? LastCharging { get; set; }
+    public string? LastSource { get; set; }
+    public bool? LastIsMock { get; set; }
+    public DateTime? LastRecordedUtc { get; set; }
+    public DateTime? LastReceivedUtc { get; set; }
+    public DateTime? StatusUtc { get; set; }
+    public bool LowBatteryAlerted { get; set; }
+    public string? LastAlertedIssue { get; set; }
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Hysteresis memory for a device/place pair.</summary>
+public class LocationPlaceState
+{
+    public Guid DeviceId { get; set; }
+    public Guid PlaceId { get; set; }
+    public Guid FamilyId { get; set; }
+    public bool Inside { get; set; }
+    public string? CandidateKind { get; set; }
+    public int CandidateCount { get; set; }
+    public DateTime? LastPointRecordedUtc { get; set; }
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A parent command to a phone (locate, live, ring) with an expiry.</summary>
+public class LocationCommand
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public Guid DeviceId { get; set; }
+    public string Kind { get; set; } = "";
+    public LocationCommandStatus Status { get; set; } = LocationCommandStatus.Pending;
+    public Guid? RequestedByParentId { get; set; }
+    public string RequestedByName { get; set; } = "";
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresUtc { get; set; }
+    public DateTime? SentUtc { get; set; }
+    public DateTime? AcceptedUtc { get; set; }
+    public DateTime? CompletedUtc { get; set; }
+    public string? ResultDetail { get; set; }
+    public DateTime? LiveUntilUtc { get; set; }
 }

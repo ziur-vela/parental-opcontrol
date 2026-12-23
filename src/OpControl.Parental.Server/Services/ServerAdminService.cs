@@ -102,6 +102,12 @@ public sealed class ServerAdminService
             await _db.Schedules.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.EnrollmentCodes.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.InstallLinks.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.LocationPoints.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.LocationPlaceEvents.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.LocationPlaceStates.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.LocationPlaces.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.DeviceLocationSettings.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.LocationCommands.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.DeviceAccounts.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.Devices.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.ScreenTimeLimits.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);

@@ -180,6 +180,7 @@ public sealed class AlertService
         preference.MutedOffline = dto.MutedOffline;
         preference.MutedTampering = dto.MutedTampering;
         preference.MutedChildMessage = dto.MutedChildMessage;
+        preference.MutedLocation = dto.MutedLocation;
         preference.QuietStartMinutes = Math.Clamp(dto.QuietStartMinutes, 0, 1439);
         preference.QuietEndMinutes = Math.Clamp(dto.QuietEndMinutes, 0, 1439);
         preference.DailyDigest = dto.DailyDigest;
@@ -190,7 +191,7 @@ public sealed class AlertService
 
     public static AlertPreferencesDto ToDto(AlertPreference p) =>
         new(p.MutedNewApp, p.MutedRepeatedBlock, p.MutedPinOverride, p.MutedLimit, p.MutedOffline, p.MutedTampering, p.MutedChildMessage,
-            p.QuietStartMinutes, p.QuietEndMinutes, p.DailyDigest, p.DigestHour);
+            p.QuietStartMinutes, p.QuietEndMinutes, p.DailyDigest, p.DigestHour, p.MutedLocation);
 
     public static bool IsMuted(AlertPreference p, string type) => type switch
     {
@@ -201,6 +202,7 @@ public sealed class AlertService
         "device-offline" or "device-online" => p.MutedOffline,
         "tampering" => p.MutedTampering,
         "child-message" => p.MutedChildMessage,
+        "location-arrived" or "location-left" or "location-off" or "location-permission" or "location-restored" or "location-low-battery" or "location-mock" => p.MutedLocation,
         _ => false
     };
 
