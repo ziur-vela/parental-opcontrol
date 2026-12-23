@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 using System.Text.RegularExpressions;
+using Xunit;
 
 namespace OpControl.Parental.Tests;
 
