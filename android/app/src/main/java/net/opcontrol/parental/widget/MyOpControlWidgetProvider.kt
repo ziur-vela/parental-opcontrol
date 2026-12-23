@@ -9,6 +9,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.os.Build
 import android.text.format.DateFormat
@@ -17,6 +18,8 @@ import android.view.View
 import android.widget.RemoteViews
 import net.opcontrol.parental.MainActivity
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.AppUsageEntry
+import net.opcontrol.parental.core.AppUsageVisibility
 import net.opcontrol.parental.core.HomeWidgetBuilder
 import net.opcontrol.parental.core.LunaEntrySource
 import net.opcontrol.parental.core.LunaThemes
@@ -83,17 +86,24 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                 val texts = AndroidWidgetTexts(localized)
                 val timeFormat = DateFormat.getTimeFormat(localized)
                 val thread = MessageRepository.thread.value
-                val unread = thread.filter {
-                    MessageRules.isParentMessage(it) && it.seenUtc == null && it.deleted != true
+                val parentMessages = thread.filter {
+                    MessageRules.isParentMessage(it) && it.deleted != true
                 }
+                val unread = parentMessages.filter { it.seenUtc == null }
                 val latestUnread = unread.lastOrNull()
-                val unreadMessage = latestUnread?.let { message ->
-                    HomeWidgetBuilder.UnreadMessage(
-                        sender = MessageTexts.sender(localized, message),
-                        body = MessageTexts.body(localized, message),
-                        createdUtc = message.createdUtc
-                    )
-                }
+                val latestParent = parentMessages.lastOrNull()
+                fun toWidgetMessage(message: net.opcontrol.parental.storage.ChildMessageDto?) =
+                    message?.let {
+                        HomeWidgetBuilder.UnreadMessage(
+                            sender = MessageTexts.sender(localized, it),
+                            body = MessageTexts.body(localized, it),
+                            createdUtc = it.createdUtc,
+                            id = it.id
+                        )
+                    }
+                val unreadMessage = toWidgetMessage(latestUnread)
+                val latestParentMessage = toWidgetMessage(latestParent)
+                val mostUsed = mostUsedApp(appContext, localized, state)
                 val connected = AppRepository.connection.value.state == ConnectionState.ONLINE
                 val content = HomeWidgetBuilder.build(
                     HomeWidgetBuilder.Input(
@@ -102,6 +112,8 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                         now = now,
                         connected = connected,
                         unreadMessage = unreadMessage,
+                        latestParentMessage = latestParentMessage,
+                        mostUsedApp = mostUsed,
                         unreadCount = unread.size,
                         texts = texts,
                         timeFormat = { instant -> timeFormat.format(Date.from(instant)) }
@@ -113,7 +125,8 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                             val mapped = mapOf(
                                 SizeF(166f, 166f) to buildViews(appContext, localized, theme, content, WidgetSize.SMALL, result?.isLocked == true),
                                 SizeF(358f, 112f) to buildViews(appContext, localized, theme, content, WidgetSize.ROW, result?.isLocked == true),
-                                SizeF(358f, 250f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true)
+                                SizeF(358f, 250f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true),
+                                SizeF(358f, 310f) to buildViews(appContext, localized, theme, content, WidgetSize.TALL, result?.isLocked == true)
                             )
                             manager.updateAppWidget(id, RemoteViews(mapped))
                         } else {
@@ -205,11 +218,12 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                     populateRow(views, localized, context, colors, content, locked)
                     views
                 }
-                WidgetSize.LARGE -> {
+                WidgetSize.LARGE, WidgetSize.TALL -> {
                     val layout = if (content.showLuna) R.layout.widget_my_opcontrol_large
                     else R.layout.widget_my_opcontrol_large_solo
                     val views = RemoteViews(context.packageName, layout)
-                    populateLarge(views, localized, context, colors, content, locked)
+                    val maxRows = if (size == WidgetSize.TALL) 3 else 2
+                    populateLarge(views, localized, context, colors, content, locked, maxRows)
                     views
                 }
             }
@@ -270,7 +284,8 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
             appContext: Context,
             colors: ThemeColors,
             content: WidgetContent,
-            locked: Boolean
+            locked: Boolean,
+            maxRows: Int
         ) {
             views.setInt(R.id.widget_root, "setBackgroundResource", colors.bgDrawable)
             views.setTextViewText(R.id.widget_label, content.label)
@@ -295,6 +310,7 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
 
             populateRow(views, 1, content.rows.getOrNull(0), colors)
             populateRow(views, 2, content.rows.getOrNull(1), colors)
+            populateRow(views, 3, if (maxRows >= 3) content.rows.getOrNull(2) else null, colors)
 
             views.setTextViewText(R.id.widget_message_text_button, content.messageButtonText)
             views.setTextColor(R.id.widget_message_text_button, 0xFF15103A.toInt())
@@ -320,16 +336,32 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
         }
 
         private fun populateRow(views: RemoteViews, index: Int, row: WidgetRowSpec?, colors: ThemeColors) {
-            val rowId = if (index == 1) R.id.widget_row1 else R.id.widget_row2
+            val rowId = when (index) {
+                1 -> R.id.widget_row1
+                2 -> R.id.widget_row2
+                else -> R.id.widget_row3
+            }
             if (row == null) {
                 views.setViewVisibility(rowId, View.GONE)
                 return
             }
             views.setViewVisibility(rowId, View.VISIBLE)
             views.setInt(rowId, "setBackgroundResource", colors.rowDrawable)
-            val iconId = if (index == 1) R.id.widget_row1_icon else R.id.widget_row2_icon
-            val textId = if (index == 1) R.id.widget_row1_text else R.id.widget_row2_text
-            val valueId = if (index == 1) R.id.widget_row1_value else R.id.widget_row2_value
+            val iconId = when (index) {
+                1 -> R.id.widget_row1_icon
+                2 -> R.id.widget_row2_icon
+                else -> R.id.widget_row3_icon
+            }
+            val textId = when (index) {
+                1 -> R.id.widget_row1_text
+                2 -> R.id.widget_row2_text
+                else -> R.id.widget_row3_text
+            }
+            val valueId = when (index) {
+                1 -> R.id.widget_row1_value
+                2 -> R.id.widget_row2_value
+                else -> R.id.widget_row3_value
+            }
             val iconRes = when (row.icon) {
                 WidgetRowIcon.LOCK -> R.drawable.ic_widget_lock
                 WidgetRowIcon.MESSAGE -> R.drawable.ic_widget_message
@@ -344,14 +376,14 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
         }
 
         private fun rowIconColor(row: WidgetRowSpec, colors: ThemeColors): Int = when (row.kind) {
-            WidgetRowKind.MESSAGE -> colors.messageIcon
-            WidgetRowKind.APP_LIMIT -> colors.appIcon
+            WidgetRowKind.MESSAGE, WidgetRowKind.LATEST_MESSAGE -> colors.messageIcon
+            WidgetRowKind.APP_LIMIT, WidgetRowKind.MOST_USED, WidgetRowKind.DAILY_RESET, WidgetRowKind.USAGE -> colors.appIcon
             WidgetRowKind.NEXT_LOCK, WidgetRowKind.ALERT -> colors.lockIcon
         }
 
         private fun chipStyle(content: WidgetContent, colors: ThemeColors): Pair<Int, Int> {
             return when (content.state) {
-                WidgetState.NORMAL, WidgetState.BONUS, WidgetState.NO_LIMIT ->
+                WidgetState.NORMAL, WidgetState.BONUS, WidgetState.UNLOCKED, WidgetState.NO_LIMIT ->
                     wrapChip(R.drawable.widget_chip_green, 0xFF15103A.toInt(), colors)
                 WidgetState.ABOUT_TO_LOCK ->
                     wrapChip(R.drawable.widget_chip_orange, 0xFF15103A.toInt(), colors)
@@ -395,6 +427,56 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
             } else {
                 views.setViewVisibility(badgeId, View.GONE)
             }
+        }
+
+        private fun mostUsedApp(
+            context: Context,
+            localized: Context,
+            state: net.opcontrol.parental.storage.DeviceStateDto?
+        ): HomeWidgetBuilder.MostUsedApp? {
+            val usage = state?.appUsage.orEmpty()
+            if (usage.isEmpty()) return null
+            val rules = state?.appRules.orEmpty()
+            val pm = localized.packageManager
+            val launcherPackages = try {
+                pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    PackageManager.MATCH_DEFAULT_ONLY
+                ).mapNotNull { it.activityInfo?.packageName }.toSet()
+            } catch (_: Exception) {
+                emptySet()
+            }
+            val ruleLabels = rules.mapNotNull { rule ->
+                rule.appIdentity?.takeIf { it.isNotBlank() }?.let { it to (rule.displayName ?: "") }
+            }.toMap()
+            val entries = usage.map {
+                AppUsageEntry(
+                    identity = it.identity.orEmpty(),
+                    displayName = it.displayName,
+                    usedTodaySeconds = it.usedTodaySeconds ?: 0,
+                    limitMinutes = it.limitMinutes,
+                    alwaysAllowed = it.alwaysAllowed == true
+                )
+            }
+            val visible = AppUsageVisibility.visibleUsages(
+                entries = entries,
+                launcherPackages = launcherPackages,
+                ownPackage = context.packageName,
+                ruleLabels = ruleLabels
+            ) { pkg ->
+                try {
+                    val info = pm.getApplicationInfo(pkg, 0)
+                    pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val best = visible.filter { it.usedTodaySeconds > 0 }
+                .maxByOrNull { it.usedTodaySeconds }
+                ?: return null
+            val name = best.displayName?.takeIf { it.isNotBlank() }
+                ?: best.identity.removePrefix("android:").ifBlank { best.identity }
+            return HomeWidgetBuilder.MostUsedApp(name, best.usedTodaySeconds)
         }
 
         private fun openAppIntent(context: Context, requestCode: Int): PendingIntent {
@@ -450,6 +532,8 @@ private class AndroidWidgetTexts(private val context: Context) : WidgetTexts {
             WidgetTextKey.NO_LIMIT -> R.string.kid_no_limit
             WidgetTextKey.NO_DATA -> R.string.widget_chip_no_data
             WidgetTextKey.UNLOCKED -> R.string.widget_chip_unlocked
+            WidgetTextKey.UNLOCKED_UNTIL -> R.string.widget_unlocked_until
+            WidgetTextKey.PARENTS_UNLOCKED -> R.string.widget_parents_unlocked
             WidgetTextKey.LOCKED -> R.string.widget_chip_locked
             WidgetTextKey.ALMOST_OUT -> R.string.widget_chip_almost_out
             WidgetTextKey.BONUS_CHIP -> R.string.widget_chip_bonus
@@ -463,11 +547,13 @@ private class AndroidWidgetTexts(private val context: Context) : WidgetTexts {
             WidgetTextKey.NEXT_LOCK -> R.string.widget_next_lock
             WidgetTextKey.DAILY_LIMIT -> R.string.widget_daily_limit
             WidgetTextKey.DAILY_LIMIT_AT -> R.string.widget_daily_limit_at
+            WidgetTextKey.DAILY_LIMIT_RESETS -> R.string.widget_daily_limit_resets
             WidgetTextKey.UNLOCKS_AGAIN -> R.string.widget_unlocks_again
             WidgetTextKey.UNLOCK_TIME -> R.string.widget_unlock_time
             WidgetTextKey.UNTIL -> R.string.widget_until
             WidgetTextKey.MESSAGE_ROW -> R.string.widget_message_row
             WidgetTextKey.APP_LIMIT -> R.string.widget_app_limit
+            WidgetTextKey.MOST_USED -> R.string.widget_most_used
             WidgetTextKey.MINUTES_LEFT -> R.string.widget_minutes_left
             WidgetTextKey.LOCKED_BY -> R.string.widget_locked_by
             WidgetTextKey.LOCKED_GENERIC -> R.string.widget_locked

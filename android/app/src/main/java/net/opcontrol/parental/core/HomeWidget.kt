@@ -9,11 +9,11 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToInt
 
-enum class WidgetState { NORMAL, BONUS, ABOUT_TO_LOCK, LOCKED, NO_LIMIT, NO_DATA }
+enum class WidgetState { NORMAL, BONUS, ABOUT_TO_LOCK, LOCKED, UNLOCKED, NO_LIMIT, NO_DATA }
 
-enum class WidgetSize { LARGE, ROW, SMALL }
+enum class WidgetSize { LARGE, TALL, ROW, SMALL }
 
-enum class WidgetRowKind { ALERT, MESSAGE, APP_LIMIT, NEXT_LOCK }
+enum class WidgetRowKind { ALERT, MESSAGE, APP_LIMIT, NEXT_LOCK, LATEST_MESSAGE, MOST_USED, DAILY_RESET, USAGE }
 
 enum class WidgetRowIcon { LOCK, MESSAGE, APP, CLOCK }
 
@@ -26,6 +26,8 @@ enum class WidgetTextKey {
     NO_LIMIT,
     NO_DATA,
     UNLOCKED,
+    UNLOCKED_UNTIL,
+    PARENTS_UNLOCKED,
     LOCKED,
     ALMOST_OUT,
     BONUS_CHIP,
@@ -39,11 +41,13 @@ enum class WidgetTextKey {
     NEXT_LOCK,
     DAILY_LIMIT,
     DAILY_LIMIT_AT,
+    DAILY_LIMIT_RESETS,
     UNLOCKS_AGAIN,
     UNLOCK_TIME,
     UNTIL,
     MESSAGE_ROW,
     APP_LIMIT,
+    MOST_USED,
     MINUTES_LEFT,
     LOCKED_BY,
     LOCKED_GENERIC,
@@ -84,8 +88,17 @@ data class WidgetContent(
 
 object HomeWidgetBuilder {
     const val ABOUT_TO_LOCK_SECONDS = 15 * 60
+    const val TALL_HEIGHT_DP = 300
+    const val MAX_ROWS = 3
 
-    data class UnreadMessage(val sender: String, val body: String, val createdUtc: String?)
+    data class UnreadMessage(
+        val sender: String,
+        val body: String,
+        val createdUtc: String?,
+        val id: String? = null
+    )
+
+    data class MostUsedApp(val name: String, val usedTodaySeconds: Int)
 
     data class Input(
         val state: DeviceStateDto?,
@@ -93,6 +106,8 @@ object HomeWidgetBuilder {
         val now: Instant,
         val connected: Boolean = true,
         val unreadMessage: UnreadMessage? = null,
+        val latestParentMessage: UnreadMessage? = null,
+        val mostUsedApp: MostUsedApp? = null,
         val unreadCount: Int = 0,
         val texts: WidgetTexts,
         val timeFormat: (Instant) -> String? = { null }
@@ -102,6 +117,7 @@ object HomeWidgetBuilder {
         if (widthDp <= 0 || heightDp <= 0) return WidgetSize.LARGE
         if (widthDp <= 220 && heightDp <= 220) return WidgetSize.SMALL
         if (heightDp < 180) return WidgetSize.ROW
+        if (heightDp >= TALL_HEIGHT_DP) return WidgetSize.TALL
         return WidgetSize.LARGE
     }
 
@@ -160,8 +176,11 @@ object HomeWidgetBuilder {
         val parent = state?.parentDisplayName?.takeIf { it.isNotBlank() }
             ?: texts.get(WidgetTextKey.YOUR_PARENTS)
         val unreadRow = buildMessageRow(input)
+        val latestParentRow = buildLatestParentRow(input)
         val appRow = buildAppLimitRow(state, texts)
         val nextRow = buildNextLockRow(result, input)
+        val mostUsedRow = buildMostUsedRow(input)
+        val dailyResetRow = buildDailyResetRow(state, now, input, texts)
         val lockedReason = lockedReasonText(result, state, texts)
         val unlockInstant = if (locked) {
             result?.endsUtc ?: TimeUtils.parseServerInstant(state?.deviceLockUntilUtc)
@@ -187,9 +206,8 @@ object HomeWidgetBuilder {
                 texts.get(WidgetTextKey.LOCKS_WHEN_BONUS_ENDS),
                 untilText
             )
-            val rows = pickRows(
-                listOfNotNull(alert, unreadRow, appRow, nextRow),
-                texts
+            val rows = selectRows(
+                listOfNotNull(alert, unreadRow, appRow, nextRow, latestParentRow, mostUsedRow, dailyResetRow)
             )
             return WidgetContent(
                 state = WidgetState.BONUS,
@@ -216,9 +234,8 @@ object HomeWidgetBuilder {
             val alert = if (unlockText != null) {
                 WidgetRowSpec(WidgetRowKind.ALERT, WidgetRowIcon.LOCK, texts.get(WidgetTextKey.UNLOCKS_AGAIN), unlockText)
             } else null
-            val rows = pickRows(
-                listOfNotNull(alert, unreadRow, appRow, nextRow),
-                texts
+            val rows = selectRows(
+                listOfNotNull(alert, unreadRow, appRow, nextRow, latestParentRow, mostUsedRow, dailyResetRow)
             )
             return WidgetContent(
                 state = WidgetState.LOCKED,
@@ -233,6 +250,42 @@ object HomeWidgetBuilder {
                 showLuna = false,
                 smallLine1 = texts.get(WidgetTextKey.LOCKED),
                 smallLine2 = unlockText ?: lockedReason,
+                messageButtonText = messageButtonText,
+                lunaButtonText = lunaButtonText
+            )
+        }
+
+        val overrideEnd = result?.activeOverrideEndUtc
+        val unlockActive = !locked && result?.activeOverride == LockOverrideKind.UNLOCK &&
+            (overrideEnd == null || overrideEnd.isAfter(now))
+        if (unlockActive) {
+            val endText = overrideEnd?.let { formatInstant(input, it) }?.takeIf { it.isNotEmpty() }
+            val progress = if (dailyEnabled && limitSeconds > 0) 100 else null
+            val usedRow = if (dailyEnabled) {
+                WidgetRowSpec(
+                    WidgetRowKind.USAGE,
+                    WidgetRowIcon.CLOCK,
+                    texts.get(WidgetTextKey.USED_OF, usedText, limitText),
+                    null
+                )
+            } else null
+            val rows = selectRows(
+                listOfNotNull(unreadRow, appRow, nextRow, usedRow, latestParentRow, mostUsedRow, dailyResetRow)
+            )
+            val unlockedTitle = texts.get(WidgetTextKey.UNLOCKED_UNTIL)
+            return WidgetContent(
+                state = WidgetState.UNLOCKED,
+                label = unlockedTitle,
+                timeText = endText ?: texts.get(WidgetTextKey.UNLOCKED),
+                chipText = texts.get(WidgetTextKey.UNLOCKED),
+                progressPercent = progress,
+                progressColor = WidgetProgressColor.GREEN,
+                subText = texts.get(WidgetTextKey.PARENTS_UNLOCKED),
+                rows = rows,
+                unreadCount = input.unreadCount,
+                showLuna = showLuna,
+                smallLine1 = unlockedTitle,
+                smallLine2 = endText ?: texts.get(WidgetTextKey.UNLOCKED),
                 messageButtonText = messageButtonText,
                 lunaButtonText = lunaButtonText
             )
@@ -274,9 +327,16 @@ object HomeWidgetBuilder {
             } else {
                 alert.text
             }
-            val rows = pickRows(
-                listOfNotNull(alert, unreadRow, appRow, if (!dailyKind) null else nextRow),
-                texts
+            val rows = selectRows(
+                listOfNotNull(
+                    alert,
+                    unreadRow,
+                    appRow,
+                    if (!dailyKind) null else nextRow,
+                    latestParentRow,
+                    mostUsedRow,
+                    dailyResetRow
+                )
             )
             return WidgetContent(
                 state = WidgetState.ABOUT_TO_LOCK,
@@ -303,7 +363,9 @@ object HomeWidgetBuilder {
         }
         if (leftSeconds == null) {
             val sub = if (usedSeconds > 0) texts.get(WidgetTextKey.USED_NO_LIMIT, usedText) else ""
-            val rows = pickRows(listOfNotNull(unreadRow, appRow, nextRow), texts)
+            val rows = selectRows(
+                listOfNotNull(unreadRow, appRow, nextRow, latestParentRow, mostUsedRow, dailyResetRow)
+            )
             val small2 = smallNextLockText(input, result)
             return WidgetContent(
                 state = WidgetState.NO_LIMIT,
@@ -327,7 +389,9 @@ object HomeWidgetBuilder {
             ((usedSeconds.toFloat() / limitSeconds) * 100f).roundToInt().coerceIn(0, 100)
         } else null
         val sub = if (dailyEnabled) texts.get(WidgetTextKey.USED_OF, usedText, limitText) else ""
-        val rows = pickRows(listOfNotNull(unreadRow, appRow, nextRow), texts)
+        val rows = selectRows(
+            listOfNotNull(unreadRow, appRow, nextRow, latestParentRow, mostUsedRow, dailyResetRow)
+        )
         return WidgetContent(
             state = WidgetState.NORMAL,
             label = texts.get(WidgetTextKey.TIME_LEFT_TODAY),
@@ -346,8 +410,28 @@ object HomeWidgetBuilder {
         )
     }
 
-    private fun pickRows(candidates: List<WidgetRowSpec>, texts: WidgetTexts): List<WidgetRowSpec> =
-        candidates.take(2)
+    /**
+     * Keeps the priority order, removes repeated information (same text/value, or a next-lock
+     * row with the same time as the alert row) and returns at most three rows.
+     */
+    private fun selectRows(candidates: List<WidgetRowSpec>): List<WidgetRowSpec> {
+        val out = mutableListOf<WidgetRowSpec>()
+        val seen = mutableSetOf<String>()
+        var alertValue: String? = null
+        for (row in candidates) {
+            if (row.text.isBlank() && row.value.isNullOrBlank()) continue
+            val value = row.value?.trim().orEmpty()
+            if (row.kind == WidgetRowKind.NEXT_LOCK && alertValue != null && value.isNotEmpty() && value == alertValue) {
+                continue
+            }
+            val signature = "${row.text.trim().lowercase()}|${value.lowercase()}"
+            if (!seen.add(signature)) continue
+            if (row.kind == WidgetRowKind.ALERT) alertValue = value
+            out.add(row)
+            if (out.size >= MAX_ROWS) break
+        }
+        return out
+    }
 
     private fun buildMessageRow(input: Input): WidgetRowSpec? {
         val message = input.unreadMessage ?: return null
@@ -356,6 +440,22 @@ object HomeWidgetBuilder {
         val text = texts.get(WidgetTextKey.MESSAGE_ROW, message.sender, message.body)
         val value = TimeUtils.parseServerInstant(message.createdUtc)?.let { formatInstant(input, it) }
         return WidgetRowSpec(WidgetRowKind.MESSAGE, WidgetRowIcon.MESSAGE, text, value)
+    }
+
+    private fun buildLatestParentRow(input: Input): WidgetRowSpec? {
+        val message = input.latestParentMessage ?: return null
+        if (sameMessage(message, input.unreadMessage)) return null
+        if (message.sender.isBlank() && message.body.isBlank()) return null
+        val texts = input.texts
+        val text = texts.get(WidgetTextKey.MESSAGE_ROW, message.sender, message.body)
+        val value = TimeUtils.parseServerInstant(message.createdUtc)?.let { formatInstant(input, it) }
+        return WidgetRowSpec(WidgetRowKind.LATEST_MESSAGE, WidgetRowIcon.MESSAGE, text, value)
+    }
+
+    private fun sameMessage(a: UnreadMessage, b: UnreadMessage?): Boolean {
+        if (b == null) return false
+        if (a.id != null && b.id != null) return a.id == b.id
+        return a.sender == b.sender && a.body == b.body && a.createdUtc == b.createdUtc
     }
 
     private fun buildAppLimitRow(state: DeviceStateDto?, texts: WidgetTexts): WidgetRowSpec? {
@@ -393,6 +493,35 @@ object HomeWidgetBuilder {
             WidgetRowIcon.CLOCK,
             text,
             formatInstant(input, lockAt)
+        )
+    }
+
+    private fun buildMostUsedRow(input: Input): WidgetRowSpec? {
+        val app = input.mostUsedApp ?: return null
+        if (app.name.isBlank() || app.usedTodaySeconds <= 0) return null
+        return WidgetRowSpec(
+            WidgetRowKind.MOST_USED,
+            WidgetRowIcon.APP,
+            input.texts.get(WidgetTextKey.MOST_USED, app.name),
+            duration(app.usedTodaySeconds)
+        )
+    }
+
+    private fun buildDailyResetRow(
+        state: DeviceStateDto?,
+        now: Instant,
+        input: Input,
+        texts: WidgetTexts
+    ): WidgetRowSpec? {
+        val daily = state?.dailyLimit ?: return null
+        if (daily.enabled != true) return null
+        val dayEnd = TimeUtils.parseServerInstant(daily.dayEndUtc) ?: return null
+        if (!dayEnd.isAfter(now)) return null
+        return WidgetRowSpec(
+            WidgetRowKind.DAILY_RESET,
+            WidgetRowIcon.CLOCK,
+            texts.get(WidgetTextKey.DAILY_LIMIT_RESETS),
+            formatInstant(input, dayEnd)
         )
     }
 

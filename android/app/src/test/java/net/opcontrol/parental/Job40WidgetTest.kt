@@ -41,6 +41,8 @@ class Job40WidgetTest {
             WidgetTextKey.NO_LIMIT to "No limit",
             WidgetTextKey.NO_DATA to "No data",
             WidgetTextKey.UNLOCKED to "Unlocked",
+            WidgetTextKey.UNLOCKED_UNTIL to "Unlocked until",
+            WidgetTextKey.PARENTS_UNLOCKED to "Your parents unlocked this phone",
             WidgetTextKey.LOCKED to "Locked",
             WidgetTextKey.ALMOST_OUT to "Almost out",
             WidgetTextKey.BONUS_CHIP to "Bonus +%1\$d",
@@ -54,11 +56,13 @@ class Job40WidgetTest {
             WidgetTextKey.NEXT_LOCK to "Next lock",
             WidgetTextKey.DAILY_LIMIT to "Daily limit",
             WidgetTextKey.DAILY_LIMIT_AT to "at %1\$s",
+            WidgetTextKey.DAILY_LIMIT_RESETS to "Daily limit resets at",
             WidgetTextKey.UNLOCKS_AGAIN to "Unlocks again",
             WidgetTextKey.UNLOCK_TIME to "Unlocks at %1\$s",
             WidgetTextKey.UNTIL to "until %1\$s",
             WidgetTextKey.MESSAGE_ROW to "%1\$s: %2\$s",
             WidgetTextKey.APP_LIMIT to "%1\$s limit",
+            WidgetTextKey.MOST_USED to "Most used: %1\$s",
             WidgetTextKey.MINUTES_LEFT to "%1\$s left",
             WidgetTextKey.LOCKED_BY to "Locked by %1\$s",
             WidgetTextKey.LOCKED_GENERIC to "Locked",
@@ -153,6 +157,9 @@ class Job40WidgetTest {
         assertEquals(WidgetSize.ROW, HomeWidgetBuilder.selectSize(358, 170))
         assertEquals(WidgetSize.SMALL, HomeWidgetBuilder.selectSize(166, 166))
         assertEquals(WidgetSize.SMALL, HomeWidgetBuilder.selectSize(110, 110))
+        assertEquals(WidgetSize.TALL, HomeWidgetBuilder.selectSize(415, 312))
+        assertEquals(WidgetSize.TALL, HomeWidgetBuilder.selectSize(358, 300))
+        assertEquals(WidgetSize.LARGE, HomeWidgetBuilder.selectSize(358, 290))
     }
 
     @Test
@@ -183,12 +190,15 @@ class Job40WidgetTest {
         assertEquals(67, content.progressPercent)
         assertEquals(WidgetProgressColor.GOLD, content.progressColor)
         assertEquals("Used 2h 40m of 4h", content.subText)
-        assertEquals(2, content.rows.size)
+        assertEquals(3, content.rows.size)
         assertEquals(WidgetRowKind.MESSAGE, content.rows[0].kind)
         assertEquals("Mom: Dinner's ready!", content.rows[0].text)
         assertEquals(WidgetRowKind.APP_LIMIT, content.rows[1].kind)
         assertEquals("YouTube limit", content.rows[1].text)
         assertEquals("12m left", content.rows[1].value)
+        assertEquals(WidgetRowKind.NEXT_LOCK, content.rows[2].kind)
+        assertEquals("Next lock: Bedtime", content.rows[2].text)
+        assertEquals("21:00", content.rows[2].value)
         assertTrue(content.showLuna)
         assertEquals(1, content.unreadCount)
     }
@@ -208,10 +218,12 @@ class Job40WidgetTest {
             hasPill = true
         )
         val content = build(state, lock)
-        assertEquals(1, content.rows.size)
+        assertEquals(2, content.rows.size)
         assertEquals(WidgetRowKind.NEXT_LOCK, content.rows[0].kind)
         assertEquals("Next lock: Bedtime", content.rows[0].text)
         assertEquals("21:00", content.rows[0].value)
+        assertEquals(WidgetRowKind.DAILY_RESET, content.rows[1].kind)
+        assertEquals("Daily limit resets at", content.rows[1].text)
     }
 
     @Test
@@ -359,10 +371,11 @@ class Job40WidgetTest {
         )
         val lock = result(limitRemainingSeconds = 4800, limitMinutes = 240, hasPill = true)
         val content = build(state, lock)
-        assertEquals(1, content.rows.size)
+        assertEquals(2, content.rows.size)
         assertEquals(WidgetRowKind.APP_LIMIT, content.rows[0].kind)
         assertEquals("ShortApp limit", content.rows[0].text)
         assertEquals("9m left", content.rows[0].value)
+        assertEquals(WidgetRowKind.DAILY_RESET, content.rows[1].kind)
 
         val onlyLong = state.copy(
             appUsage = listOf(
@@ -370,6 +383,6 @@ class Job40WidgetTest {
             )
         )
         val none = build(onlyLong, lock)
-        assertTrue(none.rows.isEmpty())
+        assertTrue(none.rows.none { it.kind == WidgetRowKind.APP_LIMIT })
     }
 }

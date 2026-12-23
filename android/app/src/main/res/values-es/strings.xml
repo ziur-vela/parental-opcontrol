@@ -437,4 +437,15 @@
     <string name="widget_left_today_short">restante hoy</string>
     <string name="widget_message_parents">Escribir a mis papás</string>
     <string name="widget_luna_chat">Luna Chat</string>
+
+    <string name="widget_unlocked_until">Desbloqueado hasta</string>
+    <string name="widget_parents_unlocked">Tus papás desbloquearon este teléfono</string>
+    <string name="widget_most_used">Más usada: %1$s</string>
+    <string name="widget_daily_limit_resets">El límite diario se reinicia a las</string>
+    <string name="kid_time_unlocked_until">Desbloqueado hasta</string>
+    <string name="kid_parents_unlocked">Tus papás desbloquearon este teléfono</string>
+    <string name="pill_bonus_left">Extra restante</string>
+    <string name="pill_unlocked_until_label">Desbloqueado hasta</string>
+    <string name="kid_tray_unlocked_until">DESBLOQUEADO HASTA LAS · %1$s</string>
+    <string name="kid_tray_unlocked">DESBLOQUEADO</string>
 </resources>
