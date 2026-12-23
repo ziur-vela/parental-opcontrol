@@ -1752,6 +1752,14 @@ app.MapPost("/api/remote/sessions", async (RemoteSessionCreateRequest request, H
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization().RequireRateLimiting("remote");
 
+app.MapPost("/api/remote/sessions/{sessionId:guid}/camera", async (Guid sessionId, RemoteCameraFacingRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, RemoteSessionService remote, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.RemoteView, ct);
+    var ok = await remote.SwitchCameraAsync(sessionId, family.FamilyId, request.Facing, ct);
+    return ok ? Results.Ok(new { ok = true }) : Results.NotFound();
+}).RequireAuthorization().RequireRateLimiting("remote");
+
 app.MapPost("/api/remote/sessions/{sessionId:guid}/stop", async (Guid sessionId, HttpContext context, IAntiforgery antiforgery, FamilyScope family, RemoteSessionService remote, CancellationToken ct) =>
 {
     await antiforgery.ValidateRequestAsync(context);
@@ -1884,4 +1892,6 @@ public sealed record ServerSmtpRequest(string? Host, int Port, bool UseSsl, stri
 public sealed record DeviceTimeZoneRequest(string? TimeZoneId);
 public sealed record DeviceNoticeRequest(bool ScreenNotice, bool CameraNotice, bool HasCameraLightOrShutter);
 public sealed record RemoteSessionCreateRequest(Guid DeviceId, RemoteSessionKind Kind, string? Facing = null);
+
+public sealed record RemoteCameraFacingRequest(string? Facing);
 public sealed record CameraConsentAcceptRequest(bool Accepted, int Version);

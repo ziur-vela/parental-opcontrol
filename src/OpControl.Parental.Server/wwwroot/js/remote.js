@@ -126,6 +126,18 @@
             socket.onerror = () => setStatus(statusId, (window.ocpStrings && window.ocpStrings.connectionError) || 'Connection error.');
             return true;
         },
+        async switchCamera(facing) {
+            if (!sessionId || currentKind !== 1) return false;
+            try {
+                const response = await fetch('/api/remote/sessions/' + sessionId + '/camera', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': window.ocpAntiforgeryToken ? window.ocpAntiforgeryToken() : '' },
+                    body: JSON.stringify({ facing: facing || 'front' })
+                });
+                return response.ok;
+            } catch { return false; }
+        },
         stop(sendStop, keepalive) {
             stopHeartbeat();
             if (sendStop !== false && sessionId) {

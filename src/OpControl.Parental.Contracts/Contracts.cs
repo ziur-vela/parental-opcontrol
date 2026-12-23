@@ -505,6 +505,7 @@ public static class DeviceHubMethods
     public const string UpdateRequested = "UpdateRequested";
     public const string RemoteSessionRequested = "RemoteSessionRequested";
     public const string RemoteSessionStopped = "RemoteSessionStopped";
+    public const string RemoteCameraSwitch = "RemoteCameraSwitch";
     public const string MessageReceived = "MessageReceived";
     public const string MessageStatusChanged = "MessageStatusChanged";
     public const string MetricsModeChanged = "MetricsModeChanged";
@@ -793,3 +794,5 @@ public sealed record RemoteSessionCreatedDto(
     DateTime ExpiresUtc);
 
 public sealed record RemoteSessionStopRequest(Guid SessionId);
+
+public sealed record RemoteCameraSwitchRequest(Guid SessionId, string CameraFacing);

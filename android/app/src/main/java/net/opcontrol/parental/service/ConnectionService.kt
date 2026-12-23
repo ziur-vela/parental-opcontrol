@@ -63,6 +63,7 @@ import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.LocationCommandDto
 import net.opcontrol.parental.storage.LocationCommandResultDto
 import net.opcontrol.parental.storage.LocationStore
+import net.opcontrol.parental.storage.RemoteCameraSwitchDto
 import net.opcontrol.parental.storage.RemoteSessionRequestDto
 import net.opcontrol.parental.storage.RemoteSessionStopRequestDto
 import net.opcontrol.parental.storage.TamperEventDto
@@ -582,6 +583,13 @@ class ConnectionService : Service() {
                 }
             }
         }, RemoteSessionStopRequestDto::class.java)
+        hub.on(DeviceHubMethods.RemoteCameraSwitch, { request: RemoteCameraSwitchDto ->
+            try {
+                RemoteSessionManager.switchCamera(applicationContext, request)
+            } catch (ex: Exception) {
+                Log.w(TAG, "RemoteCameraSwitch handling failed", ex)
+            }
+        }, RemoteCameraSwitchDto::class.java)
         hub.on(DeviceHubMethods.UpdateRequested, { info: UpdateInfoDto ->
             scope.launch {
                 try {

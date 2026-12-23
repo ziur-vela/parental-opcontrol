@@ -36,6 +36,7 @@ import net.opcontrol.parental.core.RemoteProtectedFramePolicy
 import net.opcontrol.parental.core.RemoteScreenBackoff
 import net.opcontrol.parental.core.RemoteViewPolicy
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.RemoteCameraSwitchDto
 import net.opcontrol.parental.storage.RemoteSessionCodec
 import net.opcontrol.parental.storage.RemoteSessionRequestDto
 import net.opcontrol.parental.ui.AppLanguage
@@ -79,7 +80,7 @@ object RemoteSessionManager {
         val kind: RemoteCaptureKind,
         val showNotice: Boolean,
         val noticeText: String?,
-        val facing: String,
+        @Volatile var facing: String,
         val metered: Boolean,
         val settings: RemoteFrameSettings
     ) {
@@ -96,6 +97,7 @@ object RemoteSessionManager {
         @Volatile var cameraLaunchedMs: Long = 0L
         @Volatile var cameraActivity: Activity? = null
         @Volatile var camera: RemoteCameraCapture? = null
+        @Volatile var facingGeneration: Int = 0
     }
 
     fun handleRequested(context: Context, request: RemoteSessionRequestDto) {
@@ -138,6 +140,34 @@ object RemoteSessionManager {
         val session = synchronized(lock) { current } ?: return
         if (sessionId != null && session.sessionId != sessionId) return
         finish(session, null)
+    }
+
+    /** Switch the lens during an active camera session without stopping the session. */
+    fun switchCamera(context: Context, request: RemoteCameraSwitchDto) {
+        val session = synchronized(lock) { current } ?: return
+        val requestedSession = request.sessionId?.trim()?.takeIf { it.isNotEmpty() }
+        if (requestedSession != null && requestedSession != session.sessionId) return
+        if (session.kind != RemoteCaptureKind.CAMERA || session.stopped) return
+        val facing = RemoteViewPolicy.normalizeFacing(request.cameraFacing)
+        val generation = session.facingGeneration + 1
+        session.facingGeneration = generation
+        session.facing = facing
+        val previous = session.camera
+        session.camera = null
+        try { previous?.close() } catch (_: Exception) { }
+        session.lastCameraFrameMs = 0L
+        if (session.cameraActivity == null) return
+        scope.launch {
+            delay(350)
+            if (session.stopped || session.facingGeneration != generation) return@launch
+            if (synchronized(lock) { current !== session }) return@launch
+            if (session.camera != null) return@launch
+            guardReason(session)?.let {
+                finish(session, statusFor(session, it))
+                return@launch
+            }
+            startCameraCapture(session)
+        }
     }
 
     fun stopAll() {
@@ -289,8 +319,12 @@ object RemoteSessionManager {
             finish(session, statusFor(session, it))
             return
         }
+        startCameraCapture(session)
+    }
+
+    private fun startCameraCapture(session: ActiveSession) {
         val capture = RemoteCameraCapture(
-            context = activity.applicationContext,
+            context = session.context,
             facing = session.facing,
             onFrame = { jpeg -> onCameraJpeg(session, jpeg) },
             onError = { error -> onCameraError(session, error) }

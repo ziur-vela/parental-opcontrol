@@ -129,6 +129,7 @@
     private string? _pendingDeviceId;
     private string _activeLabel = "";
     private string _cameraFacing = "front";
+    private RemoteSessionKind? _activeKind;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
@@ -168,6 +169,7 @@
         try
         {
             _active = true;
+            _activeKind = kind;
             _activeLabel = $"{device.Name} · {(kind == RemoteSessionKind.Camera ? L["Remote.Camera"] : L["Remote.Screen"])}";
             StateHasChanged();
             await Task.Delay(120);
@@ -177,7 +179,7 @@
                 return;
             }
             var started = await JS.InvokeAsync<bool>("ocpRemote.start", device.DeviceId.ToString(), (int)kind, "remote-canvas", "remote-status", _cameraFacing);
-            if (!started) _active = false;
+            if (!started) { _active = false; _activeKind = null; }
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _starting = false; }
@@ -210,15 +212,20 @@
         _consentError = null;
     }
 
-    private void ToggleCameraFacing()
+    private async Task ToggleCameraFacing()
     {
         _cameraFacing = _cameraFacing == "front" ? "back" : "front";
+        if (_active && _activeKind == RemoteSessionKind.Camera)
+        {
+            try { await JS.InvokeAsync<bool>("ocpRemote.switchCamera", _cameraFacing); } catch { }
+        }
     }
 
     private async Task StopAsync()
     {
         try { await JS.InvokeVoidAsync("ocpRemote.stop", true); } catch { }
         _active = false;
+        _activeKind = null;
         _activeLabel = "";
     }
 
@@ -236,6 +243,7 @@
     {
         try { await JS.InvokeVoidAsync("ocpRemote.stop", true, false); } catch { }
         _active = false;
+        _activeKind = null;
     }
 
     public void Dispose()

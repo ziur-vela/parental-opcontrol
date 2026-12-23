@@ -25,6 +25,11 @@ data class RemoteSessionStopRequestDto(
     val sessionId: String? = null
 )
 
+data class RemoteCameraSwitchDto(
+    val sessionId: String? = null,
+    val cameraFacing: String? = null
+)
+
 object RemoteSessionCodec {
     private val gson = Gson()
 

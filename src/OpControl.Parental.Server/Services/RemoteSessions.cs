@@ -94,6 +94,20 @@ public sealed class RemoteSessionService
         await EndAsync(sessionId, reason, ct);
     }
 
+    public async Task<bool> SwitchCameraAsync(Guid sessionId, Guid familyId, string? facing, CancellationToken ct = default)
+    {
+        var session = await _db.RemoteSessions.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == sessionId && s.FamilyId == familyId, ct);
+        if (session is null || session.Kind != RemoteSessionKind.Camera || session.Status == RemoteSessionStatus.Ended)
+            return false;
+        if (!_registry.Contains(sessionId)) return false;
+        var cameraFacing = string.Equals(facing?.Trim(), "back", StringComparison.OrdinalIgnoreCase) ? "back" : "front";
+        await _hub.Clients.Group(DeviceGroups.Device(session.DeviceId)).SendAsync(
+            DeviceHubMethods.RemoteCameraSwitch, new RemoteCameraSwitchRequest(sessionId, cameraFacing), ct);
+        _logger.LogInformation("Remote camera for session {SessionId} switching to {Facing}", sessionId, cameraFacing);
+        return true;
+    }
+
     public async Task MarkStartedAsync(Guid sessionId, CancellationToken ct = default)
     {
         var session = await _db.RemoteSessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct);

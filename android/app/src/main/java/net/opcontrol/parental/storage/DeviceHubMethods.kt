@@ -12,6 +12,7 @@ object DeviceHubMethods {
     const val ReportLocationCommandResult = "ReportLocationCommandResult"
     const val RemoteSessionRequested = "RemoteSessionRequested"
     const val RemoteSessionStopped = "RemoteSessionStopped"
+    const val RemoteCameraSwitch = "RemoteCameraSwitch"
     const val UpdateRequested = "UpdateRequested"
     const val MetricsModeChanged = "MetricsModeChanged"
     const val ReportMetrics = "ReportMetrics"
