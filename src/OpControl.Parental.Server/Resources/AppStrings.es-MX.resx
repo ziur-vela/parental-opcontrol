@@ -1579,6 +1579,13 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.Battery" xml:space="preserve"><value>Batería</value></data>
   <data name="Devices.Uptime" xml:space="preserve"><value>Tiempo encendido</value></data>
   <data name="Devices.Temperature" xml:space="preserve"><value>Temperatura</value></data>
+  <data name="Devices.TempSourceProcessor" xml:space="preserve"><value>Procesador</value></data>
+  <data name="Devices.TempSourceSystem" xml:space="preserve"><value>Sistema</value></data>
+  <data name="Devices.TempSourceBattery" xml:space="preserve"><value>Batería</value></data>
+  <data name="Devices.TempSourceDisk" xml:space="preserve"><value>Disco</value></data>
+  <data name="Devices.TemperatureUnavailable" xml:space="preserve"><value>No disponible en este dispositivo</value></data>
+  <data name="Devices.TemperatureHot" xml:space="preserve"><value>Caliente</value></data>
+  <data name="Devices.GpuUsage" xml:space="preserve"><value>Uso de GPU: {0}%</value></data>
   <data name="Devices.Capacity" xml:space="preserve"><value>{0} / {1} GB</value></data>
   <data name="Devices.BatteryNoBattery" xml:space="preserve"><value>Sin batería</value></data>
   <data name="Devices.BatteryOnBattery" xml:space="preserve"><value>Con batería</value></data>
@@ -1599,7 +1606,10 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.WarningRam" xml:space="preserve"><value>RAM</value></data>
   <data name="Devices.WarningDisk" xml:space="preserve"><value>Espacio en disco</value></data>
   <data name="Devices.WarningBattery" xml:space="preserve"><value>Batería</value></data>
+  <data name="Devices.WarningTemperature" xml:space="preserve"><value>Temperatura</value></data>
   <data name="Devices.WarningPeak" xml:space="preserve"><value>máximo {0}%</value></data>
+  <data name="Devices.WarningPeakCelsius" xml:space="preserve"><value>máximo {0} °C</value></data>
+  <data name="Devices.WarningPeakThermalStatus" xml:space="preserve"><value>estado térmico máximo {0}</value></data>
   <data name="Devices.WarningMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="Devices.WarningUnderMinute" xml:space="preserve"><value>menos de un minuto</value></data>
   <data name="Devices.WarningOngoing" xml:space="preserve"><value>en curso</value></data>
@@ -1643,6 +1653,7 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Activity.Power.DetailReason" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
   <data name="Alert.DeviceWarning.Title" xml:space="preserve"><value>Advertencia del dispositivo: {0}</value></data>
   <data name="Alert.DeviceWarning.Detail" xml:space="preserve"><value>{0}: {1} en {2}% (límite {3}%).</value></data>
+  <data name="Alert.DeviceWarning.TemperatureDetail" xml:space="preserve"><value>{0}: {1} {2} (límite {3}).</value></data>
   <data name="Settings.AlertOnDeviceWarnings" xml:space="preserve"><value>Avísame sobre las advertencias del dispositivo</value></data>
   <data name="Settings.AlertOnDeviceWarningsHelp" xml:space="preserve"><value>Envía la alerta normal y la notificación push cuando un dispositivo alcanza un límite de recursos. Las advertencias siempre se registran en la página Dispositivos.</value></data>
   <data name="Alert.DeviceOnline.Title" xml:space="preserve"><value>Dispositivo conectado: {0}</value></data>

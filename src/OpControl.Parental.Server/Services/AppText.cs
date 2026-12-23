@@ -62,7 +62,7 @@ public static class AlertText
             args = (string[])args.Clone();
             args[3] = BlockReasonText.Describe(args[3], language);
         }
-        if (alert.DetailKey == "Alert.DeviceWarning.Detail" && args.Length >= 2)
+        if (alert.DetailKey is "Alert.DeviceWarning.Detail" or "Alert.DeviceWarning.TemperatureDetail" && args.Length >= 2)
         {
             args = (string[])args.Clone();
             args[1] = DeviceWarningText.Kind(args[1], language);

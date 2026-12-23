@@ -919,17 +919,34 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<int?>("MetricsCpuPercent")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MetricsCpuSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<long?>("MetricsDiskFreeBytes")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("MetricsDiskTotalBytes")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("MetricsGpuPercent")
+                        .HasColumnType("integer");
+
                     b.Property<long?>("MetricsRamTotalBytes")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("MetricsRamUsedBytes")
                         .HasColumnType("bigint");
+
+                    b.Property<double?>("MetricsTemperatureCelsius")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("MetricsTemperatureSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("MetricsThermalStatus")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("MetricsUpdatedUtc")
                         .HasColumnType("timestamp with time zone");

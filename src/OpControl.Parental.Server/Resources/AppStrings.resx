@@ -1579,6 +1579,13 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.Battery" xml:space="preserve"><value>Battery</value></data>
   <data name="Devices.Uptime" xml:space="preserve"><value>Uptime</value></data>
   <data name="Devices.Temperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="Devices.TempSourceProcessor" xml:space="preserve"><value>Processor</value></data>
+  <data name="Devices.TempSourceSystem" xml:space="preserve"><value>System</value></data>
+  <data name="Devices.TempSourceBattery" xml:space="preserve"><value>Battery</value></data>
+  <data name="Devices.TempSourceDisk" xml:space="preserve"><value>Disk</value></data>
+  <data name="Devices.TemperatureUnavailable" xml:space="preserve"><value>Not available on this device</value></data>
+  <data name="Devices.TemperatureHot" xml:space="preserve"><value>Hot</value></data>
+  <data name="Devices.GpuUsage" xml:space="preserve"><value>GPU use: {0}%</value></data>
   <data name="Devices.Capacity" xml:space="preserve"><value>{0} / {1} GB</value></data>
   <data name="Devices.BatteryNoBattery" xml:space="preserve"><value>No battery</value></data>
   <data name="Devices.BatteryOnBattery" xml:space="preserve"><value>On battery</value></data>
@@ -1599,7 +1606,10 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.WarningRam" xml:space="preserve"><value>RAM</value></data>
   <data name="Devices.WarningDisk" xml:space="preserve"><value>Disk space</value></data>
   <data name="Devices.WarningBattery" xml:space="preserve"><value>Battery</value></data>
+  <data name="Devices.WarningTemperature" xml:space="preserve"><value>Temperature</value></data>
   <data name="Devices.WarningPeak" xml:space="preserve"><value>peak {0}%</value></data>
+  <data name="Devices.WarningPeakCelsius" xml:space="preserve"><value>peak {0} °C</value></data>
+  <data name="Devices.WarningPeakThermalStatus" xml:space="preserve"><value>peak thermal status {0}</value></data>
   <data name="Devices.WarningMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="Devices.WarningUnderMinute" xml:space="preserve"><value>under a minute</value></data>
   <data name="Devices.WarningOngoing" xml:space="preserve"><value>ongoing</value></data>
@@ -1643,6 +1653,7 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Activity.Power.DetailReason" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
   <data name="Alert.DeviceWarning.Title" xml:space="preserve"><value>Device warning: {0}</value></data>
   <data name="Alert.DeviceWarning.Detail" xml:space="preserve"><value>{0}: {1} at {2}% (limit {3}%).</value></data>
+  <data name="Alert.DeviceWarning.TemperatureDetail" xml:space="preserve"><value>{0}: {1} {2} (limit {3}).</value></data>
   <data name="Settings.AlertOnDeviceWarnings" xml:space="preserve"><value>Alert me about device warnings</value></data>
   <data name="Settings.AlertOnDeviceWarningsHelp" xml:space="preserve"><value>Sends the normal parent alert and push when a device reaches a resource warning limit. Warnings are always recorded on the Devices page.</value></data>
   <data name="Alert.DeviceOnline.Title" xml:space="preserve"><value>Device online: {0}</value></data>

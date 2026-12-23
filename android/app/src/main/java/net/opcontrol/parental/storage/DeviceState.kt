@@ -331,5 +331,10 @@ data class DeviceMetricsDto(
     val uptimeSeconds: Long = 0,
     val collectedUtc: String? = null,
     val cpuAvailable: Boolean = false,
-    val connectionType: String? = null
+    val connectionType: String? = null,
+    val cpuSource: String? = null,
+    val temperatureCelsius: Double? = null,
+    val temperatureSource: String? = null,
+    val thermalStatus: Int? = null,
+    val gpuPercent: Int? = null
 )

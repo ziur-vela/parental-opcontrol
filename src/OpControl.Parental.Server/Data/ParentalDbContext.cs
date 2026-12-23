@@ -127,6 +127,8 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.UpdateStatus).HasMaxLength(40);
             e.Property(x => x.MetricsBatteryState).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.MetricsConnectionType).HasMaxLength(16);
+            e.Property(x => x.MetricsCpuSource).HasMaxLength(16);
+            e.Property(x => x.MetricsTemperatureSource).HasMaxLength(16);
             e.Property(x => x.DeviceLockKind).HasMaxLength(16);
             e.HasIndex(x => x.FamilyId);
             e.HasIndex(x => new { x.FamilyId, x.ChildId });

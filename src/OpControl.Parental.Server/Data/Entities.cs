@@ -100,6 +100,11 @@ public class Device
     public BatteryPowerState? MetricsBatteryState { get; set; }
     public long? MetricsUptimeSeconds { get; set; }
     public string? MetricsConnectionType { get; set; }
+    public string? MetricsCpuSource { get; set; }
+    public double? MetricsTemperatureCelsius { get; set; }
+    public string? MetricsTemperatureSource { get; set; }
+    public int? MetricsThermalStatus { get; set; }
+    public int? MetricsGpuPercent { get; set; }
     public DateTime? MetricsUpdatedUtc { get; set; }
     public Child? Child { get; set; }
     public List<DeviceAccount> Accounts { get; set; } = [];

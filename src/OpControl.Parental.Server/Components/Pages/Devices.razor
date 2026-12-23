@@ -66,7 +66,7 @@ else
                     <button type="button" class="dv-leaf @(on ? "on" : "") @(item.Online ? "" : "dim")" @key="item.DeviceId" @onclick="() => _selectedId = item.DeviceId">
                         <span class="dv-arrow" aria-hidden="true">@(on ? "▶" : "")</span>
                         <DeviceIcon Platform="@item.Platform" Online="@item.Online" />
-                        <span class="dv-leaf-name">@item.Name</span>
+                        <span class="dv-leaf-name">@DeviceDisplayName.Clean(item.Name)</span>
                     </button>
                 }
                 <a class="dv-leaf add" href="/add-device"><span class="dv-arrow"></span><span class="dv-plus" aria-hidden="true">+</span><span class="dv-leaf-name">@L["Nav.AddDevice"]</span></a>
@@ -96,7 +96,7 @@ else
                         </div>
                         <div class="dv-name-block">
                             <span class="dv-os">@OsLabel(device.Platform)</span>
-                            <h1 class="dv-name">@device.Name</h1>
+                            <h1 class="dv-name">@DeviceDisplayName.Clean(device.Name)</h1>
                         </div>
                     </div>
                     <p class="dv-desc">@L["Devices.FmAbout", ChildName(device.ChildId)]</p>
@@ -154,7 +154,7 @@ else
                             option++;
                             <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOnline"]</span><input type="checkbox" checked="@notifyOnline" @onchange="e => SetNotifyOnlineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOnline ? "on" : "")">@(notifyOnline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
-                        @if (_reduceMicrosoft.TryGetValue(device.DeviceId, out var reduceMicrosoft))
+                        @if (device.Platform == DevicePlatform.Windows && _reduceMicrosoft.TryGetValue(device.DeviceId, out var reduceMicrosoft))
                         {
                             option++;
                             <label class="dv-opt" title="@L["Devices.ReduceMicrosoftBackgroundHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ReduceMicrosoftBackground"]</span><input type="checkbox" checked="@reduceMicrosoft" @onchange="e => SetReduceMicrosoftAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(reduceMicrosoft ? "on" : "")">@(reduceMicrosoft ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
@@ -211,15 +211,43 @@ else
                         <DeviceGauge Label="@L["Devices.Storage"]" Percent="@diskUsed" Caption="@Capacity(metrics.DiskTotalBytes - metrics.DiskFreeBytes, metrics.DiskTotalBytes)"
                                      Amber="@(diskFree < DeviceMetricsLimits.DiskFreePercent)" />
                         <DeviceBattery Label="@L["Devices.Battery"]" Percent="@metrics.BatteryPercent" Caption="@BatteryText(metrics.BatteryState)" />
-                        <div class="device-gauge-disabled">
-                            <DeviceGauge Label="@L["Devices.Temperature"]" Percent="0" Caption="@L["Common.ComingSoon"]" />
-                        </div>
+                        @if (metrics.TemperatureCelsius is { } tempCelsius)
+                        {
+                            var tempPercent = (int)Math.Clamp(Math.Round(tempCelsius), 0, 100);
+                            var tempLength = (2 * Math.PI * 43.5 * 0.75 * tempPercent / 100)
+                                .ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                            var tempHot = DeviceTemperaturePolicy.IsHot(metrics.ThermalStatus, tempCelsius, metrics.TemperatureSource);
+                            <div class="device-gauge">
+                                <div class="device-gauge-ring">
+                                    <svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+                                        <circle class="device-gauge-track" cx="48" cy="48" r="43.5"
+                                                stroke-dasharray="205 68.3" transform="rotate(135 48 48)" />
+                                        <circle class="device-gauge-value @(tempHot ? "amber" : "")" cx="48" cy="48" r="43.5"
+                                                stroke-dasharray="@tempLength 273.3" transform="rotate(135 48 48)" />
+                                        <circle class="device-gauge-ticks" cx="48" cy="48" r="43.5"
+                                                stroke-dasharray="3 3.83" transform="rotate(135 48 48)" />
+                                    </svg>
+                                    <span class="device-gauge-center">@TemperatureValue(tempCelsius)</span>
+                                </div>
+                                <div class="device-gauge-label">@L["Devices.Temperature"]</div>
+                                <div class="device-gauge-caption">@TemperatureCaption(metrics.TemperatureSource, tempHot)</div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="device-gauge-disabled">
+                                <div class="device-gauge">
+                                    <div class="device-gauge-label">@L["Devices.Temperature"]</div>
+                                    <div class="device-gauge-caption">@L["Devices.TemperatureUnavailable"]</div>
+                                </div>
+                            </div>
+                        }
                         <div class="device-uptime">
                             <div class="device-uptime-value">@UptimeText(metrics.UptimeSeconds)</div>
                             <div class="device-gauge-label">@L["Devices.Uptime"]</div>
                         </div>
                     </div>
-                    <div class="metrics-updated">@UpdatedText(metrics.UpdatedUtc)@(metrics.ConnectionType is null ? "" : " · " + ConnectionText(metrics.ConnectionType))</div>
+                    <div class="metrics-updated">@UpdatedText(metrics.UpdatedUtc)@(metrics.ConnectionType is null ? "" : " · " + ConnectionText(metrics.ConnectionType))@(metrics.GpuPercent is { } gpuPercent ? " · " + L["Devices.GpuUsage", gpuPercent].Value : "")</div>
                 }
                 @if (_warnings.TryGetValue(device.DeviceId, out var deviceWarnings) && deviceWarnings.Count > 0)
                 {
@@ -230,7 +258,7 @@ else
                             <div class="device-warning-row">
                                 <span class="device-warning-kind">@DeviceWarningText.Kind(warning.Kind)</span>
                                 <span class="device-warning-meta">
-                                    @L["Devices.WarningPeak", Math.Round(warning.PeakValue)] ·
+                                    @WarningPeak(warning) ·
                                     @WarningDuration(warning) ·
                                     @L["Devices.WarningStarted", Formats.CompactDateTime(DashboardTime.Convert(warning.StartedUtc, device.TimeZoneId))]
                                 </span>
@@ -445,7 +473,11 @@ else
         BatteryPowerState BatteryState,
         long UptimeSeconds,
         DateTime UpdatedUtc,
-        string? ConnectionType);
+        string? ConnectionType,
+        double? TemperatureCelsius,
+        string? TemperatureSource,
+        int? ThermalStatus,
+        int? GpuPercent);
 
     private string FamilyLanguageLabel => _familyLanguage == AppCulture.Spanish ? L["Language.Spanish"] : L["Language.English"];
 
@@ -671,7 +703,11 @@ else
                 d.MetricsBatteryState ?? BatteryPowerState.NoBattery,
                 d.MetricsUptimeSeconds ?? 0,
                 d.MetricsUpdatedUtc!.Value,
-                d.MetricsConnectionType));
+                d.MetricsConnectionType,
+                d.MetricsTemperatureCelsius,
+                d.MetricsTemperatureSource,
+                d.MetricsThermalStatus,
+                d.MetricsGpuPercent));
         var cutoff = DeviceWarningRetention.Cutoff(DateTime.UtcNow);
         var warnings = await db.DeviceWarnings.AsNoTracking()
             .Where(w => w.FamilyId == _familyId && w.StartedUtc >= cutoff)
@@ -836,6 +872,27 @@ else
         "mobile" => L["Devices.ConnectionMobile"].Value,
         _ => L["Devices.ConnectionNone"].Value
     };
+
+    private string TemperatureValue(double celsius) =>
+        celsius.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + " °C";
+
+    private string TemperatureSourceLabel(string? source) => DeviceTemperaturePolicy.NormalizeSource(source) switch
+    {
+        TemperatureSources.Cpu => L["Devices.TempSourceProcessor"].Value,
+        TemperatureSources.System => L["Devices.TempSourceSystem"].Value,
+        TemperatureSources.Battery => L["Devices.TempSourceBattery"].Value,
+        TemperatureSources.Disk => L["Devices.TempSourceDisk"].Value,
+        _ => L["Devices.Temperature"].Value
+    };
+
+    private string TemperatureCaption(string? source, bool hot) =>
+        hot ? TemperatureSourceLabel(source) + " · " + L["Devices.TemperatureHot"].Value : TemperatureSourceLabel(source);
+
+    private string WarningPeak(DeviceWarningDto warning) => warning.Kind == DeviceWarningKind.Temperature
+        ? (warning.Threshold >= 50
+            ? L["Devices.WarningPeakCelsius", Math.Round(warning.PeakValue)]
+            : L["Devices.WarningPeakThermalStatus", Math.Round(warning.PeakValue)]).Value
+        : L["Devices.WarningPeak", Math.Round(warning.PeakValue)].Value;
 
     private string UptimeText(long seconds)
     {

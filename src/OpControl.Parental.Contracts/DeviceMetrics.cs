@@ -13,9 +13,13 @@ public enum BatteryPowerState
 
 /// <summary>
 /// One lightweight system-resource sample reported by a device. CpuAvailable is
-/// false on Android (normal apps cannot read total CPU); CpuPercent is then sent
-/// as 0 so older servers that do not know the flag keep working. ConnectionType
-/// is "wifi", "mobile", "none" or null (older Windows clients).
+/// false when the platform cannot read whole-device CPU; CpuPercent is then sent
+/// as 0 so older servers that do not know the flag keep working. CpuSource names
+/// the source that produced the value ("cpuidle" on Android, "unavailable").
+/// ConnectionType is "wifi", "mobile", "none" or null (older Windows clients).
+/// Temperature fields are nullable and additive: TemperatureSource is "cpu",
+/// "system", "battery" or "disk"; ThermalStatus is Android's
+/// PowerManager.getCurrentThermalStatus (0..6); GpuPercent is optional.
 /// </summary>
 public sealed record DeviceMetricsDto(
     int CpuPercent,
@@ -28,14 +32,20 @@ public sealed record DeviceMetricsDto(
     long UptimeSeconds,
     DateTime CollectedUtc,
     bool CpuAvailable = true,
-    string? ConnectionType = null);
+    string? ConnectionType = null,
+    string? CpuSource = null,
+    double? TemperatureCelsius = null,
+    string? TemperatureSource = null,
+    int? ThermalStatus = null,
+    int? GpuPercent = null);
 
 public enum DeviceWarningKind
 {
     Cpu = 0,
     Ram = 1,
     Disk = 2,
-    Battery = 3
+    Battery = 3,
+    Temperature = 4
 }
 
 public sealed record DeviceWarningDto(
@@ -53,6 +63,8 @@ public static class DeviceMetricsLimits
     public const int RamPercent = 90;
     public const int DiskFreePercent = 10;
     public const int BatteryPercent = 10;
+    public const double CpuTemperatureCelsius = 95;
+    public const int ThermalStatusSevere = 3;
     public static readonly TimeSpan SustainedFor = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan WarningRetention = TimeSpan.FromDays(30);
 }
@@ -178,6 +190,20 @@ public sealed class DeviceWarningEvaluator
                 diskFreePercent, DeviceMetricsLimits.DiskFreePercent, higherIsWorse: false, sustained: false, nowUtc, events);
             EvaluateOne(deviceId, DeviceWarningKind.Battery, batteryActive,
                 metrics.BatteryPercent ?? 100, DeviceMetricsLimits.BatteryPercent, higherIsWorse: false, sustained: false, nowUtc, events);
+
+            var thermalHot = metrics.ThermalStatus is { } status && status >= DeviceMetricsLimits.ThermalStatusSevere;
+            var temperatureHot = metrics.TemperatureCelsius is { } celsius
+                && DeviceTemperaturePolicy.IsHotSensorSource(metrics.TemperatureSource)
+                && celsius >= DeviceMetricsLimits.CpuTemperatureCelsius;
+            var temperatureActive = thermalHot || temperatureHot;
+            var temperatureValue = thermalHot
+                ? metrics.ThermalStatus!.Value
+                : metrics.TemperatureCelsius ?? 0;
+            var temperatureThreshold = thermalHot
+                ? DeviceMetricsLimits.ThermalStatusSevere
+                : DeviceMetricsLimits.CpuTemperatureCelsius;
+            EvaluateOne(deviceId, DeviceWarningKind.Temperature, temperatureActive,
+                temperatureValue, temperatureThreshold, higherIsWorse: true, sustained: true, nowUtc, events);
         }
         return events;
     }
