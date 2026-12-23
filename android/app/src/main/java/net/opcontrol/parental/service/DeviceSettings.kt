@@ -44,6 +44,20 @@ object DeviceSettings {
         )
     }
 
+    fun openLocationSettings(context: Context) {
+        start(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    }
+
+    fun openAppLocationSettings(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:${context.packageName}"))
+            start(context, intent)
+        } catch (_: Exception) {
+            openAppInfo(context)
+        }
+    }
+
     fun openVpnSettings(context: Context) {
         try {
             start(context, Intent(Settings.ACTION_VPN_SETTINGS))

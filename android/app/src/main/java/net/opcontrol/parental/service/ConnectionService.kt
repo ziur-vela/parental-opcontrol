@@ -40,6 +40,7 @@ import net.opcontrol.parental.MainActivity
 import net.opcontrol.parental.R
 import net.opcontrol.parental.core.ConnectionTiming
 import net.opcontrol.parental.core.HeartbeatWatchdog
+import net.opcontrol.parental.core.LocationSamplingPolicy
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockEngineTimeKind
 import net.opcontrol.parental.core.LockTimerPolicy
@@ -52,9 +53,14 @@ import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
 import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.storage.LocationCommandDto
+import net.opcontrol.parental.storage.LocationCommandResultDto
+import net.opcontrol.parental.storage.LocationStore
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
+import net.opcontrol.parental.sync.LocationReporter
+import net.opcontrol.parental.sync.LocationTracker
 import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
 import net.opcontrol.parental.ui.MessageTexts
@@ -77,6 +83,9 @@ class ConnectionService : Service() {
     private var lastTamperCheck: Instant = Instant.EPOCH
     private var lastSyncKick: Instant = Instant.EPOCH
     private var lastInventoryCheck: Instant = Instant.EPOCH
+    private var lastLocationStatusAt: Instant = Instant.EPOCH
+    private var lastLocationServiceAttempt: Instant = Instant.EPOCH
+    private var locationTracker: LocationTracker? = null
     private var packageReceiverRegistered = false
     private var networkCallbackRegistered = false
     private var lastNotificationSignature: String? = null
@@ -207,6 +216,17 @@ class ConnectionService : Service() {
         if (sampler == null) {
             sampler = UsageSampler(applicationContext).also { it.start() }
         }
+        if (locationTracker == null) {
+            locationTracker = LocationTracker(applicationContext, scope) { point ->
+                AppRepository.appendLocationPoint(point)
+            }
+        }
+        locationTracker?.start()
+        try {
+            LocationReporter.reportIfChanged(applicationContext)
+            LocationForegroundService.ensureStartedIfAllowed(applicationContext)
+        } catch (_: Exception) {
+        }
         if (tickerJob?.isActive != true) {
             tickerJob = scope.launch { runTicker() }
         }
@@ -226,6 +246,10 @@ class ConnectionService : Service() {
         unregisterNetworkCallback()
         sampler?.stop()
         sampler = null
+        locationTracker?.stop()
+        locationTracker = null
+        try { LocationForegroundService.stop(applicationContext) } catch (_: Exception) {
+        }
         tickerJob?.cancel()
         watchdogJob?.cancel()
         loopJob?.cancel()
@@ -259,8 +283,30 @@ class ConnectionService : Service() {
                 } catch (_: Exception) {
                 }
             }
+            if (Duration.between(lastLocationStatusAt, now).seconds >= 5) {
+                lastLocationStatusAt = now
+                checkLocationStatus(now)
+            }
             maybeUpdateTimerUi(now)
             delay(1000)
+        }
+    }
+
+    private fun checkLocationStatus(now: Instant) {
+        try {
+            val report = LocationReporter.reportIfChanged(applicationContext)
+            if (!report.foreground) {
+                if (LocationForegroundService.running) LocationForegroundService.stop(applicationContext)
+            } else if (Duration.between(lastLocationServiceAttempt, now).seconds >= 30) {
+                lastLocationServiceAttempt = now
+                LocationForegroundService.ensureStartedIfAllowed(applicationContext)
+            }
+            if (!LocationSamplingPolicy.isLiveActive(LocationStore.liveUntilMs(), System.currentTimeMillis()) &&
+                LocationStore.liveUntilMs() > 0L
+            ) {
+                LocationStore.clearLive()
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -477,6 +523,15 @@ class ConnectionService : Service() {
                 }
             }
         }, ChildMessageDto::class.java)
+        hub.on(DeviceHubMethods.LocationCommand, { command: LocationCommandDto ->
+            scope.launch {
+                try {
+                    handleLocationCommand(command)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "LocationCommand handling failed", ex)
+                }
+            }
+        }, LocationCommandDto::class.java)
         hub.onClosed { Log.i(TAG, "Hub connection closed") }
         activeHub = hub
 
@@ -553,6 +608,57 @@ class ConnectionService : Service() {
         try {
             hub.close()
         } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun handleLocationCommand(command: LocationCommandDto) {
+        val id = command.id ?: return
+        val kind = command.kind ?: return
+        if (LocationSamplingPolicy.isCommandExpired(command.expiresUtc, Instant.now())) {
+            Log.i(TAG, "Ignoring expired location command $kind")
+            return
+        }
+        when (kind) {
+            "LocateNow" -> {
+                reportLocationCommand(id, kind, "accepted", "locating")
+                val fix = locationTracker?.locateNow()
+                if (fix != null) {
+                    reportLocationCommand(id, kind, "answered", if (fix.fresh) "fresh" else "last-known")
+                } else {
+                    reportLocationCommand(id, kind, "failed", "no-location")
+                }
+            }
+            "StartLive" -> {
+                val duration = (command.durationSeconds ?: 600).coerceIn(1, 600)
+                LocationStore.setLiveUntil(System.currentTimeMillis() + duration * 1000L)
+                reportLocationCommand(id, kind, "accepted", null)
+                locationTracker?.start()
+            }
+            "StopLive" -> {
+                LocationStore.clearLive()
+                reportLocationCommand(id, kind, "answered", null)
+            }
+            "RingPhone" -> {
+                RingController.start(applicationContext)
+                reportLocationCommand(id, kind, "answered", null)
+            }
+            "StopRing" -> {
+                RingController.stop(applicationContext)
+                reportLocationCommand(id, kind, "answered", null)
+            }
+        }
+    }
+
+    private suspend fun reportLocationCommand(id: String, kind: String, status: String, detail: String?) {
+        val hub = activeHub ?: return
+        if (hub.connectionState != HubConnectionState.CONNECTED) return
+        try {
+            hub.invoke(
+                DeviceHubMethods.ReportLocationCommandResult,
+                LocationCommandResultDto(id, kind, status, detail, Instant.now().toString())
+            ).timeout(10, TimeUnit.SECONDS).blockingAwait()
+        } catch (ex: Exception) {
+            Log.w(TAG, "Could not report location command $kind=$status", ex)
         }
     }
 

@@ -229,6 +229,8 @@ fun MyOpControlScreen(
                 showSetup = true
             },
             onUnenroll = {
+                net.opcontrol.parental.service.RingController.stop(context.applicationContext)
+                net.opcontrol.parental.service.LocationForegroundService.stop(context.applicationContext)
                 DnsVpnService.stop(context.applicationContext)
                 ConnectionService.stop(context.applicationContext)
                 AppRepository.unenroll()
@@ -302,6 +304,7 @@ fun MyOpControlScreen(
                             connection = connection,
                             vpnActive = vpnActive,
                             setupOk = setupStatus.allDone,
+                            setupStatus = setupStatus,
                             now = now,
                             timeFormat = timeFormat,
                             thread = thread,
@@ -318,7 +321,7 @@ fun MyOpControlScreen(
                             }
                         )
                         KidTab.SCHEDULE -> ScheduleTab(palette, state, timeFormat)
-                        KidTab.RULES -> RulesTab(palette, state)
+                        KidTab.RULES -> RulesTab(palette, state, setupStatus)
                         KidTab.ACTIVITY -> ActivityTab(palette, state, appName = { appDisplayName(state, it) })
                         KidTab.MESSAGES -> Unit
                         KidTab.TIMER -> TimerTab(
@@ -551,6 +554,7 @@ private fun HomeTab(
     connection: ConnectionUiState,
     vpnActive: Boolean,
     setupOk: Boolean,
+    setupStatus: DevicePermissions.SetupStatus,
     now: Instant,
     timeFormat: java.text.DateFormat,
     thread: List<ChildMessageDto>,
@@ -584,6 +588,7 @@ private fun HomeTab(
             )
         }
         MostUsedCard(palette, state, appName, formatDuration)
+        LocationVisibleCard(palette, setupStatus)
         RulesSummaryCard(palette, state)
         MessagesCard(palette, state, thread, unreadMessages, onLuna, onOpenMessages = { onOpenTab(KidTab.MESSAGES) })
         if (!setupOk) {
@@ -1253,14 +1258,46 @@ private fun ScheduleTab(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+
 @Composable
-private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?) {
+private fun LocationVisibleCard(palette: LunaPalette, status: DevicePermissions.SetupStatus) {
+    val stateText = when {
+        !status.locationEnabled -> stringResourceCompat(R.string.kid_location_state_off)
+        !status.locationForeground -> stringResourceCompat(R.string.kid_location_state_denied)
+        !status.locationPrecise -> stringResourceCompat(R.string.kid_location_state_approximate)
+        !status.locationBackground -> stringResourceCompat(R.string.kid_location_state_background_missing)
+        else -> stringResourceCompat(R.string.kid_location_state_granted)
+    }
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_location_visible),
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stateText,
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.5.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?, setupStatus: DevicePermissions.SetupStatus) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenTitle(
             palette,
             stringResourceCompat(R.string.kid_rules_eyebrow),
             stringResourceCompat(R.string.kid_rules_title)
         )
+        LocationVisibleCard(palette, setupStatus)
         LunaCard(palette) {
             Column {
                 Text(

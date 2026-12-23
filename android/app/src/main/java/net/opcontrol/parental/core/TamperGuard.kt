@@ -8,7 +8,8 @@ import java.util.Locale
 enum class RemovalScreen(val detail: String) {
     NONE(""),
     APP_INFO("android-app-info"),
-    UNINSTALL("android-uninstall-dialog")
+    UNINSTALL("android-uninstall-dialog"),
+    LOCATION_PERMISSION("android-location-permission")
 }
 
 /**
@@ -38,6 +39,17 @@ object TamperGuard {
         "información de la app",
         "información de aplicación",
         "informacion de aplicacion"
+    )
+
+    private val LOCATION_MARKERS = listOf(
+        "location",
+        "ubicacion",
+        "allow all the time",
+        "permitir todo el tiempo",
+        "while using the app",
+        "solo al usar la app",
+        "precise",
+        "precisa"
     )
 
     private val UNINSTALL_MARKERS = listOf(
@@ -70,6 +82,14 @@ object TamperGuard {
         val uninstall = normalizedClass.contains("uninstall") ||
             normalizedTexts.any { text -> UNINSTALL_MARKERS.any { text.contains(it) } }
         if (uninstall) return RemovalScreen.UNINSTALL
+
+        val permissionClass = normalizedClass.contains("permission") || normalizedClass.contains("location")
+        val locationMention = normalizedClass.contains("location") ||
+            normalizedTexts.any { text -> LOCATION_MARKERS.any { text.contains(it) } }
+        val permissionPage = permissionClass ||
+            normalizedTexts.any { it == "permissions" || it == "permisos" } ||
+            normalizedTexts.any { it.contains("allow all the time") || it.contains("permitir todo el tiempo") }
+        if (locationMention && permissionPage) return RemovalScreen.LOCATION_PERMISSION
 
         val appInfo = APP_INFO_CLASS_MARKERS.any { normalizedClass.contains(it) } ||
             normalizedTexts.any { text -> APP_INFO_TEXTS.any { marker -> text == marker || text.contains(marker) } }

@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.location.LocationManager
 import android.net.VpnService
 import android.os.Build
 import android.os.PowerManager
@@ -18,6 +19,8 @@ import android.provider.Settings
 import net.opcontrol.parental.core.LunaPowerButtonPolicy
 import net.opcontrol.parental.core.PowerButtonAssistantState
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.core.LocationPermissionPolicy
+import net.opcontrol.parental.core.LocationPermissionReport
 
 object DevicePermissions {
     data class PrivateDnsStatus(val active: Boolean, val serverName: String?)
@@ -97,6 +100,36 @@ object DevicePermissions {
             }
         }
     }
+
+    fun hasFineLocationPermission(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun hasCoarseLocationPermission(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun hasBackgroundLocationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+        return context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun isLocationServiceEnabled(context: Context): Boolean {
+        return try {
+            val manager = context.getSystemService(LocationManager::class.java)
+            if (manager == null) false
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) manager.isLocationEnabled
+            else manager.isProviderEnabled(LocationManager.GPS_PROVIDER) || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun locationReport(context: Context): LocationPermissionReport = LocationPermissionPolicy.classify(
+        fineGranted = hasFineLocationPermission(context),
+        coarseGranted = hasCoarseLocationPermission(context),
+        backgroundGranted = hasBackgroundLocationPermission(context),
+        sdkInt = Build.VERSION.SDK_INT,
+        locationEnabled = isLocationServiceEnabled(context)
+    )
 
     fun hasPhoneStatePermission(context: Context): Boolean {
         return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
@@ -208,11 +241,18 @@ object DevicePermissions {
         val deviceAdmin: Boolean = false,
         val mediaListener: Boolean = false,
         val assistant: Boolean = false,
-        val powerButtonAssistant: PowerButtonAssistantState = PowerButtonAssistantState.UNKNOWN
+        val powerButtonAssistant: PowerButtonAssistantState = PowerButtonAssistantState.UNKNOWN,
+        val locationFine: Boolean = false,
+        val locationCoarse: Boolean = false,
+        val locationBackground: Boolean = true,
+        val locationEnabled: Boolean = false
     ) {
+        val locationForeground: Boolean get() = locationFine || locationCoarse
+        val locationPrecise: Boolean get() = locationFine
+        val locationSetupComplete: Boolean get() = locationFine && locationBackground && locationEnabled
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
-                vpnActive && privateDnsOk && alwaysOnVpn && phoneState
+                vpnActive && privateDnsOk && alwaysOnVpn && phoneState && locationSetupComplete
         val missingRequired: List<String> get() = buildList {
             if (!accessibility) add("accessibility")
             if (!usageAccess) add("usage")
@@ -222,6 +262,7 @@ object DevicePermissions {
             if (!privateDnsOk) add("privateDns")
             if (!alwaysOnVpn) add("alwaysOnVpn")
             if (!phoneState) add("phone")
+            if (!locationSetupComplete) add("location")
         }
     }
 
@@ -229,6 +270,7 @@ object DevicePermissions {
         val privateDns = privateDnsStatus(context)
         val privateDnsOk = !(privateDns.active && !privateDns.serverName.isNullOrBlank())
         val vpnConsent = hasVpnConsent(context)
+        val report = locationReport(context)
         return SetupStatus(
             accessibility = isAccessibilityEnabled(context),
             usageAccess = hasUsageAccess(context),
@@ -243,7 +285,11 @@ object DevicePermissions {
             deviceAdmin = isDeviceAdminActive(context),
             mediaListener = hasNotificationListenerAccess(context),
             assistant = isAssistantRoleHeld(context),
-            powerButtonAssistant = powerButtonAssistantState(context)
+            powerButtonAssistant = powerButtonAssistantState(context),
+            locationFine = report.precise,
+            locationCoarse = hasCoarseLocationPermission(context),
+            locationBackground = report.background,
+            locationEnabled = report.locationEnabled
         )
     }
 }

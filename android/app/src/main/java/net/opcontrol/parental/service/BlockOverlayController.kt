@@ -172,8 +172,11 @@ class BlockOverlayController(
                 R.string.app_time_limit_title,
                 label?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.app_unknown_name)
             ) to ctx.getString(R.string.app_time_limit_body)
-            BlockOverlayKind.TAMPER -> ctx.getString(R.string.tamper_remove_title) to
-                ctx.getString(R.string.tamper_remove_body)
+            BlockOverlayKind.TAMPER -> if (label == "location") {
+                ctx.getString(R.string.tamper_location_title) to ctx.getString(R.string.tamper_location_body)
+            } else {
+                ctx.getString(R.string.tamper_remove_title) to ctx.getString(R.string.tamper_remove_body)
+            }
         }
         column.addView(textView(ctx, titleText, 42f, TEXT, true))
         column.addView(textView(ctx, bodyText, 22f, MINT, false), marginParams(top = 18))

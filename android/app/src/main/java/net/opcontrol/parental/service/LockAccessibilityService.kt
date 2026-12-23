@@ -305,7 +305,9 @@ class LockAccessibilityService : AccessibilityService() {
             AppInventoryReporter.appLabel(this, packageName)
         )
         val detected = TamperGuard.detect(pkg, className, texts, packageName, labels)
-        val screen = if (detected == RemovalScreen.APP_INFO && !AppRepository.setupCompleted()) {
+        val screen = if ((detected == RemovalScreen.APP_INFO || detected == RemovalScreen.LOCATION_PERMISSION) &&
+            !AppRepository.setupCompleted()
+        ) {
             RemovalScreen.NONE
         } else {
             detected
@@ -319,8 +321,9 @@ class LockAccessibilityService : AccessibilityService() {
         if (lastTamperReportKey != key) {
             lastTamperReportKey = key
             if (AppRepository.isEnrolled()) {
+                val tamperKind = if (screen == RemovalScreen.LOCATION_PERMISSION) "location-permission-changed" else "uninstall-attempted"
                 AppRepository.enqueueTamper(
-                    TamperEventDto("uninstall-attempted", screen.detail, Instant.now().toString())
+                    TamperEventDto(tamperKind, screen.detail, Instant.now().toString())
                 )
             }
         }
@@ -430,7 +433,8 @@ class LockAccessibilityService : AccessibilityService() {
             phonePackages = phonePackages
         )
 
-        if (actions.tamperNotification) showBlockedNotification(BlockOverlayKind.TAMPER, null)
+        val tamperLabel = if (tamperScreen == RemovalScreen.LOCATION_PERMISSION) "location" else null
+        if (actions.tamperNotification) showBlockedNotification(BlockOverlayKind.TAMPER, tamperLabel)
         if (actions.tamperBack) {
             val ok = performSafely(GLOBAL_ACTION_BACK)
             if (!ok) tamperFallbackVisible = true
@@ -442,7 +446,7 @@ class LockAccessibilityService : AccessibilityService() {
                 tamperFallbackVisible = false
                 blockOverlay?.render(
                     BlockOverlayKind.TAMPER,
-                    null,
+                    tamperLabel,
                     shouldShow = true,
                     forceReattach = true,
                     autoHideMs = BRIEF_OVERLAY_MS
@@ -451,7 +455,7 @@ class LockAccessibilityService : AccessibilityService() {
         }
         if (actions.tamperFallbackOverlay) tamperFallbackVisible = true
         if (tamperNow && tamperFallbackVisible) {
-            blockOverlay?.render(BlockOverlayKind.TAMPER, null, shouldShow = true, forceReattach = forceReattach)
+            blockOverlay?.render(BlockOverlayKind.TAMPER, tamperLabel, shouldShow = true, forceReattach = forceReattach)
         } else if (!tamperNow && !actions.tamperBriefOverlay && tamperFallbackVisible) {
             tamperFallbackVisible = false
             blockOverlay?.render(BlockOverlayKind.TAMPER, null, shouldShow = false)
@@ -584,7 +588,11 @@ class LockAccessibilityService : AccessibilityService() {
                     R.string.app_time_limit_title,
                     label?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.app_unknown_name)
                 )
-                BlockOverlayKind.TAMPER -> ctx.getString(R.string.tamper_remove_title)
+                BlockOverlayKind.TAMPER -> if (label == "location") {
+                    ctx.getString(R.string.tamper_location_title)
+                } else {
+                    ctx.getString(R.string.tamper_remove_title)
+                }
             }
             val launchIntent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

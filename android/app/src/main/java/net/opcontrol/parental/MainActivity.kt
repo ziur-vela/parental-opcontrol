@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.service.ConnectionService
+import net.opcontrol.parental.service.DevicePermissions
+import net.opcontrol.parental.service.LocationForegroundService
 import net.opcontrol.parental.service.LunaAssistantComponentSync
 import net.opcontrol.parental.ui.ParentalApp
 
@@ -33,6 +35,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppRepository.setMainActivityVisible(true)
+        try {
+            if (AppRepository.isEnrolled() && DevicePermissions.locationReport(applicationContext).foreground) {
+                LocationForegroundService.ensureStartedIfAllowed(applicationContext)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onStop() {

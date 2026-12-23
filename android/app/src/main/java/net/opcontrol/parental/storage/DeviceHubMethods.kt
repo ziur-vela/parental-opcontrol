@@ -8,4 +8,6 @@ object DeviceHubMethods {
     const val DeviceStateChanged = "DeviceStateChanged"
     const val MessageReceived = "MessageReceived"
     const val MessageStatusChanged = "MessageStatusChanged"
+    const val LocationCommand = "LocationCommand"
+    const val ReportLocationCommandResult = "ReportLocationCommandResult"
 }

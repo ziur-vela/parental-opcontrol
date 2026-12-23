@@ -16,7 +16,9 @@ import net.opcontrol.parental.core.DeepLinkParser
 import net.opcontrol.parental.core.DomainUtil
 import net.opcontrol.parental.core.EnrollLink
 import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LocationSamplingPolicy
 import net.opcontrol.parental.core.LockRuntime
+import net.opcontrol.parental.core.OfflineQueuePolicy
 import net.opcontrol.parental.core.ServerUrl
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.sync.CategoryCache
@@ -142,6 +144,7 @@ object AppRepository {
             cache = StateCache(appContext)
             queues = DeviceQueues(appContext)
             MessageRepository.init(appContext)
+            LocationStore.init(appContext)
             CategoryCache.init(appContext)
             _enrollment.value = store?.loadEnrollment()
             val cached = cache?.load()
@@ -343,6 +346,23 @@ object AppRepository {
         if (!isEnrolled()) return
         queues?.blockEvents?.append(event)
     }
+    fun appendLocationPoint(point: LocationPointDto) {
+        if (!isEnrolled()) return
+        val queue = queues?.location ?: return
+        val lines = queue.readLines(LocationSamplingPolicy.MAX_OFFLINE_POINTS + 100)
+        val overflow = OfflineQueuePolicy.overflowBeforeAppend(lines.size, LocationSamplingPolicy.MAX_OFFLINE_POINTS)
+        if (overflow > 0) queue.removeFirst(overflow)
+        queue.append(point)
+        LocationStore.saveLastFix(point)
+    }
+    fun readLocationLines(max: Int = LocationSamplingPolicy.BATCH_SIZE): List<String> = queues?.location?.readLines(max).orEmpty()
+    fun removeLocationLines(count: Int) { queues?.location?.removeFirst(count) }
+    fun appendLocationStatus(status: LocationStatusRequest) {
+        if (!isEnrolled()) return
+        queues?.locationStatus?.append(status)
+    }
+    fun readLocationStatusLine(): String? = queues?.locationStatus?.lastLine()
+    fun clearLocationStatus() { queues?.locationStatus?.clear() }
     fun inventoryHash(): String =
         appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
             .getString(KEY_INVENTORY_HASH, "") ?: ""
@@ -509,6 +529,7 @@ object AppRepository {
         cache?.clear()
         queues?.clearAll()
         MessageRepository.clear()
+        LocationStore.clear()
         lockRuntime.clear()
         lockedChatVisible = false
         _lockedChatVisibleFlow.value = false

@@ -247,3 +247,42 @@ data class AppInventoryRequest(
     val apps: List<AppInventoryItemDto>,
     val collectedUtc: String
 )
+
+data class LocationPointDto(
+    val clientId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMeters: Double,
+    val recordedUtc: String,
+    val speedMps: Double? = null,
+    val batteryPercent: Int? = null,
+    val charging: Boolean? = null,
+    val source: String? = null,
+    val isMock: Boolean = false
+)
+
+data class LocationBatchRequest(
+    val points: List<LocationPointDto>
+)
+
+data class LocationStatusRequest(
+    val permissionState: String,
+    val locationEnabled: Boolean,
+    val isMock: Boolean = false,
+    val occurredUtc: String? = null
+)
+
+data class LocationCommandDto(
+    val id: String? = null,
+    val kind: String? = null,
+    val expiresUtc: String? = null,
+    val durationSeconds: Int? = null
+)
+
+data class LocationCommandResultDto(
+    val id: String,
+    val kind: String,
+    val status: String,
+    val detail: String? = null,
+    val completedUtc: String
+)

@@ -20,6 +20,9 @@ import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.BlockEventRequest
 import net.opcontrol.parental.storage.DeviceOverrideRequest
 import net.opcontrol.parental.storage.LunaThemeRequest
+import net.opcontrol.parental.storage.LocationBatchRequest
+import net.opcontrol.parental.storage.LocationPointDto
+import net.opcontrol.parental.storage.LocationStatusRequest
 import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.storage.TamperEventRequest
@@ -81,6 +84,16 @@ object DeviceSyncManager {
                 Log.w(TAG, "Inventory sync failed", ex)
             }
             try {
+                syncLocationPoints()
+            } catch (ex: Exception) {
+                Log.w(TAG, "Location point sync failed", ex)
+            }
+            try {
+                syncLocationStatus()
+            } catch (ex: Exception) {
+                Log.w(TAG, "Location status sync failed", ex)
+            }
+            try {
                 MessageRepository.sync()
             } catch (ex: Exception) {
                 Log.w(TAG, "Message sync failed", ex)
@@ -89,18 +102,62 @@ object DeviceSyncManager {
     }
 
     private suspend fun post(path: String, body: Any): Boolean {
-        val enrollment = AppRepository.enrollment.value ?: return false
-        var credential = AppRepository.currentCredential() ?: return false
-        var status = DeviceApi.post(enrollment.serverUrl, credential, path, body)
-        if (status == 401) {
-            if (AppRepository.forceRefreshCredential()) {
-                credential = AppRepository.currentCredential() ?: return false
-                status = DeviceApi.post(enrollment.serverUrl, credential, path, body)
-            }
-        }
+        val status = postStatus(path, body)
         if (status != null && status in 200..299) return true
         Log.w(TAG, "POST /$path failed with status $status")
         return false
+    }
+
+    private suspend fun postStatus(path: String, body: Any): Int? {
+        val enrollment = AppRepository.enrollment.value ?: return null
+        var credential = AppRepository.currentCredential() ?: return null
+        var status = DeviceApi.post(enrollment.serverUrl, credential, path, body)
+        if (status == 401) {
+            if (AppRepository.forceRefreshCredential()) {
+                credential = AppRepository.currentCredential() ?: return null
+                status = DeviceApi.post(enrollment.serverUrl, credential, path, body)
+            }
+        }
+        return status
+    }
+
+    private suspend fun syncLocationPoints() {
+        val lines = AppRepository.readLocationLines()
+        if (lines.isEmpty()) return
+        val points = mutableListOf<LocationPointDto>()
+        for (line in lines) {
+            val point = try {
+                gson.fromJson(line, LocationPointDto::class.java)
+            } catch (_: Exception) {
+                null
+            }
+            if (point != null && !point.clientId.isNullOrBlank()) points.add(point)
+        }
+        if (points.isEmpty()) {
+            AppRepository.removeLocationLines(lines.size)
+            return
+        }
+        val status = postStatus("api/device/location/points", LocationBatchRequest(points))
+        if (status != null && (status in 200..299 || status == 400)) {
+            AppRepository.removeLocationLines(lines.size)
+        }
+    }
+
+    private suspend fun syncLocationStatus() {
+        val line = AppRepository.readLocationStatusLine() ?: return
+        val request = try {
+            gson.fromJson(line, LocationStatusRequest::class.java)
+        } catch (_: Exception) {
+            null
+        }
+        if (request == null || request.permissionState.isNullOrBlank()) {
+            AppRepository.clearLocationStatus()
+            return
+        }
+        val status = postStatus("api/device/location/status", request)
+        if (status != null && (status in 200..299 || status == 400)) {
+            AppRepository.clearLocationStatus()
+        }
     }
 
     private suspend fun syncOverrides() {

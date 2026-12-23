@@ -96,6 +96,8 @@ class DeviceQueues(context: Context) {
     val visits = JsonLineQueue(File(directory, "visits.jsonl"))
     val blockEvents = JsonLineQueue(File(directory, "block-events.jsonl"))
     val inventory = JsonLineQueue(File(directory, "inventory.jsonl"))
+    val location = JsonLineQueue(File(directory, "location.jsonl"))
+    val locationStatus = JsonLineQueue(File(directory, "location-status.jsonl"))
 
     fun clearAll() {
         usage.clear()
@@ -104,5 +106,7 @@ class DeviceQueues(context: Context) {
         visits.clear()
         blockEvents.clear()
         inventory.clear()
+        location.clear()
+        locationStatus.clear()
     }
 }

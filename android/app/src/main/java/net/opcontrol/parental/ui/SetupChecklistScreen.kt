@@ -72,6 +72,12 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
     val phonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { }
+    val backgroundLocationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     LaunchedEffect(Unit) {
         while (true) {
             status = DevicePermissions.status(context)
@@ -213,6 +219,57 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             done = status.phoneState,
             buttonText = context.getString(R.string.setup_open_phone),
             onOpen = { phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE) }
+        )
+        val locationBody = buildString {
+            append(context.getString(R.string.setup_location_body))
+            if (status.locationForeground && !status.locationPrecise) {
+                append(" ").append(context.getString(R.string.setup_location_approximate_note))
+            }
+            if (!status.locationEnabled) {
+                append(" ").append(context.getString(R.string.setup_location_off_note))
+            }
+        }
+        SetupItem(
+            title = context.getString(R.string.setup_location_title),
+            body = locationBody,
+            done = status.locationFine && status.locationEnabled,
+            buttonText = context.getString(
+                if (status.locationForeground && !status.locationEnabled) R.string.setup_open_location_settings
+                else R.string.setup_open_location
+            ),
+            onOpen = {
+                when {
+                    !status.locationForeground -> locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                    !status.locationPrecise -> DeviceSettings.openAppLocationSettings(context)
+                    !status.locationEnabled -> DeviceSettings.openLocationSettings(context)
+                    else -> locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_location_background_title),
+            body = context.getString(R.string.setup_location_background_body),
+            done = status.locationBackground,
+            buttonText = context.getString(R.string.setup_open_location_background),
+            onOpen = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    DeviceSettings.openAppLocationSettings(context)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                } else {
+                    DeviceSettings.openAppLocationSettings(context)
+                }
+            }
         )
         SetupItem(
             title = context.getString(R.string.setup_device_admin_title),
