@@ -564,6 +564,19 @@ class TimerPillController(private val service: AccessibilityService) {
         }
     }
 
+    fun showMessage(text: String) {
+        try {
+            val nowMs = System.currentTimeMillis()
+            val holdMs = prefs.readSettings().tuckAfterSeconds.coerceAtLeast(5) * 1000L
+            currentMessage = PillMessage(text, PillMessageKind.GOOD, nowMs + holdMs)
+            visibleSinceMs = nowMs
+            tucked = false
+            updateInternal(lastResult, lastState, lastForegroundIsHome, lastFullscreen, nowMs)
+        } catch (ex: Exception) {
+            Log.w(TAG, "Timer pill message failed", ex)
+        }
+    }
+
     private fun refreshFromLast() {
         try {
             updateInternal(lastResult, lastState, lastForegroundIsHome, lastFullscreen, System.currentTimeMillis())

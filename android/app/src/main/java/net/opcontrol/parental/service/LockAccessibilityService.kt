@@ -51,15 +51,20 @@ import net.opcontrol.parental.core.FullScreenResult
 import net.opcontrol.parental.core.SystemBarWindow
 import net.opcontrol.parental.core.ScreenBounds
 import net.opcontrol.parental.core.LockOverlayPolicy
+import net.opcontrol.parental.core.LockedChatPolicy
+import net.opcontrol.parental.core.MessageRules
 import net.opcontrol.parental.core.NeverBlocked
 import net.opcontrol.parental.core.RemovalScreen
 import net.opcontrol.parental.core.TamperGuard
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.BlockEventDto
+import net.opcontrol.parental.storage.ChildMessageDto
+import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.ui.AppLanguage
+import net.opcontrol.parental.ui.MessageTexts
 import java.time.Instant
 import java.time.ZoneId
 
@@ -90,6 +95,7 @@ class LockAccessibilityService : AccessibilityService() {
     private var lastForceStopLabel: String? = null
     private var lastFullscreenLogged: Boolean? = null
     private var lastFullscreenSource: String? = null
+    private var pendingPreview: ChildMessageDto? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -107,7 +113,39 @@ class LockAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         AppRepository.init(applicationContext)
-        overlay = LockOverlayController(this)
+        overlay = LockOverlayController(
+            this,
+            onOpenMessages = { LockedChatLauncher.openFromOverlay(applicationContext) },
+            onPreviewShown = { id ->
+                scope.launch {
+                    try {
+                        MessageRepository.markSeen(id)
+                    } catch (_: Exception) {
+                    }
+                }
+            },
+            onPreviewAck = { id ->
+                pendingPreview = null
+                scope.launch {
+                    try {
+                        MessageRepository.markAcknowledged(id)
+                    } catch (_: Exception) {
+                    }
+                }
+                handler.post { updateOverlay(forceReattach = true) }
+            },
+            onPreviewReply = { id ->
+                pendingPreview = null
+                scope.launch {
+                    try {
+                        MessageRepository.markSeen(id)
+                    } catch (_: Exception) {
+                    }
+                }
+                LockedChatLauncher.openFromOverlay(applicationContext)
+                handler.post { updateOverlay(forceReattach = true) }
+            }
+        )
         blockOverlay = BlockOverlayController(this) {
             performSafely(GLOBAL_ACTION_HOME)
         }
@@ -163,6 +201,25 @@ class LockAccessibilityService : AccessibilityService() {
                 updateTimerPill()
             }
         }
+        scope.launch {
+            AppRepository.lockedChatVisibleFlow.collect {
+                updateOverlay(forceReattach = true)
+                updateTimerPill()
+            }
+        }
+        scope.launch {
+            MessageRepository.thread.collect {
+                updateOverlay(forceReattach = false)
+            }
+        }
+        scope.launch {
+            MessageRepository.incomingEvents.collect { message ->
+                try {
+                    handleIncomingMessage(message)
+                } catch (_: Exception) {
+                }
+            }
+        }
         handler.post(tickRunnable)
     }
 
@@ -171,11 +228,14 @@ class LockAccessibilityService : AccessibilityService() {
         if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
         val pkg = event.packageName?.toString()
         if (pkg.isNullOrBlank()) return
-        val ownOverlayEvent = pkg == packageName && !AppRepository.mainActivityVisible
+        val ownActivityVisible = AppRepository.mainActivityVisible ||
+            AppRepository.lockedChatVisible ||
+            AppRepository.otherOwnActivityVisible
+        val ownOverlayEvent = pkg == packageName && !ownActivityVisible
         if (ownOverlayEvent) return
         if (pkg in TamperGuard.WATCHED_PACKAGES) {
             checkTamperWindow(event, pkg)
-        } else if (pkg == packageName && AppRepository.mainActivityVisible) {
+        } else if (pkg == packageName && ownActivityVisible) {
             tamperScreen = RemovalScreen.NONE
             lastTamperReportKey = null
         } else if (pkg !in TamperGuard.WATCHED_PACKAGES) {
@@ -299,6 +359,7 @@ class LockAccessibilityService : AccessibilityService() {
         val nowMs = System.currentTimeMillis()
         if (automatedVisitGuard.isActive(nowMs)) return
         val result = AppRepository.lockResult.value
+        if (result?.isLocked != true) pendingPreview = null
         val power = getSystemService(PowerManager::class.java)
         val keyguard = getSystemService(KeyguardManager::class.java)
         val interactive = power?.isInteractive ?: true
@@ -311,14 +372,19 @@ class LockAccessibilityService : AccessibilityService() {
             NeverBlocked.isNeverBlocked(candidate, packageName, phonePackages, homePackages, imePackages)
         }
         val tamperNow = tamperScreen != RemovalScreen.NONE && AppRepository.isEnrolled()
-        val allowed = LockOverlayPolicy.isAllowedPackage(
-            pkg,
-            packageName,
-            AppRepository.mainActivityVisible,
-            phonePackages,
-            AppRepository.deviceState.value,
-            imePackages
-        )
+        val chatVisible = AppRepository.lockedChatVisible
+        val allowed = if (chatVisible) {
+            LockedChatPolicy.overlayStepsAsideFor(pkg, packageName, true)
+        } else {
+            LockOverlayPolicy.isAllowedPackage(
+                pkg,
+                packageName,
+                AppRepository.mainActivityVisible,
+                phonePackages,
+                AppRepository.deviceState.value,
+                imePackages
+            )
+        }
         val callStatus = callTracker?.status() ?: net.opcontrol.parental.core.CallStatus.IDLE
         val callStepsAside = CallLockPolicy.shouldStepAside(callStatus, pkg, phonePackages)
         val lockRequested = result?.isLocked == true && interactive && !keyguardLocked && !allowed && !callStepsAside
@@ -395,7 +461,14 @@ class LockAccessibilityService : AccessibilityService() {
             blockOverlay?.render(BlockOverlayKind.APP_BLOCKED, null, shouldShow = false)
             fallbackBlockedPackage = null
             lastBlockedIdentity = null
-            overlay?.render(result, pkg, shouldShow = true, forceReattach = forceReattach)
+            overlay?.render(
+                result,
+                pkg,
+                shouldShow = true,
+                forceReattach = forceReattach,
+                unreadMessages = MessageRepository.unreadCount(),
+                previewMessage = pendingPreview
+            )
             return
         }
         overlay?.render(result, pkg, shouldShow = false, forceReattach = forceReattach)
@@ -538,6 +611,22 @@ class LockAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun handleIncomingMessage(message: ChildMessageDto) {
+        if (message.deleted == true || !MessageRules.isParentMessage(message)) return
+        val locked = AppRepository.lockResult.value?.isLocked == true
+        val chatVisible = AppRepository.lockedChatVisible
+        if (locked && !chatVisible) {
+            pendingPreview = message
+            updateOverlay(forceReattach = true)
+            return
+        }
+        if (!locked) {
+            val localized = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
+            val text = localized.getString(R.string.msg_from_parent, MessageTexts.sender(localized, message))
+            timerPill?.showMessage(text)
+        }
+    }
+
     private fun updateTimerPill() {
         try {
             if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
@@ -650,10 +739,13 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     private fun currentForegroundPackage(): String? {
-        if (AppRepository.mainActivityVisible) return packageName
+        if (AppRepository.mainActivityVisible ||
+            AppRepository.lockedChatVisible ||
+            AppRepository.otherOwnActivityVisible
+        ) return packageName
         val rootPkg = try { rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
-        if (!rootPkg.isNullOrBlank() && rootPkg != packageName) return rootPkg
-        lastForegroundPackage?.takeIf { it.isNotBlank() && it != packageName }?.let { return it }
+        if (!rootPkg.isNullOrBlank()) return rootPkg
+        lastForegroundPackage?.takeIf { it.isNotBlank() }?.let { return it }
         return foregroundFromUsageStats()
     }
 

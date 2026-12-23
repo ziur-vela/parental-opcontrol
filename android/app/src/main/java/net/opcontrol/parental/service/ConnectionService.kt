@@ -3,6 +3,7 @@
 
 package net.opcontrol.parental.service
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,6 +15,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import com.microsoft.signalr.HubConnection
 import com.microsoft.signalr.HubConnectionBuilder
@@ -42,6 +44,8 @@ import net.opcontrol.parental.core.LockTimerPolicy
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.core.WatchdogAction
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.ChildMessageDto
+import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
@@ -51,6 +55,7 @@ import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
+import net.opcontrol.parental.ui.MessageTexts
 import net.opcontrol.parental.widget.MyOpControlWidgetProvider
 import java.time.Duration
 import java.time.Instant
@@ -73,6 +78,7 @@ class ConnectionService : Service() {
     private var packageReceiverRegistered = false
     private var lastNotificationSignature: String? = null
     private var lastNotificationMinute: Long = -1L
+    private var speaker: MessageSpeaker? = null
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -90,11 +96,29 @@ class ConnectionService : Service() {
         AppRepository.init(applicationContext)
         createChannel()
         registerPackageReceiver()
+        speaker = MessageSpeaker(applicationContext)
         scope.launch {
             AppRepository.deviceState.collect { state ->
                 try {
                     LunaAssistantComponentSync.apply(applicationContext, state)
                 } catch (_: Exception) {
+                }
+            }
+        }
+        scope.launch {
+            MessageRepository.thread.collect {
+                try {
+                    updateNotification()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        scope.launch {
+            MessageRepository.incomingEvents.collect { message ->
+                try {
+                    onIncomingParentMessage(message)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "Incoming message handling failed", ex)
                 }
             }
         }
@@ -166,6 +190,9 @@ class ConnectionService : Service() {
         tickerJob?.cancel()
         watchdogJob?.cancel()
         loopJob?.cancel()
+        try { speaker?.shutdown() } catch (_: Exception) {
+        }
+        speaker = null
         scope.cancel()
         AppRepository.setConnection(ConnectionState.OFFLINE)
         super.onDestroy()
@@ -203,7 +230,7 @@ class ConnectionService : Service() {
             val minute = now.epochSecond / 60
             val state = AppRepository.deviceState.value
             val result = AppRepository.lockResult.value
-            val signature = "${state?.serverUtc}|${state?.language}|${state?.theme}|${result?.isLocked}|${result?.timeUntilLockSeconds}|${result?.limitRemainingSeconds}|${result?.nextLockAtUtc}|${result?.activeOverride}|${result?.activeOverrideEndUtc}"
+            val signature = "${state?.serverUtc}|${state?.language}|${state?.theme}|${result?.isLocked}|${result?.timeUntilLockSeconds}|${result?.limitRemainingSeconds}|${result?.nextLockAtUtc}|${result?.activeOverride}|${result?.activeOverrideEndUtc}|${MessageRepository.unreadCount()}"
             if (signature != lastNotificationSignature || minute != lastNotificationMinute) {
                 lastNotificationSignature = signature
                 lastNotificationMinute = minute
@@ -365,9 +392,24 @@ class ConnectionService : Service() {
             AppRepository.updateDeviceState(state)
             updateNotification()
         }, DeviceStateDto::class.java)
-        hub.on(DeviceHubMethods.MessageReceived, { message: Any? ->
-            Log.i(TAG, "MessageReceived: $message")
-        }, Any::class.java)
+        hub.on(DeviceHubMethods.MessageReceived, { message: ChildMessageDto ->
+            scope.launch {
+                try {
+                    MessageRepository.handleIncoming(message)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "MessageReceived handling failed", ex)
+                }
+            }
+        }, ChildMessageDto::class.java)
+        hub.on(DeviceHubMethods.MessageStatusChanged, { message: ChildMessageDto ->
+            scope.launch {
+                try {
+                    MessageRepository.applyStatus(message)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "MessageStatusChanged handling failed", ex)
+                }
+            }
+        }, ChildMessageDto::class.java)
         hub.onClosed { Log.i(TAG, "Hub connection closed") }
         activeHub = hub
 
@@ -446,8 +488,36 @@ class ConnectionService : Service() {
         }
     }
 
+    private suspend fun onIncomingParentMessage(message: ChildMessageDto) {
+        if (message.deleted == true || !net.opcontrol.parental.core.MessageRules.isParentMessage(message)) return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        val keyguardLocked = keyguard?.isKeyguardLocked == true
+        val lockActive = AppRepository.lockResult.value?.isLocked == true
+        val chatVisible = AppRepository.lockedChatVisible
+        val speakAloud = message.speakAloud == true
+        val speakText = speakAloud.let { if (it) MessageTexts.body(applicationContext, message) else "" }
+        val language = AppRepository.deviceState.value?.language
+
+        if (chatVisible) {
+            if (speakAloud) speaker?.speak(speakText, language)
+            return
+        }
+        if (lockActive && !keyguardLocked) {
+            // The accessibility lock overlay shows the preview card (Got it / Reply).
+            if (speakAloud) speaker?.speak(speakText, language)
+            return
+        }
+        MessageNotifier.showIncoming(applicationContext, message)
+        val id = message.id
+        if (!keyguardLocked && !id.isNullOrBlank()) {
+            MessageRepository.markSeen(id)
+        }
+        if (speakAloud) speaker?.speak(speakText, language)
+    }
+
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
+        MessageNotifier.ensureChannel(applicationContext)
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val localized = AppLanguage.localizedContext(this, AppRepository.deviceState.value?.language)
         val channel = NotificationChannel(
@@ -490,6 +560,11 @@ class ConnectionService : Service() {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val openPending = PendingIntent.getActivity(this, 1, openIntent, pendingFlags)
+        val messageIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_TAB, "messages")
+        }
+        val messagePending = PendingIntent.getActivity(this, 2, messageIntent, pendingFlags)
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -508,6 +583,19 @@ class ConnectionService : Service() {
                     openPending
                 ).build()
             )
+            val unread = MessageRepository.unreadCount()
+            val messageLabel = if (unread > 0) {
+                localized.getString(R.string.kid_tray_messages_unread, unread.toString())
+            } else {
+                localized.getString(R.string.kid_message_parents)
+            }
+            builder.addAction(
+                Notification.Action.Builder(
+                    null,
+                    messageLabel,
+                    messagePending
+                ).build()
+            )
             content.progressPercent?.let { percent ->
                 builder.setProgress(100, percent, false)
             }
@@ -524,6 +612,7 @@ class ConnectionService : Service() {
         private const val WARNING_CHANNEL_ID = "opcontrol_alerts"
         private const val NOTIFICATION_ID = 1001
         private const val WARNING_NOTIFICATION_ID = 1002
+        const val EXTRA_TAB = "opcontrol_tab"
 
         fun start(context: Context) {
             val intent = Intent(context, ConnectionService::class.java)

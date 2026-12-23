@@ -75,6 +75,16 @@ import net.opcontrol.parental.ui.theme.LunaTheme
 import net.opcontrol.parental.ui.theme.lunaColor
 
 class LunaChatActivity : ComponentActivity() {
+    override fun onStart() {
+        AppRepository.setOtherOwnActivityVisible(true)
+        super.onStart()
+    }
+
+    override fun onStop() {
+        AppRepository.setOtherOwnActivityVisible(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)

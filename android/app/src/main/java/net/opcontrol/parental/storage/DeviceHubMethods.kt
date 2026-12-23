@@ -7,4 +7,5 @@ object DeviceHubMethods {
     const val Heartbeat = "Heartbeat"
     const val DeviceStateChanged = "DeviceStateChanged"
     const val MessageReceived = "MessageReceived"
+    const val MessageStatusChanged = "MessageStatusChanged"
 }

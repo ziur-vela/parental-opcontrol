@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
         }
         AppRepository.handleDeepLink(intent?.dataString)
+        AppRepository.requestTab(intent?.getStringExtra(ConnectionService.EXTRA_TAB))
         if (AppRepository.isEnrolled()) {
             ConnectionService.start(applicationContext)
         }
@@ -41,5 +42,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         AppRepository.handleDeepLink(intent.dataString)
+        AppRepository.requestTab(intent.getStringExtra(ConnectionService.EXTRA_TAB))
     }
 }

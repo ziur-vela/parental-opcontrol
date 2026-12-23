@@ -48,7 +48,11 @@ object DeviceApi {
     }
 
     /** Returns the HTTP status code, or null when the network request failed. */
-    fun post(serverUrl: String, credential: String, path: String, body: Any): Int? {
+    fun post(serverUrl: String, credential: String, path: String, body: Any): Int? =
+        postResponse(serverUrl, credential, path, body)?.status
+
+    /** Returns the HTTP status and response body, or null when the network request failed. */
+    fun postResponse(serverUrl: String, credential: String, path: String, body: Any?): ApiResponse? {
         val connection = try {
             (URL("${serverUrl.trimEnd('/')}/$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -64,15 +68,16 @@ object DeviceApi {
             return null
         }
         return try {
-            val payload = gson.toJson(body).toByteArray(Charsets.UTF_8)
+            val payload = if (body == null) ByteArray(0) else gson.toJson(body).toByteArray(Charsets.UTF_8)
             connection.outputStream.use { it.write(payload) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            var text: String? = null
             try {
-                stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
             } catch (_: Exception) {
             }
-            status
+            ApiResponse(status, text)
         } catch (_: IOException) {
             null
         } catch (_: Exception) {

@@ -22,11 +22,12 @@ object LockOverlayPolicy {
         mainActivityVisible: Boolean,
         phonePackages: Set<String>,
         state: DeviceStateDto?,
-        imePackages: Set<String> = emptySet()
+        imePackages: Set<String> = emptySet(),
+        lockedChatVisible: Boolean = false
     ): Boolean {
         val pkg = packageName?.trim().orEmpty()
         if (pkg.isEmpty()) return false
-        if (pkg.equals(ourPackage, ignoreCase = true)) return mainActivityVisible
+        if (pkg.equals(ourPackage, ignoreCase = true)) return mainActivityVisible || lockedChatVisible
         if (phonePackages.any { it.equals(pkg, ignoreCase = true) }) return true
         if (KNOWN_PHONE_PACKAGES.any { it.equals(pkg, ignoreCase = true) }) return true
         if (imePackages.any { it.equals(pkg, ignoreCase = true) }) return true

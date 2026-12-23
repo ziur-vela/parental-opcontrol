@@ -42,7 +42,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,6 +80,8 @@ import net.opcontrol.parental.core.LockOverrideKind
 import net.opcontrol.parental.core.LockTimerFormat
 import net.opcontrol.parental.core.LockTimerPhase
 import net.opcontrol.parental.core.LockTimerSettings
+import net.opcontrol.parental.core.MessageOutboxItem
+import net.opcontrol.parental.core.MessageRules
 import net.opcontrol.parental.core.LunaPalette
 import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.core.PillColors
@@ -90,7 +94,9 @@ import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.ConnectionUiState
 import net.opcontrol.parental.storage.DeviceStateDto
+import net.opcontrol.parental.storage.ChildMessageDto
 import net.opcontrol.parental.storage.LocalEnrollment
+import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.PinLockoutStore
 import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.sync.DeviceSyncManager
@@ -104,6 +110,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
+import kotlinx.coroutines.launch
 
 private enum class KidTab { HOME, SCHEDULE, RULES, ACTIVITY, MESSAGES, TIMER }
 private enum class KidPinAction { PARENT_AREA, OPEN_SETUP }
@@ -125,6 +132,11 @@ fun MyOpControlScreen(
     var settings by remember { mutableStateOf(prefs.readSettings()) }
     var kidTheme by remember { mutableStateOf(prefs.kidTheme()) }
     var tab by rememberSaveable { mutableStateOf("home") }
+    val thread by MessageRepository.thread.collectAsState()
+    val outbox by MessageRepository.outbox.collectAsState()
+    val tabRequest by AppRepository.tabRequest.collectAsState()
+    val unreadMessages = remember(thread) { MessageRules.unreadCount(thread) }
+    val messageScope = rememberCoroutineScope()
     var now by remember { mutableStateOf(Instant.now()) }
     var pinAction by remember { mutableStateOf<KidPinAction?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -144,6 +156,21 @@ fun MyOpControlScreen(
     LaunchedEffect(deviceState?.language, deviceState?.theme) {
         if (!prefs.hasLocalTheme() && !deviceState?.theme.isNullOrBlank()) {
             kidTheme = LunaThemes.normalize(deviceState?.theme)
+        }
+    }
+
+    LaunchedEffect(tabRequest) {
+        val requested = tabRequest
+        if (!requested.isNullOrBlank()) {
+            tab = requested
+            AppRepository.clearTabRequest()
+        }
+    }
+
+    LaunchedEffect(tab, thread) {
+        if (parseTab(tab) == KidTab.MESSAGES) {
+            thread.filter { MessageRules.isParentMessage(it) && it.seenUtc == null && it.deleted != true }
+                .forEach { message -> message.id?.let { MessageRepository.markSeen(it) } }
         }
     }
 
@@ -224,7 +251,7 @@ fun MyOpControlScreen(
                         online = connection.state == ConnectionState.ONLINE
                     )
                     Spacer(Modifier.height(12.dp))
-                    TabChips(palette = palette, selected = currentTab, onSelect = { tab = it.name.lowercase() })
+                    TabChips(palette = palette, selected = currentTab, unreadMessages = unreadMessages, onSelect = { tab = it.name.lowercase() })
                     Spacer(Modifier.height(14.dp))
 
                     when (currentTab) {
@@ -237,6 +264,8 @@ fun MyOpControlScreen(
                             setupOk = setupStatus.allDone,
                             now = now,
                             timeFormat = timeFormat,
+                            thread = thread,
+                            unreadMessages = unreadMessages,
                             formatDuration = { formatDuration(it) },
                             appName = { appDisplayName(state, it) },
                             onOpenTab = { tab = it.name.lowercase() },
@@ -251,7 +280,13 @@ fun MyOpControlScreen(
                         KidTab.SCHEDULE -> ScheduleTab(palette, state, timeFormat)
                         KidTab.RULES -> RulesTab(palette, state)
                         KidTab.ACTIVITY -> ActivityTab(palette, state, appName = { appDisplayName(state, it) })
-                        KidTab.MESSAGES -> MessagesTab(palette)
+                        KidTab.MESSAGES -> MessagesTab(
+                            palette = palette,
+                            thread = thread,
+                            outbox = outbox,
+                            onRetry = { id -> messageScope.launch { MessageRepository.retry(id) } },
+                            onAck = { id -> messageScope.launch { MessageRepository.markAcknowledged(id) } }
+                        )
                         KidTab.TIMER -> TimerTab(
                             palette = palette,
                             settings = settings,
@@ -386,7 +421,12 @@ private fun GreetingRow(palette: LunaPalette, name: String, locked: Boolean, onl
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TabChips(palette: LunaPalette, selected: KidTab, onSelect: (KidTab) -> Unit) {
+private fun TabChips(
+    palette: LunaPalette,
+    selected: KidTab,
+    unreadMessages: Int,
+    onSelect: (KidTab) -> Unit
+) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -414,13 +454,18 @@ private fun TabChips(palette: LunaPalette, selected: KidTab, onSelect: (KidTab) 
                     .clickable { onSelect(tab) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                Text(
-                    text = stringResourceCompat(label),
-                    color = if (active) palette.text.lunaColor() else palette.muted.lunaColor(),
-                    fontFamily = LunaDisplayFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        text = stringResourceCompat(label),
+                        color = if (active) palette.text.lunaColor() else palette.muted.lunaColor(),
+                        fontFamily = LunaDisplayFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    if (tab == KidTab.MESSAGES && unreadMessages > 0) {
+                        UnreadBadge(unreadMessages, palette)
+                    }
+                }
             }
         }
     }
@@ -474,6 +519,8 @@ private fun HomeTab(
     setupOk: Boolean,
     now: Instant,
     timeFormat: java.text.DateFormat,
+    thread: List<ChildMessageDto>,
+    unreadMessages: Int,
     formatDuration: (Int) -> String,
     appName: (String) -> String,
     onOpenTab: (KidTab) -> Unit,
@@ -504,7 +551,7 @@ private fun HomeTab(
         }
         MostUsedCard(palette, state, appName, formatDuration)
         RulesSummaryCard(palette, state)
-        MessagesCard(palette, state, onLuna)
+        MessagesCard(palette, state, thread, unreadMessages, onLuna, onOpenMessages = { onOpenTab(KidTab.MESSAGES) })
         if (!setupOk) {
             LunaCard(palette) {
                 Column {
@@ -848,60 +895,76 @@ private fun Stat(palette: LunaPalette, value: String, label: String, modifier: M
 }
 
 @Composable
-private fun MessagesCard(palette: LunaPalette, state: DeviceStateDto?, onLuna: () -> Unit) {
+private fun MessagesCard(
+    palette: LunaPalette,
+    state: DeviceStateDto?,
+    thread: List<ChildMessageDto>,
+    unreadMessages: Int,
+    onLuna: () -> Unit,
+    onOpenMessages: () -> Unit
+) {
+    val context = LocalContext.current
+    val latest = thread.lastOrNull()
     LunaCard(palette) {
         Column {
-            Text(
-                text = stringResourceCompat(R.string.kid_messages),
-                color = palette.text.lunaColor(),
-                fontFamily = LunaDisplayFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResourceCompat(R.string.kid_messages),
+                    color = palette.text.lunaColor(),
+                    fontFamily = LunaDisplayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                UnreadBadge(unreadMessages, palette)
+            }
             Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResourceCompat(R.string.kid_no_messages),
-                color = palette.muted.lunaColor(),
-                fontFamily = LunaBodyFont,
-                fontSize = 12.sp
-            )
+            if (latest != null) {
+                Text(
+                    text = MessageTexts.body(context, latest),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = if (latest.sequenceIsUnread()) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(
+                    text = stringResourceCompat(R.string.kid_no_messages),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 12.sp
+                )
+            }
             Spacer(Modifier.height(10.dp))
             if (state?.lunaEnabled == true) {
                 SmallActionButton(
                     text = stringResourceCompat(R.string.kid_luna_chat),
                     palette = palette,
-                    primary = true,
+                    primary = false,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onLuna
                 )
-            } else {
-                Text(
-                    text = stringResourceCompat(R.string.kid_luna_soon),
-                    color = palette.muted.lunaColor(),
-                    fontFamily = LunaBodyFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp
-                )
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
             SmallActionButton(
                 text = stringResourceCompat(R.string.kid_message_parents),
                 palette = palette,
                 primary = true,
-                enabled = false,
+                badgeCount = unreadMessages,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {}
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResourceCompat(R.string.kid_messages_soon),
-                color = palette.muted.lunaColor(),
-                fontFamily = LunaBodyFont,
-                fontSize = 11.sp
+                onClick = onOpenMessages
             )
         }
     }
 }
+
+private fun ChildMessageDto.sequenceIsUnread(): Boolean =
+    MessageRules.isParentMessage(this) && seenUtc == null && deleted != true
 
 @Composable
 private fun ScheduleTab(
@@ -1280,7 +1343,13 @@ private fun ActivityTab(
 }
 
 @Composable
-private fun MessagesTab(palette: LunaPalette) {
+private fun MessagesTab(
+    palette: LunaPalette,
+    thread: List<ChildMessageDto>,
+    outbox: List<MessageOutboxItem>,
+    onRetry: (String) -> Unit,
+    onAck: (String) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = stringResourceCompat(R.string.kid_messages),
@@ -1296,31 +1365,15 @@ private fun MessagesTab(palette: LunaPalette) {
             fontSize = 11.5.sp
         )
         LunaCard(palette) {
-            Column {
-                Text(
-                    text = stringResourceCompat(R.string.kid_no_messages),
-                    color = palette.muted.lunaColor(),
-                    fontFamily = LunaBodyFont,
-                    fontSize = 12.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                SmallActionButton(
-                    text = stringResourceCompat(R.string.kid_message_parents),
-                    palette = palette,
-                    primary = true,
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {}
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResourceCompat(R.string.kid_messages_soon),
-                    color = palette.muted.lunaColor(),
-                    fontFamily = LunaBodyFont,
-                    fontSize = 12.sp
-                )
-            }
+            MessageThreadList(
+                palette = palette,
+                thread = thread,
+                outbox = outbox,
+                onRetry = onRetry,
+                onAck = onAck
+            )
         }
+        MessageComposer(palette = palette)
     }
 }
 
@@ -1675,6 +1728,7 @@ private fun SmallActionButton(
     primary: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    badgeCount: Int = 0,
     onClick: () -> Unit
 ) {
     val background = if (primary) palette.accent else palette.surface2
@@ -1691,13 +1745,18 @@ private fun SmallActionButton(
         ),
         modifier = modifier
     ) {
-        Text(
-            text = text,
-            color = if (enabled) content else palette.muted.lunaColor(),
-            fontFamily = LunaBodyFont,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = text,
+                color = if (enabled) content else palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+            if (enabled && badgeCount > 0) {
+                UnreadBadge(badgeCount, palette)
+            }
+        }
     }
 }
 

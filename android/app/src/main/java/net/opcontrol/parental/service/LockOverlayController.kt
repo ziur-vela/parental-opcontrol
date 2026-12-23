@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.text.TextUtils
 import android.text.format.DateFormat
 import android.util.Log
 import android.util.TypedValue
@@ -26,12 +27,20 @@ import net.opcontrol.parental.core.LockEngineReason
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.PinHasher
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.storage.ChildMessageDto
 import net.opcontrol.parental.storage.PinLockoutStore
 import net.opcontrol.parental.ui.AppLanguage
+import net.opcontrol.parental.ui.MessageTexts
 import java.time.Instant
 import java.util.Date
 
-class LockOverlayController(private val service: Context) {
+class LockOverlayController(
+    private val service: Context,
+    private val onOpenMessages: () -> Unit = {},
+    private val onPreviewShown: (String) -> Unit = {},
+    private val onPreviewAck: (String) -> Unit = {},
+    private val onPreviewReply: (String) -> Unit = {}
+) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private val density = service.resources.displayMetrics.density
     private var root: FrameLayout? = null
@@ -42,21 +51,27 @@ class LockOverlayController(private val service: Context) {
     private var lastPackage: String? = null
     private var lastLanguage: String? = null
     private var lockedViews: LockedViews? = null
+    private var unreadMessages = 0
+    private var previewMessage: ChildMessageDto? = null
+    private var lastPreviewShownId: String? = null
 
-    private enum class Mode { LOCKED, PIN, MENU, BONUS, BONUS_CUSTOM }
+    private enum class Mode { LOCKED, MESSAGE_PREVIEW, PIN, MENU, BONUS, BONUS_CUSTOM }
 
     private data class LockedViews(
         val title: TextView,
         val reason: TextView,
         val hint: TextView,
-        val clock: TextView
+        val clock: TextView,
+        val messageButton: Button
     )
 
     fun render(
         result: LockEngineResult?,
         foregroundPackage: String?,
         shouldShow: Boolean,
-        forceReattach: Boolean = false
+        forceReattach: Boolean = false,
+        unreadMessages: Int = 0,
+        previewMessage: ChildMessageDto? = null
     ) {
         if (!shouldShow || result == null || !result.isLocked) {
             hide()
@@ -66,22 +81,39 @@ class LockOverlayController(private val service: Context) {
         val language = AppRepository.deviceState.value?.language ?: ""
         val languageChanged = language != lastLanguage
         lastLanguage = language
+        val previousPreviewId = this.previewMessage?.id
+        this.previewMessage = previewMessage
+        this.unreadMessages = unreadMessages
         if (!attached) {
-            mode = Mode.LOCKED
+            mode = if (previewMessage != null) Mode.MESSAGE_PREVIEW else Mode.LOCKED
             input = ""
             error = null
             lockedViews = null
             attach()
             rebuild(result)
-        } else if (foregroundPackage != lastPackage || forceReattach) {
-            reattach()
-            if (languageChanged) {
+        } else {
+            var rebuilt = false
+            if (foregroundPackage != lastPackage || forceReattach) {
+                reattach()
+                if (languageChanged) {
+                    lockedViews = null
+                    rebuild(result)
+                    rebuilt = true
+                }
+            } else if (languageChanged) {
                 lockedViews = null
                 rebuild(result)
+                rebuilt = true
             }
-        } else if (languageChanged) {
-            lockedViews = null
-            rebuild(result)
+            if (mode == Mode.LOCKED || mode == Mode.MESSAGE_PREVIEW) {
+                val target = if (previewMessage != null) Mode.MESSAGE_PREVIEW else Mode.LOCKED
+                val previewChanged = previousPreviewId != previewMessage?.id
+                if (mode != target || (target == Mode.MESSAGE_PREVIEW && previewChanged) || (!rebuilt && languageChanged)) {
+                    mode = target
+                    lockedViews = null
+                    rebuild(result)
+                }
+            }
         }
         lastPackage = foregroundPackage
         if (mode == Mode.LOCKED) {
@@ -103,6 +135,8 @@ class LockOverlayController(private val service: Context) {
         lastPackage = null
         lastLanguage = null
         lockedViews = null
+        previewMessage = null
+        lastPreviewShownId = null
     }
 
     private fun ensureRoot() {
@@ -167,8 +201,10 @@ class LockOverlayController(private val service: Context) {
 
     private fun rebuild(result: LockEngineResult) {
         if (!attached) return
+        if (mode == Mode.LOCKED && previewMessage != null) mode = Mode.MESSAGE_PREVIEW
         when (mode) {
             Mode.LOCKED -> buildLocked(result)
+            Mode.MESSAGE_PREVIEW -> buildPreview(result)
             Mode.PIN -> buildPin(result)
             Mode.MENU -> buildMenu(result)
             Mode.BONUS -> buildBonus(result)
@@ -205,7 +241,12 @@ class LockOverlayController(private val service: Context) {
         column.addView(title)
         column.addView(reason, marginParams(top = 14))
         column.addView(hint, marginParams(top = 12))
-        column.addView(space(40))
+        column.addView(space(34))
+        val messageButton = actionButton(messagesButtonLabel(ctx, unreadMessages), primary = true) {
+            onOpenMessages()
+        }
+        column.addView(messageButton, widthParams())
+        column.addView(space(12))
         val overrideButton = actionButton(ctx.getString(R.string.lock_override_button), primary = false) {
             mode = Mode.PIN
             input = ""
@@ -218,9 +259,13 @@ class LockOverlayController(private val service: Context) {
             openDialer()
         }
         column.addView(callButton, widthParams())
-        lockedViews = LockedViews(title, reason, hint, clock)
+        lockedViews = LockedViews(title, reason, hint, clock, messageButton)
         updateLocked(result)
     }
+
+    private fun messagesButtonLabel(ctx: Context, unread: Int): String =
+        if (unread > 0) ctx.getString(R.string.kid_tray_messages_unread, unread.toString())
+        else ctx.getString(R.string.kid_message_parents)
 
     private fun updateLocked(result: LockEngineResult) {
         val ctx = localized()
@@ -232,6 +277,47 @@ class LockOverlayController(private val service: Context) {
         views.reason.text = reasonText(ctx, result)
         views.hint.text = hintText(ctx, result)
         views.clock.text = formatTime(ctx, Instant.now())
+        views.messageButton.text = messagesButtonLabel(ctx, unreadMessages)
+    }
+
+    private fun buildPreview(result: LockEngineResult) {
+        val ctx = localized()
+        val message = previewMessage ?: run {
+            mode = Mode.LOCKED
+            buildLocked(result)
+            return
+        }
+        val messageId = message.id
+        if (!messageId.isNullOrBlank() && messageId != lastPreviewShownId) {
+            lastPreviewShownId = messageId
+            onPreviewShown(messageId)
+        }
+        val column = newColumn()
+        column.addView(textView(ctx.getString(R.string.msg_popup_title).uppercase(), 16f, MINT, true))
+        column.addView(textView(MessageTexts.sender(ctx, message), 28f, TEXT, true), marginParams(top = 8))
+        val time = DateFormat.getTimeFormat(ctx).format(Date.from(Instant.now()))
+        column.addView(textView(time, 14f, GOLD, true), marginParams(top = 4, bottom = 14))
+        val body = textView(MessageTexts.body(ctx, message), 20f, PALE, false).apply {
+            gravity = Gravity.START
+            maxLines = 8
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(20).toFloat()
+                setColor(SURFACE_VARIANT)
+                setStroke(dp(1).coerceAtLeast(1), OUTLINE)
+            }
+        }
+        column.addView(body, widthParams())
+        column.addView(space(22))
+        column.addView(actionButton(ctx.getString(R.string.msg_got_it), primary = true) {
+            if (!messageId.isNullOrBlank()) onPreviewAck(messageId)
+        }, widthParams())
+        column.addView(space(12))
+        column.addView(actionButton(ctx.getString(R.string.msg_reply), primary = false) {
+            if (!messageId.isNullOrBlank()) onPreviewReply(messageId)
+        }, widthParams())
     }
 
     private fun reasonText(ctx: Context, result: LockEngineResult): String {

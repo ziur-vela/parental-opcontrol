@@ -20,6 +20,7 @@ import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.BlockEventRequest
 import net.opcontrol.parental.storage.DeviceOverrideRequest
 import net.opcontrol.parental.storage.LunaThemeRequest
+import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.storage.TamperEventRequest
 import net.opcontrol.parental.storage.UsageBatchRequest
@@ -78,6 +79,11 @@ object DeviceSyncManager {
                 syncInventory()
             } catch (ex: Exception) {
                 Log.w(TAG, "Inventory sync failed", ex)
+            }
+            try {
+                MessageRepository.sync()
+            } catch (ex: Exception) {
+                Log.w(TAG, "Message sync failed", ex)
             }
         }
     }

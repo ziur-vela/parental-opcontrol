@@ -77,6 +77,17 @@
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
 
+        <activity
+            android:name=".ui.LockedChatActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:resizeableActivity="false"
+            android:taskAffinity="net.opcontrol.parental.lockedchat"
+            android:theme="@style/Theme.ParentalOpControl"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+
         <service
             android:name=".service.LunaVoiceInteractionService"
             android:enabled="false"
@@ -164,6 +175,10 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".service.MessageActionReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".service.BootReceiver"

@@ -129,7 +129,8 @@ public class SummaryTests
     {
         await using var db = NewDb();
         var seed = await SeedAsync(db, "Usage");
-        var now = DateTime.UtcNow;
+        // Anchor inside the current UTC day so the test is deterministic at any hour.
+        var dayStart = DateTime.UtcNow.Date;
         db.UsageIntervals.Add(new UsageInterval
         {
             FamilyId = seed.Family.Id,
@@ -137,7 +138,7 @@ public class SummaryTests
             DeviceId = seed.Device.Id,
             AppIdentity = "app:game",
             AppDisplayName = "Game",
-            StartUtc = now.AddMinutes(-30),
+            StartUtc = dayStart.AddMinutes(1),
             DurationSeconds = 600,
             Active = true
         });
@@ -147,7 +148,7 @@ public class SummaryTests
             ChildId = seed.Child.Id,
             DeviceId = seed.Device.Id,
             Domain = "visited.test",
-            VisitedUtc = now.AddMinutes(-5)
+            VisitedUtc = dayStart.AddMinutes(2)
         });
         db.OverrideEvents.Add(new OverrideEvent
         {
@@ -155,7 +156,7 @@ public class SummaryTests
             ChildId = seed.Child.Id,
             Option = "dashboard-bonus",
             Minutes = 15,
-            CreatedUtc = now.AddMinutes(-10)
+            CreatedUtc = dayStart.AddMinutes(3)
         });
         db.ChildMessages.Add(new ChildMessage
         {
@@ -164,7 +165,7 @@ public class SummaryTests
             Direction = MessageDirection.ParentToChild,
             SenderParentId = seed.Parent.Id,
             Text = "hello",
-            CreatedUtc = now.AddMinutes(-2)
+            CreatedUtc = dayStart.AddMinutes(4)
         });
         await db.SaveChangesAsync();
 
@@ -182,7 +183,8 @@ public class SummaryTests
     {
         await using var db = NewDb();
         var seed = await SeedAsync(db, "Usage");
-        var now = DateTime.UtcNow;
+        // Anchor inside the current UTC day so the test is deterministic at any hour.
+        var dayStart = DateTime.UtcNow.Date;
         void Add(string identity, string display, int seconds) => db.UsageIntervals.Add(new UsageInterval
         {
             FamilyId = seed.Family.Id,
@@ -190,7 +192,7 @@ public class SummaryTests
             DeviceId = seed.Device.Id,
             AppIdentity = identity,
             AppDisplayName = display,
-            StartUtc = now.AddMinutes(-10),
+            StartUtc = dayStart.AddMinutes(1),
             DurationSeconds = seconds,
             Active = true
         });

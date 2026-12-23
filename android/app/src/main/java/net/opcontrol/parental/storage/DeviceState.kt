@@ -75,6 +75,42 @@ data class CategoryDeltaDto(
     val reset: Boolean? = null
 )
 
+
+data class ChildMessageDto(
+    val id: String? = null,
+    val childId: String? = null,
+    val deviceId: String? = null,
+    val direction: Int? = null,
+    val senderParentId: String? = null,
+    val senderName: String? = null,
+    val text: String? = null,
+    val preset: String? = null,
+    val speakAloud: Boolean? = null,
+    val requireAck: Boolean? = null,
+    val createdUtc: String? = null,
+    val deliveredUtc: String? = null,
+    val seenUtc: String? = null,
+    val acknowledgedUtc: String? = null,
+    val parentReadUtc: String? = null,
+    val status: Int? = null,
+    val deleted: Boolean? = null,
+    val deliveredBy: String? = null,
+    val seenBy: String? = null,
+    val acknowledgedBy: String? = null,
+    val parentDeliveredBy: String? = null,
+    val parentReadBy: String? = null
+)
+
+data class DeviceMessageRequest(
+    val text: String,
+    val preset: String? = null,
+    val clientMessageId: String? = null
+)
+
+data class MessageResponses(
+    val messages: List<ChildMessageDto>? = null
+)
+
 data class DeviceStateDto(
     val childId: String? = null,
     val childName: String? = null,

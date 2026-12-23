@@ -87,9 +87,45 @@ object AppRepository {
     private val _mainActivityVisibleFlow = MutableStateFlow(false)
     val mainActivityVisibleFlow: StateFlow<Boolean> = _mainActivityVisibleFlow
 
+    @Volatile
+    var lockedChatVisible: Boolean = false
+        private set
+    private val _lockedChatVisibleFlow = MutableStateFlow(false)
+    val lockedChatVisibleFlow: StateFlow<Boolean> = _lockedChatVisibleFlow
+
+    @Volatile
+    var otherOwnActivityVisible: Boolean = false
+        private set
+
+    private val _tabRequest = MutableStateFlow<String?>(null)
+    val tabRequest: StateFlow<String?> = _tabRequest
+
     fun setMainActivityVisible(visible: Boolean) {
         mainActivityVisible = visible
         _mainActivityVisibleFlow.value = visible
+        // The main activity is not the locked chat; if it comes up, chat is no longer foreground.
+        if (visible) {
+            lockedChatVisible = false
+            _lockedChatVisibleFlow.value = false
+        }
+    }
+
+    fun setLockedChatVisible(visible: Boolean) {
+        lockedChatVisible = visible
+        _lockedChatVisibleFlow.value = visible
+    }
+
+    fun setOtherOwnActivityVisible(visible: Boolean) {
+        otherOwnActivityVisible = visible
+    }
+
+    fun requestTab(tab: String?) {
+        val normalized = tab?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (normalized != null) _tabRequest.value = normalized
+    }
+
+    fun clearTabRequest() {
+        _tabRequest.value = null
     }
 
     fun init(context: Context) {
@@ -105,6 +141,7 @@ object AppRepository {
             store = SecureStore(appContext)
             cache = StateCache(appContext)
             queues = DeviceQueues(appContext)
+            MessageRepository.init(appContext)
             CategoryCache.init(appContext)
             _enrollment.value = store?.loadEnrollment()
             val cached = cache?.load()
@@ -471,7 +508,12 @@ object AppRepository {
         store?.clearEnrollment()
         cache?.clear()
         queues?.clearAll()
+        MessageRepository.clear()
         lockRuntime.clear()
+        lockedChatVisible = false
+        _lockedChatVisibleFlow.value = false
+        otherOwnActivityVisible = false
+        _tabRequest.value = null
         _enrollment.value = null
         _deviceState.value = null
         _lockResult.value = null
