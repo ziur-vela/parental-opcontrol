@@ -7,7 +7,8 @@ public enum DevicePowerAction
 {
     Restart = 0,
     Sleep = 1,
-    PowerOff = 2
+    PowerOff = 2,
+    ScreenOff = 3
 }
 
 public enum DevicePowerStatus
@@ -40,6 +41,7 @@ public static class DevicePowerRules
     public const int OneMinuteSeconds = 60;
     public const int FiveMinutesSeconds = 300;
     public const int SleepNoticeSeconds = 5;
+    public const int ScreenOffNoticeSeconds = 0;
 
     /// <summary>Now maps to a 5-second notice so the child can read it.</summary>
     public static int NormalizeDelay(int seconds) =>
@@ -50,6 +52,20 @@ public static class DevicePowerRules
     public static bool CanCancel(DevicePowerStatus status, DateTime runAtUtc, DateTime nowUtc) =>
         status is DevicePowerStatus.Pending or DevicePowerStatus.Accepted && runAtUtc > nowUtc;
 
+    public static bool Supports(DevicePlatform platform, DevicePowerAction action) =>
+        platform == DevicePlatform.Windows
+        || (platform == DevicePlatform.Android && action == DevicePowerAction.ScreenOff);
+
     public static bool CanRequest(bool online, DevicePlatform platform) =>
-        online && platform == DevicePlatform.Windows;
+        online && platform is DevicePlatform.Windows or DevicePlatform.Android;
+
+    public static bool CanRequest(bool online, DevicePlatform platform, DevicePowerAction action) =>
+        online && Supports(platform, action);
+
+    public static int NoticeSeconds(DevicePowerAction action, int requestedSeconds) => action switch
+    {
+        DevicePowerAction.Sleep => SleepNoticeSeconds,
+        DevicePowerAction.ScreenOff => ScreenOffNoticeSeconds,
+        _ => NormalizeDelay(requestedSeconds)
+    };
 }

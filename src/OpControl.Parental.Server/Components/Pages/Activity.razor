@@ -411,6 +411,7 @@ else
     {
         DevicePowerAction.Restart => L["Activity.Power.Restart"],
         DevicePowerAction.Sleep => L["Activity.Power.Sleep"],
+        DevicePowerAction.ScreenOff => L["Activity.Power.ScreenOff"],
         _ => L["Activity.Power.PowerOff"]
     };
 
@@ -418,6 +419,7 @@ else
     {
         DevicePowerAction.Restart => "⟳",
         DevicePowerAction.Sleep => "☾",
+        DevicePowerAction.ScreenOff => "▯",
         _ => "⏻"
     };
 

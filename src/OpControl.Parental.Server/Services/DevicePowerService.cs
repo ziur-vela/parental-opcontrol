@@ -38,9 +38,11 @@ public sealed class DevicePowerService
     {
         var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
             ?? throw new DevicePowerException(AppText.Get("Error.PowerNotFound"));
-        if (device.Platform != DevicePlatform.Windows)
-            throw new DevicePowerException(AppText.Get("Error.PowerWindowsOnly"));
-        if (!DevicePowerRules.CanRequest(_presence.IsOnline(device.Id), device.Platform))
+        if (!DevicePowerRules.Supports(device.Platform, action))
+            throw new DevicePowerException(AppText.Get(device.Platform == DevicePlatform.Android
+                ? "Error.PowerPhoneScreenOnly"
+                : "Error.PowerWindowsOnly"));
+        if (!DevicePowerRules.CanRequest(_presence.IsOnline(device.Id), device.Platform, action))
             throw new DevicePowerException(AppText.Get("Error.PowerOffline"));
 
         var now = DateTime.UtcNow;
@@ -53,9 +55,7 @@ public sealed class DevicePowerService
         if (existing is not null)
             throw new DevicePowerException(AppText.Get("Error.PowerPending"));
 
-        var seconds = action == DevicePowerAction.Sleep
-            ? DevicePowerRules.SleepNoticeSeconds
-            : DevicePowerRules.NormalizeDelay(delaySeconds);
+        var seconds = DevicePowerRules.NoticeSeconds(action, delaySeconds);
         var command = new DevicePowerCommand
         {
             FamilyId = device.FamilyId,

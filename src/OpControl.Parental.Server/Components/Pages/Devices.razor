@@ -296,9 +296,16 @@ else
                         }
                     </div>
                     <div class="device-power-actions">
-                        <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)"><span class="power-ico">⟳</span> @L["Devices.Restart"]</button>
-                        <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Sleep)"><span class="power-ico">☾</span> @L["Devices.Sleep"]</button>
-                        <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)"><span class="power-ico">⏻</span> @L["Devices.PowerOff"]</button>
+                        @if (phone)
+                        {
+                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.ScreenOff)"><span class="power-ico">▯</span> @L["Devices.ScreenOff"]</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)"><span class="power-ico">⟳</span> @L["Devices.Restart"]</button>
+                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Sleep)"><span class="power-ico">☾</span> @L["Devices.Sleep"]</button>
+                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)"><span class="power-ico">⏻</span> @L["Devices.PowerOff"]</button>
+                        }
                     </div>
                     <div class="device-lock">
                         <div class="device-lock-head">
@@ -357,8 +364,8 @@ else
                 <h2>@PowerDialogTitle(dialog)</h2>
                 <span class="pill-soft">@ActionLabel(dialog.Action)</span>
             </div>
-            <p class="muted">@(dialog.Action == DevicePowerAction.Sleep ? L["Devices.PowerSleepHelp"] : L["Devices.PowerConfirmHelp"])</p>
-            @if (dialog.Action != DevicePowerAction.Sleep)
+            <p class="muted">@PowerDialogHelp(dialog.Action)</p>
+            @if (dialog.Action is not (DevicePowerAction.Sleep or DevicePowerAction.ScreenOff))
             {
                 <div class="power-delay">
                     <span class="eyebrow">@L["Devices.PowerWhen"]</span>
@@ -694,8 +701,16 @@ else
     {
         DevicePowerAction.Restart => "Devices.Restart",
         DevicePowerAction.Sleep => "Devices.Sleep",
+        DevicePowerAction.ScreenOff => "Devices.ScreenOff",
         _ => "Devices.PowerOff"
     }].Value;
+
+    private string PowerDialogHelp(DevicePowerAction action) => action switch
+    {
+        DevicePowerAction.Sleep => L["Devices.PowerSleepHelp"].Value,
+        DevicePowerAction.ScreenOff => L["Devices.PowerScreenOffHelp"].Value,
+        _ => L["Devices.PowerConfirmHelp"].Value
+    };
 
     private string StatusLabel(DevicePowerStatus status) => L["Devices.PowerStatus." + status].Value;
 
@@ -722,7 +737,7 @@ else
     private void OpenPowerDialog(DeviceStatusDto device, DevicePowerAction action)
     {
         _powerError = null;
-        _powerDialog = new PowerDialog(device, action, action == DevicePowerAction.Sleep ? 5 : 60);
+        _powerDialog = new PowerDialog(device, action, action is DevicePowerAction.Sleep or DevicePowerAction.ScreenOff ? 5 : 60);
     }
 
     private void SetDelay(int seconds)
@@ -741,6 +756,7 @@ else
     {
         DevicePowerAction.Restart => "Devices.RestartConfirmTitle",
         DevicePowerAction.Sleep => "Devices.SleepConfirmTitle",
+        DevicePowerAction.ScreenOff => "Devices.ScreenOffConfirmTitle",
         _ => "Devices.PowerOffConfirmTitle"
     }, dialog.Device.Name, ChildName(dialog.Device.ChildId)].Value;
 

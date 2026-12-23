@@ -2041,4 +2041,9 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.ConnectionMobile" xml:space="preserve"><value>Mobile data</value></data>
   <data name="Devices.ConnectionNone" xml:space="preserve"><value>No connection</value></data>
   <data name="Home.DeviceMetrics" xml:space="preserve"><value>RAM {0}% · Free {1}% · Battery {2}</value></data>
+  <data name="Devices.ScreenOff" xml:space="preserve"><value>Turn screen off</value></data>
+  <data name="Devices.ScreenOffConfirmTitle" xml:space="preserve"><value>Turn off the screen of {0} ({1})?</value></data>
+  <data name="Devices.PowerScreenOffHelp" xml:space="preserve"><value>Locks the phone screen right away. A phone cannot be restarted or shut down by an app.</value></data>
+  <data name="Error.PowerPhoneScreenOnly" xml:space="preserve"><value>Android phones only support turning the screen off.</value></data>
+  <data name="Activity.Power.ScreenOff" xml:space="preserve"><value>Screen off requested</value></data>
 </root>

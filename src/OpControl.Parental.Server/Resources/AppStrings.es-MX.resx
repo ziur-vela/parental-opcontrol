@@ -2041,4 +2041,9 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.ConnectionMobile" xml:space="preserve"><value>Datos móviles</value></data>
   <data name="Devices.ConnectionNone" xml:space="preserve"><value>Sin conexión</value></data>
   <data name="Home.DeviceMetrics" xml:space="preserve"><value>RAM {0}% · Libre {1}% · Batería {2}</value></data>
+  <data name="Devices.ScreenOff" xml:space="preserve"><value>Apagar pantalla</value></data>
+  <data name="Devices.ScreenOffConfirmTitle" xml:space="preserve"><value>¿Apagar la pantalla de {0} ({1})?</value></data>
+  <data name="Devices.PowerScreenOffHelp" xml:space="preserve"><value>Bloquea la pantalla del teléfono de inmediato. Una app no puede reiniciar ni apagar un teléfono.</value></data>
+  <data name="Error.PowerPhoneScreenOnly" xml:space="preserve"><value>Los teléfonos Android solo permiten apagar la pantalla.</value></data>
+  <data name="Activity.Power.ScreenOff" xml:space="preserve"><value>Apagado de pantalla solicitado</value></data>
 </root>

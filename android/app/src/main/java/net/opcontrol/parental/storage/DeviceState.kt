@@ -305,6 +305,21 @@ data class LocationCommandResultDto(
     val completedUtc: String
 )
 
+data class DevicePowerCommandDto(
+    val id: String? = null,
+    val action: Int? = null,
+    val runAtUtc: String? = null,
+    val noticeSeconds: Int? = null
+)
+
+data class DevicePowerResultDto(
+    val id: String,
+    val action: Int,
+    val status: Int,
+    val detail: String? = null,
+    val utc: String
+)
+
 data class DeviceMetricsDto(
     val cpuPercent: Int = 0,
     val ramUsedBytes: Long = 0,

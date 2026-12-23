@@ -3,7 +3,10 @@
 
 package net.opcontrol.parental.service
 
+import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -45,6 +48,7 @@ import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockEngineTimeKind
 import net.opcontrol.parental.core.LockTimerPolicy
 import net.opcontrol.parental.core.MetricsPolicy
+import net.opcontrol.parental.core.PowerCommandPolicy
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.core.WatchdogAction
 import net.opcontrol.parental.storage.AppRepository
@@ -53,6 +57,8 @@ import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.storage.ConnectionState
 import net.opcontrol.parental.storage.DeviceHubMethods
+import net.opcontrol.parental.storage.DevicePowerCommandDto
+import net.opcontrol.parental.storage.DevicePowerResultDto
 import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.LocationCommandDto
 import net.opcontrol.parental.storage.LocationCommandResultDto
@@ -97,6 +103,7 @@ class ConnectionService : Service() {
     private var packageReceiverRegistered = false
     private var networkCallbackRegistered = false
     private var lastNotificationSignature: String? = null
+    private val powerJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -579,6 +586,20 @@ class ConnectionService : Service() {
         hub.on(DeviceHubMethods.MetricsModeChanged, { fast: java.lang.Boolean? ->
             metricsFastMode = fast == true
         }, java.lang.Boolean::class.java)
+        hub.on(DeviceHubMethods.PowerCommand, { command: DevicePowerCommandDto ->
+            scope.launch {
+                try {
+                    handleDevicePowerCommand(command)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "PowerCommand handling failed", ex)
+                }
+            }
+        }, DevicePowerCommandDto::class.java)
+        hub.on(DeviceHubMethods.PowerCancel, { commandId: String? ->
+            if (!commandId.isNullOrBlank()) {
+                powerJobs.remove(commandId)?.cancel()
+            }
+        }, String::class.java)
         hub.onClosed { Log.i(TAG, "Hub connection closed") }
         activeHub = hub
 
@@ -671,6 +692,73 @@ class ConnectionService : Service() {
         try {
             hub.close()
         } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun handleDevicePowerCommand(command: DevicePowerCommandDto) {
+        val id = command.id?.takeIf { it.isNotBlank() } ?: return
+        val action = command.action ?: -1
+        val unsupported = PowerCommandPolicy.unsupportedReason(command.action)
+        if (unsupported != null) {
+            reportPowerResult(id, action, PowerCommandPolicy.STATUS_FAILED, unsupported)
+            return
+        }
+        reportPowerResult(id, action, PowerCommandPolicy.STATUS_ACCEPTED, null)
+        val job = scope.launch {
+            try {
+                val runAt = TimeUtils.parseServerInstant(command.runAtUtc)
+                val delayMs = runAt?.let { Duration.between(Instant.now(), it).toMillis() } ?: 0L
+                if (delayMs > 0L) delay(delayMs)
+                val (ok, detail) = turnScreenOff()
+                reportPowerResult(
+                    id,
+                    action,
+                    if (ok) PowerCommandPolicy.STATUS_DONE else PowerCommandPolicy.STATUS_FAILED,
+                    detail
+                )
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                reportPowerResult(id, action, PowerCommandPolicy.STATUS_FAILED, ex.message ?: "Screen off failed")
+            } finally {
+                powerJobs.remove(id)
+            }
+        }
+        powerJobs[id] = job
+    }
+
+    private fun turnScreenOff(): Pair<Boolean, String?> {
+        if (DevicePermissions.isDeviceAdminActive(applicationContext)) {
+            try {
+                val manager = getSystemService(DevicePolicyManager::class.java)
+                val component = ComponentName(applicationContext, ParentalDeviceAdminReceiver::class.java)
+                manager?.lockNow()
+                return true to null
+            } catch (_: Exception) {
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val service = LockAccessibilityService.instance
+                if (service != null && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) {
+                    return true to null
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return false to PowerCommandPolicy.failureDetail(PowerCommandPolicy.ACTION_SCREEN_OFF)
+    }
+
+    private suspend fun reportPowerResult(id: String, action: Int, status: Int, detail: String?) {
+        val hub = activeHub ?: return
+        if (hub.connectionState != HubConnectionState.CONNECTED) return
+        try {
+            hub.invoke(
+                DeviceHubMethods.ReportPowerResult,
+                DevicePowerResultDto(id, action, status, detail, Instant.now().toString())
+            ).timeout(10, TimeUnit.SECONDS).blockingAwait()
+        } catch (ex: Exception) {
+            Log.w(TAG, "Could not report power result for ${PowerCommandPolicy.actionName(action)}=$status", ex)
         }
     }
 

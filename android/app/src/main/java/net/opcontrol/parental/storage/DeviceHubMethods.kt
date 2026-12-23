@@ -15,4 +15,7 @@ object DeviceHubMethods {
     const val UpdateRequested = "UpdateRequested"
     const val MetricsModeChanged = "MetricsModeChanged"
     const val ReportMetrics = "ReportMetrics"
+    const val PowerCommand = "PowerCommand"
+    const val PowerCancel = "PowerCancel"
+    const val ReportPowerResult = "ReportPowerResult"
 }
