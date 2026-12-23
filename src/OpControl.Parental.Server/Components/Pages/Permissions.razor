@@ -1,0 +1,1561 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@page "/permissions"
+@page "/websites"
+@page "/apps"
+@attribute [Authorize(Policy = ParentalPolicies.RulesAny)]
+@implements IDisposable
+@rendermode InteractiveServer
+@using System.Globalization
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.JSInterop
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Auth
+@using OpControl.Parental.Server.Data
+@using OpControl.Parental.Server.Services
+@using ScheduleEntity = OpControl.Parental.Server.Data.Schedule
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory Scopes
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
+@inject ChildSelectionStore Selection
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IStringLocalizer<AppStrings> L
+
+<PageTitle>@L["Permissions.PageTitle"]</PageTitle>
+
+@if (_loading)
+{
+    <div class="card"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+}
+else if (_childId == Guid.Empty)
+{
+    <div class="card"><h1>@L["Common.NoChildYet"]</h1><p class="muted">@L["Common.CreateChildFirst"]</p></div>
+}
+else
+{
+    <div class="tab-sheet">
+        @if (_toast is not null)
+        {
+            <div class="tab-toast @(_toastError ? "danger" : "")" role="status">@_toast</div>
+        }
+        @if (_error is not null)
+        {
+            <div class="alert danger" role="alert">@_error</div>
+        }
+
+        @if (_newApps.Count > 0)
+        {
+            <section class="tab-card accent-line">
+                <span class="cap">@L["Permissions.WaitingTitle"]</span>
+                <div class="waiting-grid">
+                    @foreach (var app in _newApps)
+                    {
+                        <div class="waiting-item" @key="app.Identity">
+                            <span class="perm-icon large" aria-hidden="true">
+                                @if (!string.IsNullOrWhiteSpace(app.IconPngBase64))
+                                {
+                                    <img src="data:image/png;base64,@app.IconPngBase64" alt="" />
+                                }
+                                else
+                                {
+                                    @DashboardFilters.Initial(app.DisplayName)
+                                }
+                            </span>
+                            <div class="waiting-main">
+                                <b>@app.DisplayName</b>
+                                <div class="waiting-sub">@NewAppDetail(app)</div>
+                            </div>
+                            <div class="waiting-actions">
+                                <button type="button" class="key-btn small" disabled="@(!_canApps || _busy)" @onclick="() => AllowNewAppAsync(app)">@L["Common.Allow"]</button>
+                                <button type="button" class="key-btn small" disabled="@(!_canApps || _busy)" @onclick="() => LimitNewAppAsync(app)">@L["Permissions.Limit"]</button>
+                                <button type="button" class="key-btn small danger" disabled="@(!_canApps || _busy)" @onclick="() => BlockNewAppAsync(app)">@L["Common.Block"]</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+                @if (!_canApps)
+                {
+                    <div class="perm-readonly">@L["Permissions.NoPermissionApps"]</div>
+                }
+            </section>
+        }
+
+        <div class="perm-columns">
+            <section class="tab-card perm-card" id="perm-websites">
+                <div class="tab-card-head">
+                    <span class="tab-card-title">@L["Nav.Websites"]</span>
+                    <span class="tab-head-right">
+                        <span class="seg-group" role="group" aria-label="@L["Nav.Websites"]">
+                            @foreach (var filter in WebsiteFilters)
+                            {
+                                <button type="button" class="seg-btn @(_websiteFilter == filter.Key ? "active" : "")" aria-pressed="@(_websiteFilter == filter.Key ? "true" : "false")" @onclick="() => SetWebsiteFilter(filter.Key)">@L[filter.LabelKey]</button>
+                            }
+                        </span>
+                        <button type="button" class="key-btn small" title="@L["Common.Refresh"]" aria-label="@L["Common.Refresh"]" @onclick="() => _ = RefreshAsync()">
+                            <span aria-hidden="true">⟳</span>
+                        </button>
+                    </span>
+                </div>
+                <form class="perm-toolbar" @onsubmit="AddSiteAsync" @onsubmit:preventDefault>
+                    <input class="tab-input" placeholder="@L["Permissions.AddSiteLabel"]" aria-label="@L["Permissions.AddSiteLabel"]" @bind="_newDomain" disabled="@(!_canWebsites)" />
+                    <button type="submit" class="key-btn" disabled="@(!_canWebsites || _busy)">@L["Common.Block"]</button>
+                </form>
+                @if (!_canWebsites)
+                {
+                    <div class="perm-readonly">@L["Permissions.NoPermissionWebsites"]</div>
+                }
+                <div class="visits-scroll perm-site-scroll" tabindex="0" role="region" aria-label="@L["Nav.Websites"]">
+                    @if (_filteredWebsites.Count == 0)
+                    {
+                        <p class="perm-empty">@L["Permissions.NoWebsites"]</p>
+                    }
+                    else
+                    {
+                        @foreach (var row in _filteredWebsites)
+                        {
+                            <div class="perm-item" @key="row.Domain">
+                                <span class="perm-icon" aria-hidden="true">@DashboardFilters.Initial(row.Domain)</span>
+                                <div class="perm-item-main">
+                                    <div class="perm-item-name">@row.Domain</div>
+                                    <div class="perm-sub">@WebsiteSubtitle(row)</div>
+                                </div>
+                                <span class="perm-pill @WebsitePillClass(row)">@WebsitePillText(row)</span>
+                                <div class="perm-change-wrap">
+                                    <button type="button" class="key-btn small" disabled="@(!_canWebsites)"
+                                            aria-haspopup="menu" aria-expanded="@(_openSiteMenu == row.Domain ? "true" : "false")"
+                                            aria-label="@L["Permissions.ChangeFor", row.Domain]"
+                                            @onclick="() => ToggleSiteMenu(row)">
+                                        @L["Permissions.Change"]
+                                    </button>
+                                    @if (_openSiteMenu == row.Domain)
+                                    {
+                                        <div class="perm-menu" role="menu">
+                                            <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => BlockSiteMenuAsync(row)">@L["Permissions.BlockAlways"]</button>
+                                            <div class="perm-menu-note">@L["Permissions.BlockOnSchedule"]</div>
+                                            @if (_schedules.Count == 0)
+                                            {
+                                                <div class="perm-menu-note">@L["Schedules.None"]</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="perm-menu-row">
+                                                    <select class="tab-select" aria-label="@L["Permissions.SchedulePickAria", row.Domain]" @bind="_menuScheduleId">
+                                                        <option value="">@L["Permissions.PickSchedule"]</option>
+                                                        @foreach (var schedule in _schedules)
+                                                        {
+                                                            <option value="@schedule.Id">@schedule.Name</option>
+                                                        }
+                                                    </select>
+                                                    <button type="button" class="key-btn small" disabled="@(_busy || string.IsNullOrEmpty(_menuScheduleId))" @onclick="() => BlockSiteScheduleAsync(row)">@L["Common.Block"]</button>
+                                                </div>
+                                            }
+                                            <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => AllowSiteMenuAsync(row)">@L["Common.Allow"]</button>
+                                            @if (row.HasRule)
+                                            {
+                                                <div class="perm-menu-sep"></div>
+                                                <button type="button" class="perm-menu-item danger" role="menuitem" disabled="@_busy" @onclick="() => RemoveSiteMenuAsync(row)">@L["Common.Remove"]</button>
+                                            }
+                                            <div class="perm-menu-sep"></div>
+                                            <button type="button" class="perm-menu-item" role="menuitem" @onclick="() => OpenSiteMenuReviewAsync(row)">@L["Permissions.Details"]</button>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </section>
+
+            <section class="tab-card perm-card" id="perm-apps">
+                <div class="tab-card-head">
+                    <span class="tab-card-title">@L["Nav.Apps"]</span>
+                    <span class="tab-head-right">
+                        <span class="seg-group" role="group" aria-label="@L["Permissions.DeviceFilterAria"]">
+                            <button type="button" class="seg-btn @(_appDeviceId is null ? "active" : "")" aria-pressed="@(_appDeviceId is null ? "true" : "false")" @onclick="() => SetAppDevice(null)">@L["Home.AllDevices"]</button>
+                            @foreach (var device in _devices)
+                            {
+                                var chosen = device.Id;
+                                var active = _appDeviceId == chosen;
+                                <button type="button" class="seg-btn @(active ? "active" : "")" aria-pressed="@(active ? "true" : "false")" @onclick="() => SetAppDevice(chosen)">@device.Name</button>
+                            }
+                        </span>
+                    </span>
+                </div>
+                <div class="perm-filter-line">
+                    <input class="tab-input" type="search" placeholder="@L["Permissions.SearchApps", _childName]" aria-label="@L["Permissions.SearchApps", _childName]" @bind="_appSearch" @bind:event="oninput" @bind:after="OnAppFilterChanged" />
+                    <label class="check">
+                        <input type="checkbox" checked="@_showSystem" @onchange="OnShowSystemChanged" />
+                        @L["Permissions.ShowSystemApps"]
+                    </label>
+                </div>
+                @if (!_canApps)
+                {
+                    <div class="perm-readonly">@L["Permissions.NoPermissionApps"]</div>
+                }
+                @if (_filteredApps.Count == 0)
+                {
+                    <p class="perm-empty">@L["Permissions.NoApps"]</p>
+                }
+                else
+                {
+                    @foreach (var app in _filteredApps.Take(_appPageSize))
+                    {
+                        <div class="perm-item" @key="app.Identity">
+                            <span class="perm-icon" aria-hidden="true">
+                                @if (!string.IsNullOrWhiteSpace(app.IconPngBase64))
+                                {
+                                    <img src="data:image/png;base64,@app.IconPngBase64" alt="" />
+                                }
+                                else
+                                {
+                                    @DashboardFilters.Initial(app.DisplayName)
+                                }
+                            </span>
+                            <div class="perm-item-main">
+                                <div class="perm-item-name">@app.DisplayName</div>
+                                <div class="perm-sub">@AppSubtitle(app)</div>
+                            </div>
+                            <span class="perm-pill @AppPillClass(app)">@AppPillText(app)</span>
+                            <div class="perm-change-wrap">
+                                <button type="button" class="key-btn small" disabled="@(!_canApps)"
+                                        aria-haspopup="menu" aria-expanded="@(_openAppMenu == app.Identity ? "true" : "false")"
+                                        aria-label="@L["Permissions.ChangeFor", app.DisplayName]"
+                                        @onclick="() => ToggleAppMenu(app)">
+                                    @L["Permissions.Change"]
+                                </button>
+                                @if (_openAppMenu == app.Identity)
+                                {
+                                    <div class="perm-menu" role="menu">
+                                        <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => AllowAppAsync(app)">@L["Common.Allow"]</button>
+                                        <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => AlwaysAllowAppAsync(app)">@L["Common.AlwaysAllowed"]</button>
+                                        <div class="perm-menu-sep"></div>
+                                        <div class="perm-menu-note">@L["Permissions.DailyLimitAction"]</div>
+                                        <div class="perm-menu-row">
+                                            <input class="tab-input" type="number" min="1" max="1440" aria-label="@L["Permissions.DailyLimitMinutes"]" @bind="_limitAppMinutes" />
+                                            <button type="button" class="key-btn small" disabled="@_busy" @onclick="() => SetAppLimitAsync(app)">@L["Permissions.Apply"]</button>
+                                        </div>
+                                        <div class="perm-menu-sep"></div>
+                                        <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => BlockAppAsync(app)">@L["Common.Block"]</button>
+                                        <div class="perm-menu-note">@L["Permissions.BlockOnSchedule"]</div>
+                                        @if (_schedules.Count == 0)
+                                        {
+                                            <div class="perm-menu-note">@L["Schedules.None"]</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="perm-menu-row">
+                                                <select class="tab-select" aria-label="@L["Permissions.SchedulePickAria", app.DisplayName]" @bind="_menuScheduleId">
+                                                    <option value="">@L["Permissions.PickSchedule"]</option>
+                                                    @foreach (var schedule in _schedules)
+                                                    {
+                                                        <option value="@schedule.Id">@schedule.Name</option>
+                                                    }
+                                                </select>
+                                                <button type="button" class="key-btn small" disabled="@(_busy || string.IsNullOrEmpty(_menuScheduleId))" @onclick="() => BlockAppScheduleAsync(app)">@L["Common.Block"]</button>
+                                            </div>
+                                        }
+                                        @if (app.HasRule)
+                                        {
+                                            <div class="perm-menu-sep"></div>
+                                            <button type="button" class="perm-menu-item danger" role="menuitem" disabled="@_busy" @onclick="() => RemoveAppRuleAsync(app)">@L["Common.Remove"]</button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    <div class="perm-more">
+                        <span class="tab-muted tab-small">@L["Permissions.Showing", Math.Min(_appPageSize, _filteredApps.Count), _filteredApps.Count]</span>
+                        @if (_filteredApps.Count > _appPageSize)
+                        {
+                            <button type="button" class="key-btn small" @onclick="LoadMoreApps">@L["Permissions.LoadMore"]</button>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+
+        <section class="tab-card soft">
+            <div class="tab-card-head">
+                <span class="tab-card-title">@L["Permissions.CategoriesTitle"]</span>
+                <span class="tab-card-sub">@L["Permissions.CategoriesSubtitle"]</span>
+            </div>
+            @if (!_canWebsites)
+            {
+                <div class="perm-readonly">@L["Permissions.NoPermissionCategories"]</div>
+            }
+            @if (_categories.Count == 0)
+            {
+                <p class="perm-empty">@L["Permissions.NoCategories"]</p>
+            }
+            else
+            {
+                <div class="category-grid">
+                    @foreach (var category in _categories)
+                    {
+                        var name = CategoryDisplay(category);
+                        var count = _categoryDomainCounts.GetValueOrDefault(category.Key);
+                        <div class="category-card @(category.Key == CategoryKeys.Ads ? "wide" : "")" id="@($"category-{category.Key}")" @key="category.Key">
+                            <div class="category-main">
+                                <div class="category-name">@name</div>
+                                <div class="category-meta">@L["ServerAdmin.CategoryVersion", category.Version, count]</div>
+                                @if (category.Key == CategoryKeys.Ads)
+                                {
+                                    <div class="category-note">@L["Websites.Ads.Subtitle"]</div>
+                                    <div class="category-count">@L["Websites.Ads.Count", _adBlocksToday]</div>
+                                }
+                            </div>
+                            <button type="button" class="switch-btn" role="switch"
+                                    aria-checked="@(category.Enabled ? "true" : "false")"
+                                    aria-label="@L["Permissions.CategoryAria", name]"
+                                    disabled="@(!_canWebsites || _busy)"
+                                    @onclick="() => ToggleCategoryAsync(category.Key, !category.Enabled)">
+                                <span class="switch-track"><span class="switch-thumb"></span></span>
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+            @if (_categories.FirstOrDefault(c => c.Key == AiCategoryCatalog.Key) is { } aiCategory)
+            {
+                <details class="ai-category-help">
+                    <summary>@L["Websites.Ai.WhatTitle"]</summary>
+                    <ul>
+                        <li><b>@L["Websites.Ai.BlocksLabel"]</b> @L["Websites.Ai.Blocks"]</li>
+                        <li><b>@L["Websites.Ai.DoesNotBlockLabel"]</b> @L["Websites.Ai.DoesNotBlock"]</li>
+                    </ul>
+                    <p class="muted tiny">@L["Websites.Ai.Updates"]</p>
+                    @if (_reportMailto is not null)
+                    {
+                        <a class="ghost-btn ai-report-link" href="@_reportMailto">@L["Websites.Ai.Report"]</a>
+                    }
+                </details>
+                <p class="tab-muted tab-small">@L["Websites.Ai.Subtitle"]</p>
+            }
+            <details class="perm-browser-details">
+                <summary>@L["Websites.BrowserRules.Title"]</summary>
+                <div class="browser-rules-body">
+                    <p class="tab-muted tab-small">@L["Websites.BrowserRules.Subtitle", _childName]</p>
+                    <div class="toggle-row">
+                        <div class="category-main">
+                            <div class="category-name">@L["Websites.BrowserRules.Shorts"]</div>
+                            <div class="category-meta">@L["Websites.BrowserRules.ShortsHelp"]</div>
+                        </div>
+                        <button type="button" class="switch-btn" role="switch"
+                                aria-checked="@(_browserPolicy?.BlockYouTubeShorts == true ? "true" : "false")"
+                                aria-label="@L["Websites.BrowserRules.Shorts"]"
+                                disabled="@(!_canWebsites || _busy)"
+                                @onclick="ToggleShortsAsync">
+                            <span class="switch-track"><span class="switch-thumb"></span></span>
+                        </button>
+                    </div>
+                    <p class="tab-muted tab-tiny">@L["Websites.BrowserRules.Support"] @L["Websites.BrowserRules.ApplyNote"]</p>
+                    <div class="tab-field">
+                        <span>@L["Websites.BrowserRules.Custom"]</span>
+                        <span class="tab-muted tab-small">@L["Websites.BrowserRules.CustomHelp"]</span>
+                    </div>
+                    <form class="perm-toolbar" @onsubmit="AddBrowserRuleAsync" @onsubmit:preventDefault>
+                        <input class="tab-input" placeholder="@L["Websites.BrowserRules.HostPlaceholder"]" aria-label="@L["Websites.BrowserRules.HostPlaceholder"]" @bind="_newBrowserRule" disabled="@(!_canWebsites)" />
+                        <button type="submit" class="key-btn" disabled="@(!_canWebsites || _busy)">@L["Websites.BrowserRules.Add"]</button>
+                    </form>
+                    @if (_browserPolicy is null || _browserPolicy.Rules.Count == 0)
+                    {
+                        <p class="perm-empty">@L["Websites.BrowserRules.None"]</p>
+                    }
+                    else
+                    {
+                        @foreach (var rule in _browserPolicy.Rules)
+                        {
+                            <div class="perm-item" @key="rule.Id">
+                                <div class="perm-item-main"><div class="perm-item-name">@rule.Host@rule.Path</div></div>
+                                <button type="button" class="key-btn small danger" disabled="@(!_canWebsites || _busy)" @onclick="() => RemoveBrowserRuleAsync(rule)">@L["Websites.BrowserRules.Remove"]</button>
+                            </div>
+                        }
+                    }
+                    <p class="tab-muted tab-tiny">
+                        @L["Websites.BrowserRules.Sticks"]
+                        <a href="/apps">@L["Nav.Apps"]</a>.
+                        @L["Websites.BrowserRules.Kept"]
+                    </p>
+                    <div class="perm-toolbar">
+                        <button type="button" class="key-btn" disabled="@(!_canWebsites || _busy)" @onclick="BlockOtherBrowsersAsync">@L["Websites.BrowserRules.BlockOthers"]</button>
+                        <span class="tab-muted tab-tiny">@L["Websites.BrowserRules.BlockOthersHelp"]</span>
+                    </div>
+                </div>
+            </details>
+        </section>
+    </div>
+
+    @if (_review is not null || _reviewLoading)
+    {
+        <div class="review-backdrop" @onclick="CloseReview"></div>
+        <aside class="review-panel" role="dialog" aria-modal="true" aria-label="@L["Website.Review.Title"]">
+            <div class="review-head">
+                <div>
+                    <div class="eyebrow">@L["Website.Review.Eyebrow"]</div>
+                    <h2>@(_review?.Domain ?? "…")</h2>
+                </div>
+                <button type="button" class="icon-btn" aria-label="@L["Common.Close"]" @onclick="CloseReview">×</button>
+            </div>
+            @if (_reviewLoading)
+            {
+                <div class="skeleton-line"></div><div class="skeleton-line short"></div>
+            }
+            else if (_review is not null)
+            {
+                @if (_adultConfirmed || !_review.IsAdult)
+                {
+                    <div class="review-site">
+                        @if (_review.FaviconUrl is not null)
+                        {
+                            <img class="review-favicon" src="@FaviconUrl(_review.Domain)" alt="" width="24" height="24" />
+                        }
+                        <div>
+                            <div class="rule-title">@(_review.Title ?? _review.Domain)</div>
+                            @if (_review.Description is not null)
+                            {
+                                <p class="muted tiny">@_review.Description</p>
+                            }
+                        </div>
+                    </div>
+                    @if (_review.FetchError is not null)
+                    {
+                        <p class="muted tiny">@L[_review.FetchError]</p>
+                    }
+                }
+                @if (_review.IsAdult && !_adultConfirmed)
+                {
+                    <div class="alert danger">@L["Website.Review.AdultNotice"]</div>
+                }
+                @if (_review.KnownPurposeKey is not null)
+                {
+                    <p class="muted tiny">@L[_review.KnownPurposeKey]</p>
+                }
+                <div class="review-meta">
+                    <div class="review-line"><span class="muted">@L["Website.Review.Categories"]</span>
+                        <span>@(_review.Categories.Count == 0 ? L["Website.Review.NoCategories"].Value : string.Join(", ", _review.Categories.Select(CategoryName)))</span>
+                    </div>
+                    <div class="review-line"><span class="muted">@L["Website.Review.BlockedBy"]</span>
+                        <span>@(_review.BlockReason is null ? L["Website.Review.NotBlocked"].Value : BlockReasonText.Describe(_review.BlockReason))</span>
+                    </div>
+                    <div class="review-line"><span class="muted">@L["Website.Review.Visits7"]</span><span>@_review.VisitCount</span></div>
+                    <div class="review-line"><span class="muted">@L["Website.Review.Lookups7"]</span><span>@_review.LookupCount</span></div>
+                    <div class="review-line"><span class="muted">@L["Website.Review.FirstSeen"]</span><span>@FormatOptional(_review.FirstSeenUtc)</span></div>
+                    <div class="review-line"><span class="muted">@L["Website.Review.LastSeen"]</span><span>@FormatOptional(_review.LastSeenUtc)</span></div>
+                </div>
+                <div class="review-actions">
+                    @if (_review.IsAdult && !_adultConfirmed)
+                    {
+                        <button type="button" class="btn btn-ghost" @onclick="() => _adultConfirmed = true">@L["Website.Review.VisitWithWarning"]</button>
+                    }
+                    else
+                    {
+                        <a class="btn btn-ghost" href="@("https://" + _review.Domain)" target="_blank" rel="noopener noreferrer">@L["Website.Review.Visit"]</a>
+                    }
+                    <button type="button" class="btn btn-accent" disabled="@(!_canWebsites || _busy)" @onclick="() => BlockSiteAsync(_review.Domain, RuleMode.Always, null, _reviewExactHost)">@L["Website.Review.BlockAlways"]</button>
+                    <div class="review-schedule">
+                        <select class="mini-input" aria-label="@L["Websites.DuringSchedule"]" @bind="_reviewScheduleId">
+                            <option value="">@L["Websites.SchedulePlaceholder"]</option>
+                            @foreach (var schedule in _schedules)
+                            {
+                                <option value="@schedule.Id">@schedule.Name</option>
+                            }
+                        </select>
+                        <button type="button" class="ghost-btn" disabled="@(!_canWebsites || _busy || string.IsNullOrEmpty(_reviewScheduleId))"
+                                @onclick="BlockDuringScheduleAsync">@L["Website.Review.BlockSchedule"]</button>
+                    </div>
+                    <button type="button" class="ghost-btn" disabled="@(!_canWebsites || _busy)" @onclick="() => AllowDomainAsync(_review.Domain, true, _reviewExactHost)">
+                        @L[_review.BlockReason?.StartsWith("category:", StringComparison.Ordinal) == true ? "Websites.AllowException" : "Common.Allow"]
+                    </button>
+                    @if (_review.BlockReason is not null)
+                    {
+                        <button type="button" class="ghost-btn" disabled="@(!_canWebsites || _busy)" @onclick="() => BonusAsync(_review.Domain, 15)">@L["Home.Bonus15"]</button>
+                    }
+                    @if (RuleAvailability.CanUnblock(_review.RuleId))
+                    {
+                        <button type="button" class="ghost-btn" disabled="@(!_canWebsites || _busy)" @onclick="UnblockReviewAsync">@L["Websites.Unblock"]</button>
+                    }
+                </div>
+            }
+        </aside>
+    }
+
+    @if (_relatedService is not null)
+    {
+        <div class="review-backdrop" @onclick="CloseRelated"></div>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-label="@L["Websites.RelatedTitle", L[_relatedService.LabelKey]]">
+            <div class="review-head">
+                <div>
+                    <div class="eyebrow">@L["Websites.RelatedEyebrow"]</div>
+                    <h2>@L["Websites.RelatedTitle", L[_relatedService.LabelKey]]</h2>
+                </div>
+                <button type="button" class="icon-btn" aria-label="@L["Common.Close"]" @onclick="CloseRelated">×</button>
+            </div>
+            <p class="muted tiny">@L["Websites.RelatedHint"]</p>
+            <div class="check-list">
+                @foreach (var choice in _related)
+                {
+                    <label class="check-row">
+                        <input type="checkbox" @bind="choice.Selected" />
+                        <span>@choice.Domain</span>
+                    </label>
+                }
+            </div>
+            <div class="button-row">
+                <button type="button" class="btn btn-primary" disabled="@(!_canWebsites || _busy)" @onclick="AllowRelatedAsync">@L["Websites.AllowSelected"]</button>
+                <button type="button" class="btn btn-ghost" @onclick="CloseRelated">@L["Websites.NotNow"]</button>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "child")]
+    public Guid? ChildQuery { get; set; }
+
+    private static readonly (RuleListFilter Key, string LabelKey)[] WebsiteFilters =
+    [
+        (RuleListFilter.All, "Common.All"),
+        (RuleListFilter.Blocked, "Common.Blocked"),
+        (RuleListFilter.Allowed, "Common.Allowed")
+    ];
+
+    private sealed class DevicePick
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = "";
+        public DevicePlatform Platform { get; init; }
+    }
+
+    private sealed class WebsiteRow
+    {
+        public string Domain { get; init; } = "";
+        public bool IsBlocked { get; init; }
+        public bool HasRule { get; init; }
+        public bool BlockedOnSchedule { get; init; }
+        public bool AllowedRule { get; init; }
+        public Guid RuleId { get; init; }
+        public Guid? ScheduleId { get; init; }
+        public DateTime? UpdatedUtc { get; init; }
+        public DateTime? LastVisitUtc { get; init; }
+        public int Visits { get; init; }
+        public int BlockedAttempts { get; init; }
+        public int UsedTodaySeconds { get; init; }
+        public bool IsNewThisWeek { get; init; }
+        public string? BlockReason { get; init; }
+        public string? OverrideCategory { get; init; }
+    }
+
+    private sealed class AppRow
+    {
+        public string Identity { get; init; } = "";
+        public string DisplayName { get; init; } = "";
+        public string? Publisher { get; init; }
+        public string? IconPngBase64 { get; init; }
+        public bool IsSystem { get; init; }
+        public bool IsNew { get; init; }
+        public Guid NewDeviceId { get; init; }
+        public DateTime NewFirstSeenUtc { get; init; }
+        public HashSet<Guid> DeviceIds { get; init; } = [];
+        public List<string> DeviceNames { get; init; } = [];
+        public int UsedTodaySeconds { get; init; }
+        public bool HasRule { get; init; }
+        public Guid RuleId { get; init; }
+        public bool Blocked { get; init; }
+        public bool Allowed { get; init; }
+        public bool AlwaysAllowed { get; init; }
+        public int? LimitMinutes { get; init; }
+        public bool BlockedOnSchedule { get; init; }
+        public Guid? ScheduleId { get; init; }
+    }
+
+    private sealed class RelatedChoice
+    {
+        public string Domain { get; init; } = "";
+        public bool Selected { get; set; }
+    }
+
+    private Guid _familyId;
+    private Guid _parentId;
+    private Guid _childId;
+    private string _childName = "";
+    private string _timeZoneId = "UTC";
+    private TimeZoneInfo _tz = TimeZoneInfo.Utc;
+    private bool _loading = true;
+    private bool _busy;
+    private bool _canWebsites;
+    private bool _canApps;
+    private string? _error;
+    private string? _toast;
+    private bool _toastError;
+    private RuleListFilter _websiteFilter = RuleListFilter.All;
+    private List<ScheduleEntity> _schedules = [];
+    private List<WebsiteRule> _rules = [];
+    private List<AppRule> _appRules = [];
+    private List<CategoryToggleDto> _categories = [];
+    private int _adBlocksToday;
+    private Dictionary<string, int> _categoryDomainCounts = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _overrideByDomain = new(StringComparer.OrdinalIgnoreCase);
+    private List<DevicePick> _devices = [];
+    private List<WebsiteRow> _websites = [];
+    private List<WebsiteRow> _filteredWebsites = [];
+    private List<AppRow> _appsAll = [];
+    private List<AppRow> _filteredApps = [];
+    private List<AppRow> _newApps = [];
+    private string _newDomain = "";
+    private string? _openSiteMenu;
+    private string? _openAppMenu;
+    private string _menuScheduleId = "";
+    private int _limitAppMinutes = 60;
+    private Guid? _appDeviceId;
+    private string _appSearch = "";
+    private bool _showSystem;
+    private int _appPageSize = 50;
+    private BrowserPolicyDto? _browserPolicy;
+    private string _newBrowserRule = "";
+    private string? _reportMailto;
+    private SiteReviewResult? _review;
+    private bool _reviewExactHost;
+    private bool _reviewLoading;
+    private bool _adultConfirmed;
+    private string _reviewScheduleId = "";
+    private KnownSites.KnownService? _relatedService;
+    private List<RelatedChoice> _related = [];
+    private double? _restoreScrollTop;
+    private bool _refreshing;
+    private string? _scrollTarget;
+    private readonly LatestRequestGate _refreshGate = new();
+    private readonly CancellationTokenSource _autoRefreshStop = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId))
+        {
+            _loading = false;
+            _error = L["Home.MissingFamilyScope"];
+            return;
+        }
+        Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
+        var isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
+        var permissions = int.TryParse(auth.User.FindFirst("permissions")?.Value, out var permissionValue)
+            ? (ParentPermissions)permissionValue
+            : ParentPermissions.None;
+        _canWebsites = DashboardFilters.CanManageWebsites(permissions, isOwner);
+        _canApps = DashboardFilters.CanManageApps(permissions, isOwner);
+
+        var uri = new Uri(Nav.Uri);
+        var fragment = uri.Fragment.TrimStart('#');
+        var path = uri.AbsolutePath.TrimEnd('/').ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(fragment)) _scrollTarget = fragment;
+        else if (path == "/websites") _scrollTarget = "perm-websites";
+        else if (path == "/apps") _scrollTarget = "perm-apps";
+
+        await RefreshAsync();
+        _loading = false;
+        _ = AutoRefreshLoopAsync(_autoRefreshStop.Token);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !string.IsNullOrWhiteSpace(_scrollTarget))
+        {
+            var target = _scrollTarget;
+            _scrollTarget = null;
+            await Task.Delay(250);
+            try { await JS.InvokeVoidAsync("ocpScrollToId", target); } catch { }
+            if (target.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_'))
+            {
+                try
+                {
+                    await JS.InvokeVoidAsync("eval",
+                        "var el=document.getElementById('" + target + "');if(el){el.scrollIntoView({block:'start'});}");
+                }
+                catch { }
+            }
+        }
+        if (_restoreScrollTop is { } top)
+        {
+            _restoreScrollTop = null;
+            try { await JS.InvokeVoidAsync("ocpVisitsScrollSet", top); } catch { }
+        }
+    }
+
+    private async Task<double?> ReadScrollTopAsync()
+    {
+        try { return await JS.InvokeAsync<double>("ocpVisitsScrollTop"); }
+        catch { return null; }
+    }
+
+    private async Task AutoRefreshLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                await InvokeAsync(async () =>
+                {
+                    _restoreScrollTop = await ReadScrollTopAsync();
+                    await RefreshAsync(quiet: true);
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    public void Dispose()
+    {
+        _autoRefreshStop.Cancel();
+        _autoRefreshStop.Dispose();
+    }
+
+    private async Task RefreshAsync(bool quiet = false)
+    {
+        if (quiet && _refreshing) return;
+        if (!_loading && _restoreScrollTop is null)
+            _restoreScrollTop = await ReadScrollTopAsync();
+        var token = _refreshGate.Next();
+        _refreshing = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var rulesService = scope.ServiceProvider.GetRequiredService<RuleService>();
+            var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, ChildQuery);
+            var child = await db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
+            if (child is null)
+            {
+                if (_refreshGate.IsCurrent(token))
+                {
+                    _childId = Guid.Empty;
+                    _websites = [];
+                    _filteredWebsites = [];
+                    _appsAll = [];
+                    _filteredApps = [];
+                    _newApps = [];
+                }
+                return;
+            }
+
+            var childId = child.Id;
+            var childName = child.Name;
+            var zone = await DashboardTime.FamilyZoneInfoAsync(db, _familyId);
+            _tz = zone.Zone;
+            _timeZoneId = _tz.Id;
+            var tz = _tz;
+            var nowUtc = DateTime.UtcNow;
+            var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), tz);
+            var date = DateOnly.FromDateTime(localNow);
+            var weekStart = nowUtc.AddDays(-7);
+
+            var serverSettings = await db.ServerSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == 1);
+            var reportEmail = serverSettings?.FromAddress;
+            if (string.IsNullOrWhiteSpace(reportEmail))
+            {
+                reportEmail = await db.Users.AsNoTracking()
+                    .Where(u => u.IsServerAdmin && u.Email != null)
+                    .Select(u => u.Email)
+                    .FirstOrDefaultAsync();
+            }
+            var reportMailto = string.IsNullOrWhiteSpace(reportEmail)
+                ? null
+                : "mailto:" + reportEmail.Trim() + "?subject=" + Uri.EscapeDataString(L["Websites.Ai.ReportSubject"].Value);
+
+            var schedules = await db.Schedules.AsNoTracking()
+                .Where(s => s.FamilyId == _familyId && s.ChildId == childId)
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+            var rules = await db.WebsiteRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == childId)
+                .OrderBy(r => r.Domain)
+                .ToListAsync();
+            var appRules = await db.AppRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == childId)
+                .OrderBy(r => r.DisplayName)
+                .ToListAsync();
+            var deviceRows = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == _familyId && d.ChildId == childId)
+                .OrderBy(d => d.Name)
+                .ToListAsync();
+            var devices = deviceRows.Select(d => new DevicePick { Id = d.Id, Name = DeviceDisplayName.Clean(d.Name), Platform = d.Platform }).ToList();
+            var deviceNames = deviceRows.ToDictionary(d => d.Id, d => DeviceDisplayName.Clean(d.Name));
+
+            var policy = await rulesService.GetDevicePolicyAsync(_familyId, childId);
+            var browserPolicy = await rulesService.GetBrowserPolicyAsync(_familyId, childId);
+            var categories = policy.Categories.ToList();
+            var categoryCounts = await db.CategoryDomains.AsNoTracking()
+                .Where(d => d.RemovedVersion == null)
+                .GroupBy(d => d.CategoryKey)
+                .Select(g => new { Key = g.Key, Count = g.Count() })
+                .ToListAsync();
+            var categoryDomainCounts = categoryCounts.ToDictionary(x => x.Key, x => x.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var bulk in await db.CategoryLists.AsNoTracking().Select(l => new { l.CategoryKey, l.DomainCount }).ToListAsync())
+                categoryDomainCounts[bulk.CategoryKey] = bulk.DomainCount;
+            var adDevices = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == _familyId && d.ChildId == childId && !d.IsRevoked)
+                .ToListAsync();
+            var adBlocksToday = AdBlockDailyCount.Today(adDevices, DateTime.UtcNow);
+
+            var enabledKeys = categories.Where(c => c.Enabled).Select(c => c.Key).ToList();
+            var allowedDomains = rules.Where(r => !r.IsBlocked).Select(r => r.Domain).ToList();
+            var overrideByDomain = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (enabledKeys.Count > 0 && allowedDomains.Count > 0)
+            {
+                var matches = await db.CategoryDomains.AsNoTracking()
+                    .Where(d => enabledKeys.Contains(d.CategoryKey) && d.RemovedVersion == null && allowedDomains.Contains(d.Domain))
+                    .Select(d => new { d.Domain, d.CategoryKey })
+                    .ToListAsync();
+                foreach (var match in matches) overrideByDomain.TryAdd(match.Domain, match.CategoryKey);
+            }
+
+            var (dayStart, dayEnd) = UsageService.LocalDayBounds(tz, date);
+            var visits = await db.VisitRecords.AsNoTracking()
+                .Where(v => v.FamilyId == _familyId && v.ChildId == childId && v.VisitedUtc >= dayStart && v.VisitedUtc < dayEnd)
+                .ToListAsync();
+            var siteUsages = await db.WebsiteUsages.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId && u.ChildId == childId && u.StartUtc >= dayStart && u.StartUtc < dayEnd)
+                .ToListAsync();
+            var usageTodaySites = siteUsages
+                .GroupBy(u => u.Domain, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Sum(u => u.DurationSeconds), StringComparer.OrdinalIgnoreCase);
+
+            var enabledCategoryKeys = categories.Where(c => c.Enabled).Select(c => c.Key).ToList();
+            var candidates = visits
+                .SelectMany(v => new[] { v.Domain, string.IsNullOrWhiteSpace(v.Host) ? v.Domain : v.Host })
+                .Concat(usageTodaySites.Keys)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .SelectMany(Parents)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var categoryDomains = enabledCategoryKeys.Count == 0
+                ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                : (await db.CategoryDomains.AsNoTracking()
+                    .Where(d => enabledCategoryKeys.Contains(d.CategoryKey) && d.RemovedVersion == null && candidates.Contains(d.Domain))
+                    .Select(d => d.Domain)
+                    .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var points = visits.Select(v => new WebsiteVisitPoint(
+                v.Domain,
+                string.IsNullOrWhiteSpace(v.Host) ? v.Domain : v.Host,
+                v.VisitedUtc,
+                v.Blocked,
+                v.BlockedLookups > 0 ? v.BlockedLookups : v.Blocked ? Math.Max(1, v.Lookups) : 0,
+                v.BlockReason,
+                v.Background)).ToList();
+            var visitRows = WebsiteDayView.Build(points, rules, categoryDomains,
+                new Dictionary<string, DateTime>(), weekStart);
+
+            var allDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rule in rules) allDomains.Add(rule.Domain);
+            foreach (var visit in visitRows) allDomains.Add(visit.Domain);
+            foreach (var domain in usageTodaySites.Keys) allDomains.Add(domain);
+            var websiteRows = new List<WebsiteRow>();
+            foreach (var domain in allDomains)
+            {
+                var visitRow = visitRows.FirstOrDefault(v => v.Domain.Equals(domain, StringComparison.OrdinalIgnoreCase));
+                var rule = rules.FirstOrDefault(r => r.Domain.Equals(domain, StringComparison.OrdinalIgnoreCase))
+                    ?? (visitRow is not null && visitRow.RuleId != Guid.Empty
+                        ? rules.FirstOrDefault(r => r.Id == visitRow.RuleId)
+                        : null);
+                var isBlocked = rule is not null
+                    ? rule.IsBlocked
+                    : visitRow?.IsBlocked == true || categoryDomains.Contains(domain);
+                websiteRows.Add(new WebsiteRow
+                {
+                    Domain = domain,
+                    IsBlocked = isBlocked,
+                    HasRule = rule is not null,
+                    BlockedOnSchedule = rule is { IsBlocked: true, Mode: RuleMode.Scheduled },
+                    AllowedRule = rule is { IsBlocked: false },
+                    RuleId = rule?.Id ?? Guid.Empty,
+                    ScheduleId = rule?.ScheduleId,
+                    UpdatedUtc = rule?.UpdatedUtc,
+                    LastVisitUtc = visitRow?.LastUtc,
+                    Visits = visitRow?.Count ?? 0,
+                    BlockedAttempts = visitRow?.BlockedAttempts ?? 0,
+                    UsedTodaySeconds = usageTodaySites.GetValueOrDefault(domain),
+                    IsNewThisWeek = visitRow?.IsNewThisWeek ?? false,
+                    BlockReason = visitRow?.BlockReason,
+                    OverrideCategory = overrideByDomain.TryGetValue(domain, out var categoryKey) ? categoryKey : null
+                });
+            }
+            websiteRows = websiteRows
+                .OrderBy(r => r.HasRule ? 0 : 1)
+                .ThenBy(r => r.IsBlocked ? 0 : 1)
+                .ThenBy(r => r.Domain, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var installedRows = await db.InstalledApps.AsNoTracking()
+                .Where(a => a.FamilyId == _familyId && a.ChildId == childId && a.RemovedUtc == null)
+                .OrderByDescending(a => a.LastSeenUtc)
+                .ToListAsync();
+            var intervalsToday = await db.UsageIntervals.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId && u.ChildId == childId && u.Active
+                    && u.StartUtc >= dayStart && u.StartUtc < dayEnd)
+                .Select(u => new { u.AppIdentity, u.AppDisplayName, u.DurationSeconds })
+                .ToListAsync();
+            var usageTodayApps = intervalsToday
+                .Where(i => !AppUsageExclusions.IsExcluded(i.AppIdentity, i.AppDisplayName))
+                .GroupBy(i => i.AppIdentity, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Sum(i => i.DurationSeconds), StringComparer.OrdinalIgnoreCase);
+            var installedNames = AppDisplayNames.FromInstalled(installedRows);
+            var apps = new Dictionary<string, AppRow>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in installedRows.GroupBy(a => a.Identity.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                var identity = group.Key;
+                var rule = appRules.FirstOrDefault(r => r.AppIdentity.Equals(identity, StringComparison.OrdinalIgnoreCase));
+                var latest = group.OrderByDescending(a => a.LastSeenUtc).First();
+                var display = AppDisplayNames.Resolve(identity, rule?.DisplayName, installedNames,
+                    group.Select(a => a.DisplayName));
+                var icon = group.Select(a => a.IconPngBase64).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+                var deviceIds = group.Select(a => a.DeviceId).ToHashSet();
+                var names = deviceIds.Select(id => deviceNames.GetValueOrDefault(id, L["Activity.DeviceUnknown"].Value))
+                    .Distinct().ToList();
+                var unseen = group.Where(a => a.IsNew && a.ReviewedUtc is null)
+                    .OrderByDescending(a => a.FirstSeenUtc).FirstOrDefault();
+                apps[identity] = new AppRow
+                {
+                    Identity = identity,
+                    DisplayName = display,
+                    Publisher = rule?.Publisher ?? latest.Publisher,
+                    IconPngBase64 = icon,
+                    IsSystem = group.All(a => a.IsSystem),
+                    IsNew = unseen is not null,
+                    NewDeviceId = unseen?.DeviceId ?? Guid.Empty,
+                    NewFirstSeenUtc = unseen?.FirstSeenUtc ?? DateTime.MinValue,
+                    DeviceIds = deviceIds,
+                    DeviceNames = names,
+                    UsedTodaySeconds = usageTodayApps.GetValueOrDefault(identity),
+                    HasRule = rule is not null,
+                    RuleId = rule?.Id ?? Guid.Empty,
+                    Blocked = rule is { IsBlocked: true },
+                    Allowed = rule is { IsBlocked: false },
+                    AlwaysAllowed = rule?.AlwaysAllowed ?? false,
+                    LimitMinutes = rule?.DailyLimitMinutes,
+                    BlockedOnSchedule = rule is { IsBlocked: true, Mode: RuleMode.Scheduled },
+                    ScheduleId = rule?.ScheduleId
+                };
+            }
+            var appList = apps.Values.OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+
+            if (!_refreshGate.IsCurrent(token)) return;
+
+            _childId = childId;
+            _childName = childName;
+            _schedules = schedules;
+            _rules = rules;
+            _appRules = appRules;
+            _categories = categories;
+            _categoryDomainCounts = categoryDomainCounts;
+            _adBlocksToday = adBlocksToday;
+            _overrideByDomain = overrideByDomain;
+            _devices = devices;
+            _websites = websiteRows;
+            _appsAll = appList;
+            _newApps = appList.Where(a => a.IsNew).ToList();
+            _browserPolicy = browserPolicy;
+            _reportMailto = reportMailto;
+            ApplyWebsiteFilter();
+            ApplyAppFilter();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    private void SetWebsiteFilter(RuleListFilter filter)
+    {
+        _websiteFilter = filter;
+        ApplyWebsiteFilter();
+    }
+
+    private void ApplyWebsiteFilter()
+    {
+        var allowed = DashboardFilters.Websites(
+            _websites.Select(w => new WebsiteFilterRow(w.Domain, w.IsBlocked, w.HasRule, w.BlockedOnSchedule)),
+            _websiteFilter).Select(w => w.Domain).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _filteredWebsites = _websites.Where(w => allowed.Contains(w.Domain)).ToList();
+    }
+
+    private void ApplyAppFilter()
+    {
+        var allowed = DashboardFilters.Apps(
+            _appsAll.Select(a => new AppFilterRow(a.Identity, a.DisplayName, a.Publisher, a.IsSystem, a.Blocked, a.DeviceIds)),
+            _appDeviceId, _appSearch, _showSystem).Select(a => a.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _filteredApps = _appsAll.Where(a => allowed.Contains(a.Identity)).ToList();
+    }
+
+    private void SetAppDevice(Guid? deviceId)
+    {
+        _appDeviceId = deviceId;
+        _appPageSize = 50;
+        ApplyAppFilter();
+    }
+
+    private void OnAppFilterChanged()
+    {
+        _appPageSize = 50;
+        ApplyAppFilter();
+    }
+
+    private void OnShowSystemChanged(ChangeEventArgs args)
+    {
+        _showSystem = (bool)(args.Value ?? false);
+        _appPageSize = 50;
+        ApplyAppFilter();
+    }
+
+    private void LoadMoreApps() => _appPageSize += 50;
+
+    private void ToggleSiteMenu(WebsiteRow row)
+    {
+        _openAppMenu = null;
+        if (_openSiteMenu == row.Domain)
+        {
+            _openSiteMenu = null;
+            return;
+        }
+        _openSiteMenu = row.Domain;
+        _menuScheduleId = row.ScheduleId?.ToString() ?? "";
+    }
+
+    private void ToggleAppMenu(AppRow app)
+    {
+        _openSiteMenu = null;
+        if (_openAppMenu == app.Identity)
+        {
+            _openAppMenu = null;
+            return;
+        }
+        _openAppMenu = app.Identity;
+        _menuScheduleId = app.ScheduleId?.ToString() ?? "";
+        _limitAppMinutes = app.LimitMinutes ?? 60;
+    }
+
+    private void CloseMenus()
+    {
+        _openSiteMenu = null;
+        _openAppMenu = null;
+    }
+
+    private string WebsiteSubtitle(WebsiteRow row)
+    {
+        var parts = new List<string>();
+        if (row.BlockedOnSchedule)
+        {
+            parts.Add(L["Permissions.BlockedOnSchedule", ScheduleName(row.ScheduleId)]);
+        }
+        else if (row.IsBlocked)
+        {
+            if (row.HasRule && row.UpdatedUtc is { } updated)
+                parts.Add(L["Websites.Since", FormatLocal(updated)]);
+            else if (row.BlockedAttempts > 0)
+                parts.Add(L[row.BlockedAttempts == 1 ? "Websites.BlockedAttemptOne" : "Websites.BlockedAttemptMany", row.BlockedAttempts]);
+            else if (row.BlockReason is not null)
+                parts.Add(BlockReasonText.Describe(row.BlockReason));
+        }
+        else if (row.AllowedRule)
+        {
+            parts.Add(row.OverrideCategory is { Length: > 0 } key
+                ? L["Websites.OverridesCategory", CategoryText.Name(key, key)]
+                : L["Websites.Overrides"]);
+        }
+        if (row.UsedTodaySeconds > 0)
+            parts.Add(L["ScreenTime.UsedToday", Formats.Duration(row.UsedTodaySeconds)]);
+        else if (!row.HasRule && row.LastVisitUtc is { } last)
+            parts.Add(L["Websites.LastVisit", FormatLocal(last)]);
+        if (parts.Count == 0) parts.Add(L["Permissions.NoRule"]);
+        return string.Join(" · ", parts);
+    }
+
+    private string WebsitePillClass(WebsiteRow row) =>
+        row.BlockedOnSchedule ? "schedule" : row.IsBlocked ? "blocked" : row.AllowedRule ? "allowed" : "none";
+
+    private string WebsitePillText(WebsiteRow row) =>
+        row.BlockedOnSchedule ? L["Permissions.OnSchedule"]
+        : row.IsBlocked ? L["Common.Blocked"]
+        : row.AllowedRule ? L["Common.Allowed"]
+        : L["Permissions.NoRule"];
+
+    private string AppSubtitle(AppRow app)
+    {
+        var parts = new List<string>();
+        if (app.DeviceNames.Count > 0) parts.Add(string.Join(", ", app.DeviceNames));
+        if (app.UsedTodaySeconds > 0)
+            parts.Add(L["ScreenTime.UsedToday", Formats.Duration(app.UsedTodaySeconds)]);
+        if (app.BlockedOnSchedule) parts.Add(L["Permissions.BlockedOnSchedule", ScheduleName(app.ScheduleId)]);
+        if (parts.Count == 0) parts.Add(L["Permissions.NoRule"]);
+        return string.Join(" · ", parts);
+    }
+
+    private string AppPillClass(AppRow app) =>
+        app.BlockedOnSchedule ? "schedule"
+        : app.Blocked ? "blocked"
+        : app.Allowed ? (app.LimitMinutes is not null ? "limited" : "allowed")
+        : "none";
+
+    private string AppPillText(AppRow app) =>
+        app.BlockedOnSchedule ? L["Permissions.OnSchedule"]
+        : app.Blocked ? L["Common.Blocked"]
+        : app.Allowed && app.LimitMinutes is { } minutes ? L["Permissions.StatusLimit", DashboardActivity.ShortDuration(minutes * 60)]
+        : app.Allowed ? L["Common.Allowed"]
+        : L["Permissions.NoRule"];
+
+    private string NewAppDetail(AppRow app)
+    {
+        var device = app.NewDeviceId != Guid.Empty
+            ? _devices.FirstOrDefault(d => d.Id == app.NewDeviceId)?.Name
+            : null;
+        return L["Permissions.NewAppDetail", _childName,
+            device ?? L["Activity.DeviceUnknown"],
+            FormatLocal(app.NewFirstSeenUtc == DateTime.MinValue ? DateTime.UtcNow : app.NewFirstSeenUtc)];
+    }
+
+    private string CategoryDisplay(CategoryToggleDto category) => CategoryText.Name(category.Key, category.Name);
+
+    private string CategoryName(string key) => CategoryText.Name(key, key);
+
+    private string ScheduleName(Guid? id) => id is { } value
+        ? _schedules.FirstOrDefault(s => s.Id == value)?.Name ?? L["Schedules.ScheduleFallback"]
+        : L["Schedules.NoSchedule"];
+
+    private async Task AddSiteAsync()
+    {
+        var domain = (_newDomain ?? "").Trim();
+        if (domain.Length == 0 || !_canWebsites) return;
+        if (await UpsertSiteAsync(domain, true, RuleMode.Always, null))
+            _newDomain = "";
+    }
+
+    private async Task<bool> UpsertSiteAsync(string domain, bool blocked, RuleMode mode, Guid? scheduleId, bool exactHost = false)
+    {
+        CloseMenus();
+        var success = L[blocked ? "Websites.BlockedToast" : "Websites.AllowedToast", domain];
+        var ok = await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.UpsertWebsiteRuleAsync(_familyId, _childId, parentId, domain, blocked, mode, scheduleId,
+                exactHost: exactHost);
+            await db.SaveChangesAsync();
+        }, success);
+        if (ok && !blocked && !exactHost) OfferRelatedDomains(domain);
+        return ok;
+    }
+
+    private Task BlockSiteMenuAsync(WebsiteRow row)
+    {
+        CloseMenus();
+        return UpsertSiteAsync(row.Domain, true, RuleMode.Always, null);
+    }
+
+    private Task BlockSiteScheduleAsync(WebsiteRow row)
+    {
+        if (!Guid.TryParse(_menuScheduleId, out var scheduleId)) return Task.CompletedTask;
+        CloseMenus();
+        return UpsertSiteAsync(row.Domain, true, RuleMode.Scheduled, scheduleId);
+    }
+
+    private Task AllowSiteMenuAsync(WebsiteRow row)
+    {
+        CloseMenus();
+        return UpsertSiteAsync(row.Domain, false, RuleMode.Always, null);
+    }
+
+    private async Task RemoveSiteMenuAsync(WebsiteRow row)
+    {
+        CloseMenus();
+        if (!row.HasRule || row.RuleId == Guid.Empty) return;
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.RemoveWebsiteRuleAsync(_familyId, _childId, parentId, row.RuleId);
+            await db.SaveChangesAsync();
+        }, L["Websites.UnblockedToast", row.Domain]);
+    }
+
+    private Task OpenSiteMenuReviewAsync(WebsiteRow row)
+    {
+        CloseMenus();
+        return OpenReviewAsync(row.Domain);
+    }
+
+    private async Task BlockSiteAsync(string domain, RuleMode mode, Guid? scheduleId, bool exactHost = false)
+    {
+        var ok = await UpsertSiteAsync(domain, true, mode, scheduleId, exactHost);
+        if (ok && _review is not null && _review.Domain.Equals(domain, StringComparison.OrdinalIgnoreCase))
+            await OpenReviewAsync(domain, exactHost);
+    }
+
+    private async Task<bool> AllowDomainAsync(string domain, bool fromReview, bool exactHost = false)
+    {
+        var ok = await UpsertSiteAsync(domain, false, RuleMode.Always, null, exactHost);
+        if (ok && fromReview && _review is not null && _review.Domain.Equals(domain, StringComparison.OrdinalIgnoreCase))
+            await OpenReviewAsync(domain, exactHost);
+        return ok;
+    }
+
+    private async Task BonusAsync(string domain, int minutes)
+    {
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.AddItemBonusAsync(_familyId, _childId, parentId, "site", domain, minutes);
+            await db.SaveChangesAsync();
+        }, L["Websites.BonusToast", minutes, domain]);
+    }
+
+    private async Task<bool> AllowAppAsync(AppRow app)
+    {
+        CloseMenus();
+        return await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.UpsertAppRuleAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
+                blocked: false, RuleMode.Always, null);
+            await MarkReviewedAsync(db, app.Identity);
+        }, L["Apps.AllowedToast", app.DisplayName]);
+    }
+
+    private async Task<bool> AlwaysAllowAppAsync(AppRow app)
+    {
+        CloseMenus();
+        return await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.SetAppLimitAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
+                null, true);
+            await MarkReviewedAsync(db, app.Identity);
+        }, L["Apps.SavedToast"]);
+    }
+
+    private async Task<bool> SetAppLimitAsync(AppRow app)
+    {
+        if (_limitAppMinutes is < 1 or > 1440)
+        {
+            _error = L["Permissions.LimitInvalid"];
+            return false;
+        }
+        var minutes = _limitAppMinutes;
+        CloseMenus();
+        return await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.SetAppLimitAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
+                minutes, false);
+            await MarkReviewedAsync(db, app.Identity);
+        }, L["Permissions.AppLimitSet", app.DisplayName, minutes]);
+    }
+
+    private async Task<bool> BlockAppAsync(AppRow app)
+    {
+        CloseMenus();
+        return await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.UpsertAppRuleAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
+                blocked: true, RuleMode.Always, null);
+            await MarkReviewedAsync(db, app.Identity);
+        }, L["Apps.BlockedToast", app.DisplayName]);
+    }
+
+    private async Task BlockAppScheduleAsync(AppRow app)
+    {
+        if (!Guid.TryParse(_menuScheduleId, out var scheduleId)) return;
+        CloseMenus();
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.UpsertAppRuleAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
+                blocked: true, RuleMode.Scheduled, scheduleId);
+            await MarkReviewedAsync(db, app.Identity);
+        }, L["Apps.BlockedToast", app.DisplayName]);
+    }
+
+    private async Task RemoveAppRuleAsync(AppRow app)
+    {
+        CloseMenus();
+        if (!app.HasRule || app.RuleId == Guid.Empty) return;
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.RemoveAppRuleAsync(_familyId, _childId, parentId, app.RuleId);
+            await db.SaveChangesAsync();
+        }, L["Apps.UnblockedToast", app.DisplayName]);
+    }
+
+    private Task AllowNewAppAsync(AppRow app) => AllowAppAsync(app);
+
+    private async Task LimitNewAppAsync(AppRow app)
+    {
+        CloseMenus();
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.SetAppLimitAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
+                60, false);
+            await MarkReviewedAsync(db, app.Identity);
+        }, L["Apps.LimitToast", app.DisplayName]);
+    }
+
+    private Task BlockNewAppAsync(AppRow app) => BlockAppAsync(app);
+
+    private async Task MarkReviewedAsync(ParentalDbContext db, string identity)
+    {
+        var rows = await db.InstalledApps
+            .Where(a => a.FamilyId == _familyId && a.ChildId == _childId && a.Identity == identity)
+            .ToListAsync();
+        foreach (var row in rows)
+        {
+            row.IsNew = false;
+            row.ReviewedUtc = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private async Task ToggleCategoryAsync(string key, bool enabled)
+    {
+        if (!_canWebsites) return;
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.ToggleCategoryAsync(_familyId, _childId, parentId, key, enabled);
+            await db.SaveChangesAsync();
+        }, L["Websites.CategoryToast"]);
+    }
+
+    private async Task ToggleShortsAsync()
+    {
+        if (!_canWebsites) return;
+        var enabled = !(_browserPolicy?.BlockYouTubeShorts ?? false);
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.SetBlockYouTubeShortsAsync(_familyId, _childId, parentId, enabled);
+            await db.SaveChangesAsync();
+        }, L["Websites.BrowserRules.Toggled"]);
+    }
+
+    private async Task AddBrowserRuleAsync()
+    {
+        if (!_canWebsites || string.IsNullOrWhiteSpace(_newBrowserRule)) return;
+        var value = _newBrowserRule.Trim();
+        var ok = await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.AddBrowserPageRuleAsync(_familyId, _childId, parentId, value);
+            await db.SaveChangesAsync();
+        }, L["Websites.BrowserRules.Added"]);
+        if (ok) _newBrowserRule = "";
+    }
+
+    private async Task RemoveBrowserRuleAsync(BrowserPageRuleDto rule)
+    {
+        if (!_canWebsites) return;
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.RemoveBrowserPageRuleAsync(_familyId, _childId, rule.Id);
+            await db.SaveChangesAsync();
+        }, L["Websites.BrowserRules.Removed"]);
+    }
+
+    private async Task BlockOtherBrowsersAsync()
+    {
+        if (!_canWebsites) return;
+        CloseMenus();
+        _error = null;
+        _busy = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var rules = scope.ServiceProvider.GetRequiredService<RuleService>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            Guid? parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+            var apps = await db.InstalledApps.AsNoTracking()
+                .Where(a => a.FamilyId == _familyId && a.ChildId == _childId && a.RemovedUtc == null)
+                .ToListAsync();
+            var candidates = UnsupportedBrowsers.Find(apps);
+            var alreadyBlocked = await db.AppRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == _childId && r.IsBlocked)
+                .Select(r => r.AppIdentity)
+                .ToListAsync();
+            var todo = candidates
+                .Where(c => !alreadyBlocked.Contains(c.Identity, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (todo.Count == 0)
+            {
+                ShowToast(L["Websites.BrowserRules.NoOtherBrowsers"], false);
+                return;
+            }
+            foreach (var app in todo)
+            {
+                await rules.UpsertAppRuleAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, null,
+                    blocked: true, RuleMode.Always, null);
+            }
+            await locks.PublishDeviceStateAsync(_familyId, _childId);
+            await RefreshAsync();
+            ShowToast(L["Websites.BrowserRules.OtherBlocked", todo.Count], false);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ShowToast(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OfferRelatedDomains(string domain)
+    {
+        var service = KnownSites.ServiceFor(domain);
+        if (service is null) return;
+        var existing = _rules.Where(r => !r.IsBlocked).Select(r => r.Domain).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var choices = KnownSites.RelatedDomains(domain).Where(d => !existing.Contains(d)).ToList();
+        if (choices.Count == 0) return;
+        _relatedService = service;
+        _related = choices.Select(d => new RelatedChoice { Domain = d }).ToList();
+    }
+
+    private void CloseRelated()
+    {
+        _relatedService = null;
+        _related = [];
+    }
+
+    private async Task AllowRelatedAsync()
+    {
+        var selected = _related.Where(c => c.Selected).Select(c => c.Domain).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (selected.Count == 0)
+        {
+            CloseRelated();
+            return;
+        }
+        var ok = await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            foreach (var domain in selected)
+                await rules.UpsertWebsiteRuleAsync(_familyId, _childId, parentId, domain, blocked: false, RuleMode.Always, null);
+            await db.SaveChangesAsync();
+        }, L[selected.Count == 1 ? "Websites.RelatedAllowedToastOne" : "Websites.RelatedAllowedToast", selected.Count]);
+        if (ok)
+        {
+            CloseRelated();
+            if (_review is not null) await OpenReviewAsync(_review.Domain);
+        }
+    }
+
+    private async Task OpenReviewAsync(string domain, bool exactHost = false)
+    {
+        _reviewLoading = true;
+        _review = null;
+        _reviewExactHost = exactHost;
+        _adultConfirmed = false;
+        _reviewScheduleId = "";
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var review = scope.ServiceProvider.GetRequiredService<SiteReviewService>();
+            _review = await review.GetAsync(_familyId, _childId, domain);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _reviewLoading = false; }
+    }
+
+    private void CloseReview()
+    {
+        _review = null;
+        _reviewLoading = false;
+        _reviewExactHost = false;
+        _adultConfirmed = false;
+    }
+
+    private async Task BlockDuringScheduleAsync()
+    {
+        if (_review is null || !Guid.TryParse(_reviewScheduleId, out var scheduleId)) return;
+        var domain = _review.Domain;
+        if (await UpsertSiteAsync(domain, true, RuleMode.Scheduled, scheduleId, _reviewExactHost))
+            await OpenReviewAsync(domain, _reviewExactHost);
+    }
+
+    private async Task UnblockReviewAsync()
+    {
+        if (_review is null || !RuleAvailability.CanUnblock(_review.RuleId)) return;
+        var ruleId = _review.RuleId!.Value;
+        var domain = _review.Domain;
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.RemoveWebsiteRuleAsync(_familyId, _childId, parentId, ruleId);
+            await db.SaveChangesAsync();
+        }, L["Websites.UnblockedToast", domain]);
+        if (_review is not null && _review.Domain.Equals(domain, StringComparison.OrdinalIgnoreCase))
+            await OpenReviewAsync(domain);
+    }
+
+    private string FaviconUrl(string domain) => "/api/website-review/favicon?domain=" + Uri.EscapeDataString(domain);
+
+    private string FormatOptional(DateTime? utc) => utc is null ? "—" : FormatLocal(utc.Value);
+
+    private async Task<bool> RunAsync(Func<ParentalDbContext, RuleService, LockService, Guid?, Task> action, string? success = null)
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var rules = scope.ServiceProvider.GetRequiredService<RuleService>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            Guid? parentId = Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+            await action(db, rules, locks, parentId);
+            await locks.PublishDeviceStateAsync(_familyId, _childId);
+            await RefreshAsync();
+            if (success is not null) ShowToast(success, false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            ShowToast(ex.Message, true);
+            return false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ShowToast(string message, bool error)
+    {
+        _toast = message;
+        _toastError = error;
+        StateHasChanged();
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            await InvokeAsync(() =>
+            {
+                if (_toast == message)
+                {
+                    _toast = null;
+                    StateHasChanged();
+                }
+            });
+        });
+    }
+
+    private static IEnumerable<string> Parents(string domain)
+    {
+        var value = domain.Trim().TrimEnd('.').ToLowerInvariant();
+        while (value.Length > 0)
+        {
+            yield return value;
+            var dot = value.IndexOf('.');
+            if (dot < 0) break;
+            value = value[(dot + 1)..];
+        }
+    }
+
+    private string FormatLocal(DateTime utc) => Formats.CompactDateTime(
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz));
+}

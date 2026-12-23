@@ -542,7 +542,7 @@ app.MapGet("/child", async (string? child, string? returnUrl, HttpContext contex
     return Results.Redirect(target);
 }).RequireAuthorization();
 
-foreach (var oldPath in new[] { "/schedule", "/permissions", "/family", "/live", "/live-view" })
+foreach (var oldPath in new[] { "/schedules", "/screen-time", "/alerts", "/family", "/live", "/live-view" })
 {
     app.MapGet(oldPath, (HttpContext context) =>
     {
@@ -551,7 +551,7 @@ foreach (var oldPath in new[] { "/schedule", "/permissions", "/family", "/live",
             ? (ParentPermissions)value
             : ParentPermissions.None;
         var target = NavRedirects.Resolve(oldPath, permissions, isOwner) ?? "/";
-        return Results.Redirect(target + context.Request.QueryString);
+        return Results.Redirect(NavRedirects.AppendQuery(target, context.Request.QueryString.Value));
     });
 }
 

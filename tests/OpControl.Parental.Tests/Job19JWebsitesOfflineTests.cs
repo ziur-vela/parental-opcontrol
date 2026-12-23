@@ -214,7 +214,7 @@ public class Job19JWebsitesOfflineTests
     [Fact]
     public void Websites_page_uses_one_family_zone_a_stale_guard_and_a_30s_quiet_refresh()
     {
-        var page = File.ReadAllText(Path.Combine(FindRoot(), "src", "OpControl.Parental.Server", "Components", "Pages", "Websites.razor"));
+        var page = File.ReadAllText(Path.Combine(FindRoot(), "src", "OpControl.Parental.Server", "Components", "Pages", "Permissions.razor"));
         Assert.Contains("UsageService.LocalDayBounds(tz, date)", page, StringComparison.Ordinal);
         Assert.Contains("_refreshGate.IsCurrent(token)", page, StringComparison.Ordinal);
         Assert.Contains("PeriodicTimer(TimeSpan.FromSeconds(30))", page, StringComparison.Ordinal);

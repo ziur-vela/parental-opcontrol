@@ -19,6 +19,14 @@
 
 <PageTitle>@L["Remote.PageTitle"]</PageTitle>
 
+<div class="page-head">
+    <div>
+        <div class="eyebrow">@L["Nav.LiveView"]</div>
+        <h1>@L["Nav.Remote"]</h1>
+        <p class="muted">@L["Remote.Subtitle"]</p>
+    </div>
+</div>
+
 @if (_error is not null)
 {
     <div class="alert danger">@_error</div>
@@ -63,7 +71,7 @@
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6h12v12H6z" /></svg>@L["Remote.Stop"]
             </button>
         </div>
-        <div id="remote-status" class="muted tiny">@(_active ? L["Js.SessionWaiting"].Value : L["Remote.Subtitle"].Value)</div>
+        <div id="remote-status" class="muted tiny">@(_active ? L["Js.SessionWaiting"].Value : "")</div>
     </div>
 
     <aside class="lv-side">

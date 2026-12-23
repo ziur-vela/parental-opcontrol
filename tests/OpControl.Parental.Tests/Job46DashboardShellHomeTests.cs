@@ -253,28 +253,30 @@ public class Job46DashboardShellHomeTests
     [Fact]
     public void Old_urls_redirect_by_permission_and_old_routes_stay_available()
     {
-        Assert.Equal("/schedules", NavRedirects.Resolve("/schedule", ParentPermissions.SchedulesLimits, false));
-        Assert.Equal("/screen-time", NavRedirects.Resolve("/schedule", ParentPermissions.ViewReports, false));
+        Assert.Equal("/schedule", NavRedirects.Resolve("/schedule", ParentPermissions.SchedulesLimits, false));
+        Assert.Equal("/schedule", NavRedirects.Resolve("/schedules", ParentPermissions.SchedulesLimits, false));
+        Assert.Equal("/activity", NavRedirects.Resolve("/schedule", ParentPermissions.ViewReports, false));
         Assert.Equal("/", NavRedirects.Resolve("/schedule", ParentPermissions.None, false));
-        Assert.Equal("/websites", NavRedirects.Resolve("/permissions", ParentPermissions.WebsiteRules, false));
-        Assert.Equal("/apps", NavRedirects.Resolve("/permissions", ParentPermissions.AppRules, false));
+        Assert.Equal("/activity?view=screen-time", NavRedirects.Resolve("/screen-time", ParentPermissions.ViewReports, false));
+        Assert.Equal("/activity?filter=alerts", NavRedirects.Resolve("/alerts", ParentPermissions.ViewReports, false));
+        Assert.Equal("/permissions", NavRedirects.Resolve("/permissions", ParentPermissions.WebsiteRules, false));
+        Assert.Equal("/permissions", NavRedirects.Resolve("/permissions", ParentPermissions.AppRules, false));
+        Assert.Equal("/", NavRedirects.Resolve("/permissions", ParentPermissions.None, false));
         Assert.Equal("/children", NavRedirects.Resolve("/family", ParentPermissions.Luna, false));
         Assert.Equal("/devices", NavRedirects.Resolve("/family", ParentPermissions.ManageDevices, false));
         Assert.Equal("/remote", NavRedirects.Resolve("/live", ParentPermissions.RemoteView, false));
         Assert.Equal("/remote", NavRedirects.Resolve("/live-view", ParentPermissions.RemoteView, false));
         Assert.Equal("/", NavRedirects.Resolve("/live", ParentPermissions.None, false));
-        Assert.Null(NavRedirects.Resolve("/alerts", ParentPermissions.All, true));
+        Assert.Equal("/activity?filter=alerts&child=1", NavRedirects.AppendQuery("/activity?filter=alerts", "?child=1"));
+        Assert.Equal("/activity?view=screen-time&child=1", NavRedirects.AppendQuery("/activity?view=screen-time", "?child=1"));
 
         var program = Read("src", "OpControl.Parental.Server", "Program.cs");
-        Assert.Contains("new[] { \"/schedule\", \"/permissions\", \"/family\", \"/live\", \"/live-view\" }", program);
+        Assert.Contains("new[] { \"/schedules\", \"/screen-time\", \"/alerts\", \"/family\", \"/live\", \"/live-view\" }", program);
         var roots = new (string File, string Route)[]
         {
-            ("src/OpControl.Parental.Server/Pages/Schedules.cshtml", "@page \"/schedules\""),
-            ("src/OpControl.Parental.Server/Components/Pages/ScreenTime.razor", "@page \"/screen-time\""),
-            ("src/OpControl.Parental.Server/Components/Pages/Websites.razor", "@page \"/websites\""),
-            ("src/OpControl.Parental.Server/Components/Pages/Apps.razor", "@page \"/apps\""),
+            ("src/OpControl.Parental.Server/Components/Pages/Schedule.razor", "@page \"/schedule\""),
+            ("src/OpControl.Parental.Server/Components/Pages/Permissions.razor", "@page \"/permissions\""),
             ("src/OpControl.Parental.Server/Components/Pages/Activity.razor", "@page \"/activity\""),
-            ("src/OpControl.Parental.Server/Components/Pages/Alerts.razor", "@page \"/alerts\""),
             ("src/OpControl.Parental.Server/Components/Pages/Remote.razor", "@page \"/remote\""),
             ("src/OpControl.Parental.Server/Components/Pages/Location.razor", "@page \"/location\""),
             ("src/OpControl.Parental.Server/Components/Pages/Messages.razor", "@page \"/messages\""),
@@ -310,7 +312,7 @@ public class Job46DashboardShellHomeTests
                      "ParentPermissions.ManageDevices"
                  })
             Assert.Contains(permission, nav, StringComparison.Ordinal);
-        Assert.Contains("Make(\"/alerts\", \"Nav.Alerts\", Alerts)", nav, StringComparison.Ordinal);
+        Assert.Contains("Make(\"/activity\", \"Nav.Activity\", Alerts)", nav, StringComparison.Ordinal);
         Assert.Contains("Make(\"/messages\", \"Nav.Messages\", Messages)", nav, StringComparison.Ordinal);
         Assert.Contains("Make(\"/luna\", \"Nav.Luna\", Luna)", nav, StringComparison.Ordinal);
         Assert.Contains("Nav.UnreadCount", nav, StringComparison.Ordinal);

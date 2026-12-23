@@ -4,9 +4,10 @@
 @page "/activity"
 @attribute [Authorize(Policy = ParentalPolicies.ViewReports)]
 @rendermode InteractiveServer
-@using OpControl.Parental.Server.Auth
+@using System.Globalization
 @using Microsoft.EntityFrameworkCore
 @using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Auth
 @using OpControl.Parental.Server.Data
 @using OpControl.Parental.Server.Services
 @inject AuthenticationStateProvider AuthState
@@ -27,84 +28,340 @@ else if (_childId == Guid.Empty)
 }
 else
 {
-    <div class="page-head">
-        <div>
-            <div class="eyebrow">@_childName</div>
-            <h1>@L["Nav.Activity"]</h1>
-            <p class="muted">@L["Activity.Subtitle"]</p>
-        </div>
-        <div class="button-row">
-            <a class="btn btn-ghost" href="/screen-time">@L["Nav.ScreenTime"]</a>
-            <a class="btn btn-ghost" href="/alerts">@L["Nav.Alerts"]</a>
-        </div>
-    </div>
-
-    <section class="stat-grid">
-        <div class="card stat-card">
-            <div class="eyebrow">@L["Activity.ActiveToday"]</div>
-            <div class="stat-value">@FormatDuration(_activeToday)</div>
-        </div>
-        <div class="card stat-card">
-            <div class="eyebrow">@L["Activity.IdleToday"]</div>
-            <div class="stat-value">@FormatDuration(_idleToday)</div>
-        </div>
-        <div class="card stat-card">
-            <div class="eyebrow">@L["Activity.BlockedToday"]</div>
-            <div class="stat-value">@_blockedToday</div>
-        </div>
-        <div class="card stat-card">
-            <div class="eyebrow">@L["Activity.Events"]</div>
-            <div class="stat-value">@_events.Count</div>
-            <div class="muted tiny">@L["Activity.Latest200"]</div>
-        </div>
-    </section>
-
-    <section class="card">
-        <div class="card-title-row">
-            <h2>@L["Activity.Timeline"]</h2>
-            <span class="pill-soft">@_timeZoneId</span>
-        </div>
-        @if (_events.Count == 0)
+    <div class="tab-sheet">
+        @if (_error is not null)
         {
-            <p class="muted">@L["Activity.NoActivity"]</p>
+            <div class="alert danger" role="alert">@_error</div>
         }
-        else
-        {
-            <div class="timeline">
-                @foreach (var item in _events)
+
+        <div class="act-toolbar">
+            <span class="seg-group" role="group" aria-label="@L["Activity.PeriodAria"]">
+                @foreach (var period in Periods)
                 {
-                    <div class="timeline-row">
-                        <div class="timeline-icon @item.Tone">@item.Icon</div>
-                        <div class="timeline-main">
-                            <div class="timeline-title">@item.Title</div>
-                            <div class="muted tiny">@item.Detail</div>
-                            @if (item.MuteDomain is { } muteDomain && !_mutedSites.Contains(muteDomain))
-                            {
-                                <button class="ghost-btn" @onclick="() => MuteSiteAsync(muteDomain)">@L["Alerts.MuteSite"]</button>
-                            }
-                        </div>
-                        <div class="muted tiny">@FormatLocal(item.WhenUtc)</div>
+                    <button type="button" class="seg-btn @(_period == period.Key ? "active" : "")"
+                            aria-pressed="@(_period == period.Key ? "true" : "false")"
+                            @onclick="() => SetPeriodAsync(period.Key)">@L[period.LabelKey]</button>
+                }
+            </span>
+            <span class="act-range">
+                <button type="button" class="key-btn small" aria-label="@L["Common.Previous"]" @onclick="() => ShiftPeriodAsync(-1)"><span aria-hidden="true">◀</span></button>
+                <b class="act-range-label">@RangeLabel</b>
+                <button type="button" class="key-btn small" aria-label="@L["Common.Next"]" @onclick="() => ShiftPeriodAsync(1)"><span aria-hidden="true">▶</span></button>
+            </span>
+            <span class="act-device-wrap">
+                <span class="seg-group" role="group" aria-label="@L["Activity.DeviceFilter"]">
+                    <button type="button" class="seg-btn @(_deviceFilterId is null ? "active" : "")"
+                            aria-pressed="@(_deviceFilterId is null ? "true" : "false")"
+                            @onclick="() => SetDeviceFilterAsync(null)">@L["Home.AllDevices"]</button>
+                    @foreach (var device in _devices)
+                    {
+                        var chosen = device.Id;
+                        var active = _deviceFilterId == chosen;
+                        <button type="button" class="seg-btn @(active ? "active" : "")"
+                                aria-pressed="@(active ? "true" : "false")"
+                                @key="chosen"
+                                @onclick="() => SetDeviceFilterAsync(chosen)">@device.Name</button>
+                    }
+                </span>
+            </span>
+        </div>
+
+        <div class="act-columns">
+            <section class="tab-card act-screen">
+                <div class="tab-card-head">
+                    <span class="tab-card-title">@L["Nav.ScreenTime"]</span>
+                    <span class="tab-card-sub">@TotalSummary</span>
+                </div>
+                @if (_totalSeconds == 0)
+                {
+                    <div class="act-chart-empty">@L["Activity.NoUsage"]</div>
+                }
+                else
+                {
+                    <div class="act-bars" role="img" aria-label="@TotalSummary">
+                        @for (var i = 0; i < _buckets.Count; i++)
+                        {
+                            var bucket = _buckets[i];
+                            var label = BarLabel(bucket.LocalStart, i);
+                            var isToday = IsTodayBucket(bucket.LocalStart);
+                            <div class="act-bar-col" @key="bucket.LocalStart" title="@BarTitle(bucket, i)">
+                                @if (_buckets.Count <= 7)
+                                {
+                                    <b class="act-bar-value">@BarValue(bucket.Total)</b>
+                                }
+                                <div class="act-bar-track">
+                                    @foreach (var device in LegendDevices)
+                                    {
+                                        var seconds = bucket.ByDevice.GetValueOrDefault(device.Id);
+                                        if (seconds <= 0) continue;
+                                        <span class="act-bar-seg" style="@SegmentStyle(seconds, device.Id)"></span>
+                                    }
+                                </div>
+                                <span class="act-bar-label @(isToday ? "today" : "")">@label</span>
+                            </div>
+                        }
                     </div>
                 }
+                <div class="act-legend">
+                    @foreach (var device in LegendDevices)
+                    {
+                        <span class="act-legend-item" @key="device.Id"><span class="act-swatch" style="background:@DeviceColor(device.Id)"></span>@device.Name</span>
+                    }
+                </div>
+            </section>
+
+            <section class="tab-card act-most">
+                <div class="tab-card-head">
+                    <span class="tab-card-title">@L["Activity.MostUsed"]</span>
+                    <span class="tab-card-sub">@PeriodShortLabel</span>
+                    <span class="tab-head-right">
+                        <span class="seg-group" role="group" aria-label="@L["Activity.MostUsedAria"]">
+                            <button type="button" class="seg-btn @(_mostUsedKind == "apps" ? "active" : "")" aria-pressed="@(_mostUsedKind == "apps" ? "true" : "false")" @onclick='() => SetMostUsedKind("apps")'>@L["Nav.Apps"]</button>
+                            <button type="button" class="seg-btn @(_mostUsedKind == "websites" ? "active" : "")" aria-pressed="@(_mostUsedKind == "websites" ? "true" : "false")" @onclick='() => SetMostUsedKind("websites")'>@L["Nav.Websites"]</button>
+                        </span>
+                    </span>
+                </div>
+                @if (_mostUsed.Count == 0)
+                {
+                    <p class="perm-empty">@L[_mostUsedKind == "apps" ? "ScreenTime.NoAppUsage" : "ScreenTime.NoSiteUsage"]</p>
+                }
+                else
+                {
+                    @foreach (var item in _mostUsed.Take(8))
+                    {
+                        <div class="most-row" @key="item.Key">
+                            <div class="most-name">
+                                <b>@item.Name</b>
+                                <div class="most-device">@item.DeviceLabel</div>
+                            </div>
+                            <div class="most-track">
+                                <div class="most-fill" style="@MostFillStyle(item)"></div>
+                            </div>
+                            <b class="most-value">@DashboardActivity.ShortDuration(item.Seconds)</b>
+                        </div>
+                    }
+                }
+            </section>
+        </div>
+
+        <section class="tab-card">
+            <div class="tab-card-head">
+                <span class="tab-card-title">@L["Activity.WhatHappened"]</span>
+                <span class="tab-head-right">
+                    @if (_unreadAlerts > 0)
+                    {
+                        <button type="button" class="key-btn small" @onclick="MarkAllAlertsReadAsync">@L["Alerts.MarkAllRead"]</button>
+                    }
+                    <span class="seg-group" role="group" aria-label="@L["Activity.FilterAria"]">
+                        @foreach (var filter in EventFilters)
+                        {
+                            <button type="button" class="seg-btn @(_eventFilter == filter.Key ? "active" : "")"
+                                    aria-pressed="@(_eventFilter == filter.Key ? "true" : "false")"
+                                    @onclick="() => SetEventFilter(filter.Key)">@L[filter.LabelKey]</button>
+                        }
+                    </span>
+                </span>
             </div>
-        }
-    </section>
+            @if (_visibleEvents.Count == 0)
+            {
+                <p class="what-empty">@L["Activity.NoEvents"]</p>
+            }
+            else
+            {
+                <div class="what-list">
+                    @foreach (var item in _visibleEvents)
+                    {
+                        <div class="what-row @(item.AlertUnread ? "unread" : "")" @key="item.Key">
+                            <b class="what-time">@FormatLocalTime(item.WhenUtc)</b>
+                            <span class="what-badge @item.Tone">@L[item.BadgeKey]</span>
+                            <div class="what-body">
+                                @if (item.AlertUrl is { } url)
+                                {
+                                    <a href="@url"><b>@item.Title</b></a>
+                                }
+                                else
+                                {
+                                    <b>@item.Title</b>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Detail))
+                                {
+                                    <span class="what-meta"> @item.Detail</span>
+                                }
+                                @if (item.AlertUnread || item.MuteDomain is not null)
+                                {
+                                    <div class="what-alert-actions">
+                                        @if (item.AlertUnread && item.AlertId is { } unreadId)
+                                        {
+                                            <button type="button" class="key-btn small" @onclick="() => MarkAlertReadAsync(unreadId)">@L["Alerts.MarkRead"]</button>
+                                        }
+                                        @if (item.MuteDomain is { } domain)
+                                        {
+                                            @if (_mutedSites.Contains(domain))
+                                            {
+                                                <span class="pill-soft">@L["Alerts.SiteMuted"]</span>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="key-btn small" @onclick="() => MuteSiteAsync(domain)">@L["Alerts.MuteSite"]</button>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    </div>
 }
 
 @code {
-    private sealed record EventRow(DateTime WhenUtc, string Icon, string Tone, string Title, string Detail, string? MuteDomain = null);
+    private static readonly (ActivityPeriod Key, string LabelKey)[] Periods =
+    [
+        (ActivityPeriod.Day, "ScreenTime.PeriodDay"),
+        (ActivityPeriod.Week, "ScreenTime.PeriodWeek"),
+        (ActivityPeriod.Month, "ScreenTime.PeriodMonth")
+    ];
+
+    private static readonly (EventFilter Key, string LabelKey)[] EventFilters =
+    [
+        (EventFilter.Everything, "Activity.FilterEverything"),
+        (EventFilter.Blocked, "Common.Blocked"),
+        (EventFilter.LocksBonus, "Activity.FilterLocksBonus"),
+        (EventFilter.Alerts, "Nav.Alerts")
+    ];
+
+    private enum EventFilter
+    {
+        Everything,
+        Blocked,
+        LocksBonus,
+        Alerts
+    }
+
+    [Flags]
+    private enum EventCategories
+    {
+        None = 0,
+        Everything = 1,
+        Blocked = 2,
+        LocksBonus = 4,
+        Alerts = 8
+    }
+
+    private sealed class DevicePick
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = "";
+        public int Index { get; set; }
+    }
+
+    private sealed class ActivityEvent
+    {
+        public string Key { get; init; } = "";
+        public DateTime WhenUtc { get; init; }
+        public Guid? DeviceId { get; init; }
+        public EventCategories Categories { get; init; }
+        public string BadgeKey { get; init; } = "Activity.BadgeChanged";
+        public string Tone { get; init; } = "accent";
+        public string Title { get; init; } = "";
+        public string Detail { get; init; } = "";
+        public Guid? AlertId { get; init; }
+        public bool AlertUnread { get; init; }
+        public string? AlertUrl { get; init; }
+        public string? MuteDomain { get; init; }
+    }
+
+    private sealed record MostUsedItem(string Key, string Name, string DeviceLabel, int Seconds, string Color);
+
+    [SupplyParameterFromQuery(Name = "filter")]
+    public string? FilterQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? ViewQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "child")]
+    public Guid? ChildQuery { get; set; }
 
     private Guid _familyId;
-    private Guid _childId;
     private Guid _parentId;
+    private Guid _childId;
     private string _childName = "";
     private string _timeZoneId = "UTC";
+    private TimeZoneInfo _tz = TimeZoneInfo.Utc;
     private bool _loading = true;
-    private int _activeToday;
-    private int _idleToday;
-    private int _blockedToday;
-    private List<EventRow> _events = [];
+    private string? _error;
+    private ActivityPeriod _period = ActivityPeriod.Week;
+    private DateTime _anchorLocal;
+    private ActivityRange _range = DashboardActivity.For(ActivityPeriod.Week, DateTime.Today);
+    private List<DevicePick> _devices = [];
+    private Guid? _deviceFilterId;
+    private string _mostUsedKind = "apps";
+    private EventFilter _eventFilter = EventFilter.Everything;
+    private int _totalSeconds;
+    private int _previousTotalSeconds;
+    private List<ActivityBucket> _buckets = [];
+    private List<MostUsedItem> _mostUsed = [];
+    private List<ActivityEvent> _allEvents = [];
+    private List<ActivityEvent> _visibleEvents = [];
+    private int _unreadAlerts;
     private HashSet<string> _mutedSites = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _todayLocal;
+
+    private IEnumerable<DevicePick> IncludedDevices =>
+        _deviceFilterId is { } id ? _devices.Where(d => d.Id == id) : _devices;
+
+    private IEnumerable<DevicePick> LegendDevices
+    {
+        get
+        {
+            var included = IncludedDevices.ToList();
+            var withData = included.Where(d => _buckets.Any(b => b.ByDevice.GetValueOrDefault(d.Id) > 0)).ToList();
+            return withData.Count > 0 ? withData : included;
+        }
+    }
+
+    private string RangeLabel => _period switch
+    {
+        ActivityPeriod.Week => L["Activity.RangeTo", _range.StartLocal.ToString("MMM d", CultureInfo.CurrentCulture),
+            _range.EndLocal.AddDays(-1).ToString("MMM d", CultureInfo.CurrentCulture)],
+        ActivityPeriod.Month => _range.StartLocal.ToString("MMMM yyyy", CultureInfo.CurrentCulture),
+        _ => _range.StartLocal.ToString("ddd, MMM d", CultureInfo.CurrentCulture)
+    };
+
+    private string PeriodShortLabel => _period switch
+    {
+        ActivityPeriod.Week => L["ScreenTime.ThisWeek"],
+        ActivityPeriod.Month => L["ScreenTime.ThisMonth"],
+        _ => L["Common.Today"]
+    };
+
+    private string TotalSummary
+    {
+        get
+        {
+            var total = _period switch
+            {
+                ActivityPeriod.Week => L["Activity.TotalWeek", DashboardActivity.ShortDuration(_totalSeconds)],
+                ActivityPeriod.Month => L["Activity.TotalMonth", DashboardActivity.ShortDuration(_totalSeconds)],
+                _ => L["ScreenTime.UsedToday", DashboardActivity.ShortDuration(_totalSeconds)]
+            };
+            if (!DashboardActivity.Compare(_totalSeconds, _previousTotalSeconds).HasComparison)
+                return total;
+            var comparison = DashboardActivity.Compare(_totalSeconds, _previousTotalSeconds);
+            var delta = Math.Abs(comparison.DeltaSeconds);
+            if (delta == 0) return total + ", " + L["Activity.CompareSame"];
+            var more = comparison.DeltaSeconds > 0;
+            var key = _period switch
+            {
+                ActivityPeriod.Week => more ? "Activity.CompareMoreWeek" : "Activity.CompareLessWeek",
+                ActivityPeriod.Month => more ? "Activity.CompareMoreMonth" : "Activity.CompareLessMonth",
+                _ => more ? "Activity.CompareMoreDay" : "Activity.CompareLessDay"
+            };
+            return total + ", " + L[key, DashboardActivity.ShortDuration(delta)];
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -112,71 +369,435 @@ else
         if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId))
         {
             _loading = false;
+            _error = L["Home.MissingFamilyScope"];
             return;
         }
         Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
+        if (string.Equals(FilterQuery, "alerts", StringComparison.OrdinalIgnoreCase))
+            _eventFilter = EventFilter.Alerts;
+        if (string.Equals(ViewQuery, "screen-time", StringComparison.OrdinalIgnoreCase))
+            _period = ActivityPeriod.Week;
         await RefreshAsync();
         _loading = false;
     }
 
+    private async Task SetPeriodAsync(ActivityPeriod period)
+    {
+        _period = period;
+        _anchorLocal = default;
+        await RefreshAsync();
+    }
+
+    private async Task ShiftPeriodAsync(int direction)
+    {
+        if (_anchorLocal == default) _anchorLocal = _todayLocal;
+        _anchorLocal = _period switch
+        {
+            ActivityPeriod.Week => _anchorLocal.AddDays(7 * direction),
+            ActivityPeriod.Month => _anchorLocal.AddMonths(direction),
+            _ => _anchorLocal.AddDays(direction)
+        };
+        await RefreshAsync();
+    }
+
+    private async Task SetDeviceFilterAsync(Guid? deviceId)
+    {
+        _deviceFilterId = deviceId;
+        await RefreshAsync();
+    }
+
+    private void SetMostUsedKind(string kind)
+    {
+        _mostUsedKind = kind;
+        BuildMostUsed();
+    }
+
+    private void SetEventFilter(EventFilter filter)
+    {
+        _eventFilter = filter;
+        ApplyEventFilter();
+    }
+
     private async Task RefreshAsync()
     {
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var rulesService = scope.ServiceProvider.GetRequiredService<RuleService>();
+            var alertsService = scope.ServiceProvider.GetRequiredService<AlertService>();
+            var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, ChildQuery);
+            var child = await db.Children.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
+            if (child is null)
+            {
+                _childId = Guid.Empty;
+                return;
+            }
+            _childId = child.Id;
+            _childName = child.Name;
+            var zone = await DashboardTime.FamilyZoneInfoAsync(db, _familyId);
+            _tz = zone.Zone;
+            _timeZoneId = _tz.Id;
+            _todayLocal = DashboardActivity.LocalToday(_tz, DateTime.UtcNow);
+            if (_anchorLocal == default) _anchorLocal = _todayLocal;
+            _range = DashboardActivity.For(_period, _anchorLocal);
+
+            var deviceRows = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == _familyId && d.ChildId == _childId)
+                .OrderBy(d => d.Name)
+                .ToListAsync();
+            _devices = deviceRows.Select((d, index) => new DevicePick { Id = d.Id, Name = d.Name, Index = index }).ToList();
+            var deviceNames = deviceRows.ToDictionary(d => d.Id, d => d.Name);
+            if (_deviceFilterId is { } activeDevice && _devices.All(d => d.Id != activeDevice))
+                _deviceFilterId = null;
+
+            var startUtc = _range.StartUtc(_tz);
+            var endUtc = _range.EndUtc(_tz);
+            var previousStartUtc = _range.PreviousStartUtc(_tz);
+            var previousEndUtc = _range.PreviousEndUtc(_tz);
+            var nowUtc = DateTime.UtcNow;
+
+            var rangeIntervals = await db.UsageIntervals.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId && u.ChildId == _childId
+                    && u.StartUtc >= startUtc && u.StartUtc < endUtc)
+                .ToListAsync();
+            var selectedIntervals = rangeIntervals
+                .Where(i => i.Active && i.StartUtc < nowUtc && (_deviceFilterId is null || i.DeviceId == _deviceFilterId))
+                .ToList();
+            _totalSeconds = selectedIntervals.Sum(i => i.DurationSeconds);
+            _previousTotalSeconds = await db.UsageIntervals.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId && u.ChildId == _childId && u.Active
+                    && u.StartUtc >= previousStartUtc && u.StartUtc < previousEndUtc
+                    && (_deviceFilterId == null || u.DeviceId == _deviceFilterId))
+                .SumAsync(u => (int?)u.DurationSeconds) ?? 0;
+
+            _buckets = DashboardActivity.BuildBuckets(_range,
+                selectedIntervals.Select(i => new ActivityIntervalPoint(i.StartUtc, i.DurationSeconds, i.DeviceId)), _tz);
+
+            var siteUsages = await db.WebsiteUsages.AsNoTracking()
+                .Where(u => u.FamilyId == _familyId && u.ChildId == _childId
+                    && u.StartUtc >= startUtc && u.StartUtc < endUtc
+                    && (_deviceFilterId == null || u.DeviceId == _deviceFilterId))
+                .ToListAsync();
+            var installedRows = await db.InstalledApps.AsNoTracking()
+                .Where(a => a.FamilyId == _familyId && a.ChildId == _childId && a.RemovedUtc == null)
+                .ToListAsync();
+            var installedNames = AppDisplayNames.FromInstalled(installedRows);
+            var appRules = await db.AppRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == _childId)
+                .ToListAsync();
+            var appNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var interval in rangeIntervals)
+            {
+                if (string.IsNullOrWhiteSpace(interval.AppIdentity)) continue;
+                if (appNames.ContainsKey(interval.AppIdentity)) continue;
+                var rule = appRules.FirstOrDefault(r => r.AppIdentity.Equals(interval.AppIdentity, StringComparison.OrdinalIgnoreCase));
+                appNames[interval.AppIdentity] = AppDisplayNames.Resolve(interval.AppIdentity, rule?.DisplayName,
+                    installedNames, new[] { interval.AppDisplayName });
+            }
+
+            _mostUsed = BuildMostUsedRows(selectedIntervals, siteUsages, deviceNames, appNames);
+
+            var mutedSites = (await rulesService.GetMutedSiteAlertsAsync(_familyId, _childId))
+                .Select(m => m.Domain)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _mutedSites = mutedSites;
+            _unreadAlerts = await alertsService.UnreadCountAsync(_familyId, _childId);
+            _allEvents = await BuildEventsAsync(db, deviceNames, appNames, startUtc, endUtc, rangeIntervals, nowUtc);
+            ApplyEventFilter();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void BuildMostUsed()
+    {
+        _mostUsed = [];
+        if (_childId == Guid.Empty) return;
         using var scope = Scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, null);
-        var child = await db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
-        if (child is null) { _childId = Guid.Empty; return; }
-        _childId = child.Id;
-        _childName = child.Name;
-        _timeZoneId = (await DashboardTime.FamilyZoneInfoAsync(db, _familyId)).Zone.Id;
-        var tz = TimeZoneResolver.Resolve(_timeZoneId);
-        var (start, end) = UsageService.LocalDayBounds(tz, DateTime.UtcNow);
+        var startUtc = _range.StartUtc(_tz);
+        var endUtc = _range.EndUtc(_tz);
+        var deviceNames = _devices.ToDictionary(d => d.Id, d => d.Name);
+        var intervals = db.UsageIntervals.AsNoTracking()
+            .Where(u => u.FamilyId == _familyId && u.ChildId == _childId && u.Active
+                && u.StartUtc >= startUtc && u.StartUtc < endUtc
+                && (_deviceFilterId == null || u.DeviceId == _deviceFilterId))
+            .ToList();
+        var installed = db.InstalledApps.AsNoTracking()
+            .Where(a => a.FamilyId == _familyId && a.ChildId == _childId)
+            .ToList();
+        var installedNames = AppDisplayNames.FromInstalled(installed);
+        var appRules = db.AppRules.AsNoTracking()
+            .Where(r => r.FamilyId == _familyId && r.ChildId == _childId)
+            .ToList();
+        var appNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var interval in intervals)
+        {
+            if (string.IsNullOrWhiteSpace(interval.AppIdentity)) continue;
+            if (appNames.ContainsKey(interval.AppIdentity)) continue;
+            var rule = appRules.FirstOrDefault(r => r.AppIdentity.Equals(interval.AppIdentity, StringComparison.OrdinalIgnoreCase));
+            appNames[interval.AppIdentity] = AppDisplayNames.Resolve(interval.AppIdentity, rule?.DisplayName,
+                installedNames, new[] { interval.AppDisplayName });
+        }
+        var siteUsages = db.WebsiteUsages.AsNoTracking()
+            .Where(u => u.FamilyId == _familyId && u.ChildId == _childId
+                && u.StartUtc >= startUtc && u.StartUtc < endUtc
+                && (_deviceFilterId == null || u.DeviceId == _deviceFilterId))
+            .ToList();
+        _mostUsed = BuildMostUsedRows(intervals.Where(i => i.Active), siteUsages, deviceNames, appNames);
+    }
 
-        _activeToday = await db.UsageIntervals.AsNoTracking()
-            .Where(u => u.ChildId == child.Id && u.Active && u.StartUtc >= start && u.StartUtc < end)
-            .SumAsync(u => (int?)u.DurationSeconds) ?? 0;
-        _idleToday = await db.UsageIntervals.AsNoTracking()
-            .Where(u => u.ChildId == child.Id && !u.Active && u.StartUtc >= start && u.StartUtc < end)
-            .SumAsync(u => (int?)u.DurationSeconds) ?? 0;
-        _blockedToday = await db.VisitRecords.AsNoTracking()
-            .CountAsync(v => v.ChildId == child.Id && v.Blocked && v.VisitedUtc >= start && v.VisitedUtc < end);
+    private List<MostUsedItem> BuildMostUsedRows(
+        IEnumerable<UsageInterval> intervals,
+        IEnumerable<WebsiteUsage> siteUsages,
+        IReadOnlyDictionary<Guid, string> deviceNames,
+        IReadOnlyDictionary<string, string> appNames)
+    {
+        if (_mostUsedKind == "websites")
+        {
+            return siteUsages
+                .GroupBy(u => u.Domain, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new MostUsedItem("site:" + g.Key, g.Key,
+                    DeviceLabel(g.Select(u => u.DeviceId), deviceNames),
+                    g.Sum(u => u.DurationSeconds), MostUsedColor(g.Select(u => u.DeviceId))))
+                .OrderByDescending(i => i.Seconds)
+                .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
 
-        var rows = new List<EventRow>();
+        return intervals
+            .Where(i => !string.IsNullOrWhiteSpace(i.AppIdentity))
+            .Where(i => !AppUsageExclusions.IsExcluded(i.AppIdentity, i.AppDisplayName))
+            .GroupBy(i => i.AppIdentity.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new MostUsedItem("app:" + g.Key,
+                appNames.GetValueOrDefault(g.Key, g.First().AppDisplayName ?? g.Key),
+                DeviceLabel(g.Select(i => i.DeviceId), deviceNames),
+                g.Sum(i => i.DurationSeconds), MostUsedColor(g.Select(i => i.DeviceId))))
+            .OrderByDescending(i => i.Seconds)
+            .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private string DeviceLabel(IEnumerable<Guid> deviceIds, IReadOnlyDictionary<Guid, string> names)
+    {
+        var distinct = deviceIds.Distinct().Where(names.ContainsKey).ToList();
+        if (_deviceFilterId is { } chosen) return names.GetValueOrDefault(chosen, L["Activity.DeviceUnknown"]);
+        if (distinct.Count == 0) return L["Home.AllDevices"];
+        if (distinct.Count == 1) return names[distinct[0]];
+        return L["Activity.BothDevices"];
+    }
+
+    private string MostUsedColor(IEnumerable<Guid> deviceIds)
+    {
+        var distinct = deviceIds.Distinct().ToList();
+        if (distinct.Count != 1) return "var(--green)";
+        return DeviceColor(distinct[0]);
+    }
+
+    private string DeviceColor(Guid deviceId)
+    {
+        var index = _devices.FirstOrDefault(d => d.Id == deviceId)?.Index ?? 0;
+        return index switch
+        {
+            0 => "var(--accent)",
+            1 => "var(--blue)",
+            2 => "var(--green)",
+            _ => "var(--muted)"
+        };
+    }
+
+    private string BarValue(int seconds) => seconds > 0 ? DashboardActivity.ShortDuration(seconds) : "0";
+
+    private string BarTitle(ActivityBucket bucket, int index)
+    {
+        var label = _period == ActivityPeriod.Day
+            ? bucket.LocalStart.ToString("h tt", CultureInfo.CurrentCulture)
+            : bucket.LocalStart.ToString("MMM d", CultureInfo.CurrentCulture);
+        return $"{label} · {BarValue(bucket.Total)}";
+    }
+
+    private string BarLabel(DateTime localStart, int index)
+    {
+        if (_period == ActivityPeriod.Day)
+            return index % 3 == 0 ? localStart.ToString("h tt", CultureInfo.CurrentCulture) : "";
+        if (_period == ActivityPeriod.Week)
+            return localStart.Date == _todayLocal.Date
+                ? L["Common.Today"]
+                : CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(localStart.DayOfWeek);
+        return localStart.Day == 1 || localStart.Day % 5 == 0 ? localStart.Day.ToString(CultureInfo.CurrentCulture) : "";
+    }
+
+    private bool IsTodayBucket(DateTime localStart) =>
+        _period != ActivityPeriod.Day && localStart.Date == _todayLocal.Date;
+
+    private string SegmentStyle(int seconds, Guid deviceId)
+    {
+        var max = Math.Max(1, _buckets.Count == 0 ? 0 : _buckets.Max(b => b.Total));
+        var percent = Math.Clamp(seconds * 100.0 / max, 0, 100);
+        return $"height:{percent.ToString("0.###", CultureInfo.InvariantCulture)}%;background:{DeviceColor(deviceId)}";
+    }
+
+    private string MostFillStyle(MostUsedItem item)
+    {
+        var max = Math.Max(1, _mostUsed.Count == 0 ? 0 : _mostUsed.Max(i => i.Seconds));
+        var percent = Math.Clamp(item.Seconds * 100.0 / max, 2, 100);
+        return $"width:{percent.ToString("0.###", CultureInfo.InvariantCulture)}%;background:{item.Color}";
+    }
+
+    private async Task<List<ActivityEvent>> BuildEventsAsync(
+        ParentalDbContext db,
+        IReadOnlyDictionary<Guid, string> deviceNames,
+        IReadOnlyDictionary<string, string> appNames,
+        DateTime startUtc,
+        DateTime endUtc,
+        List<UsageInterval> rangeIntervals,
+        DateTime nowUtc)
+    {
+        var rows = new List<ActivityEvent>();
         var parentNames = await db.Users.AsNoTracking()
             .Where(u => u.FamilyId == _familyId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+
         var overrides = await db.OverrideEvents.AsNoTracking()
-            .Where(e => e.FamilyId == _familyId && e.ChildId == child.Id)
+            .Where(e => e.FamilyId == _familyId && e.ChildId == _childId
+                && e.CreatedUtc >= startUtc && e.CreatedUtc < endUtc)
             .OrderByDescending(e => e.CreatedUtc).Take(120).ToListAsync();
-        rows.AddRange(overrides.Select(e => new EventRow(e.CreatedUtc, OverrideIcon(e.Option), OverrideTone(e.Option),
-            OverrideTitle(e.Option) + (e.CreatedByParentId is { } changedBy && parentNames.TryGetValue(changedBy, out var byName) ? L["Activity.By", byName] : ""),
-            OverrideDetail(e))));
+        foreach (var item in overrides)
+        {
+            var (badge, tone, locked) = OverrideBadge(item.Option);
+            rows.Add(new ActivityEvent
+            {
+                Key = "ov:" + item.Id,
+                WhenUtc = item.CreatedUtc,
+                DeviceId = item.DeviceId,
+                Categories = locked
+                    ? EventCategories.Everything | EventCategories.LocksBonus
+                    : EventCategories.Everything,
+                BadgeKey = badge,
+                Tone = tone,
+                Title = OverrideTitle(item.Option) +
+                    (item.CreatedByParentId is { } changedBy && parentNames.TryGetValue(changedBy, out var byName)
+                        ? L["Activity.By", byName] : ""),
+                Detail = OverrideDetail(item)
+            });
+        }
 
         var ruleHistory = await db.RuleHistory.AsNoTracking()
-            .Where(h => h.FamilyId == _familyId && h.ChildId == child.Id)
+            .Where(h => h.FamilyId == _familyId && h.ChildId == _childId
+                && h.ChangedUtc >= startUtc && h.ChangedUtc < endUtc)
             .OrderByDescending(h => h.ChangedUtc).Take(80).ToListAsync();
-        rows.AddRange(ruleHistory.Select(h => new EventRow(h.ChangedUtc, "◎", "accent",
-            RuleActionTitle(h.RuleType, h.Action) +
-            (h.ChangedByParentId is { } changedBy && parentNames.TryGetValue(changedBy, out var byName) ? L["Activity.By", byName] : ""),
-            h.RuleType == "luna-assistant" ? "" : h.DisplayName)));
+        rows.AddRange(ruleHistory.Select(h => new ActivityEvent
+        {
+            Key = "rh:" + h.Id,
+            WhenUtc = h.ChangedUtc,
+            Categories = EventCategories.Everything,
+            BadgeKey = "Activity.BadgeChanged",
+            Tone = "accent",
+            Title = RuleActionTitle(h.RuleType, h.Action) +
+                (h.ChangedByParentId is { } changedBy && parentNames.TryGetValue(changedBy, out var byName)
+                    ? L["Activity.By", byName] : ""),
+            Detail = h.RuleType == "luna-assistant" ? "" : h.DisplayName
+        }));
 
         var blocks = await db.BlockEvents.AsNoTracking()
-            .Where(b => b.FamilyId == _familyId && b.ChildId == child.Id)
+            .Where(b => b.FamilyId == _familyId && b.ChildId == _childId
+                && b.OccurredUtc >= startUtc && b.OccurredUtc < endUtc)
             .OrderByDescending(b => b.OccurredUtc).Take(80).ToListAsync();
-        rows.AddRange(blocks.Select(b => new EventRow(b.OccurredUtc, "⊘", "danger",
-            b.RuleType == "site" ? L["Activity.WebsiteBlocked"] : L["Activity.AppBlocked"], b.DisplayName)));
+        rows.AddRange(blocks.Select(b => new ActivityEvent
+        {
+            Key = "be:" + b.Id,
+            WhenUtc = b.OccurredUtc,
+            DeviceId = b.DeviceId,
+            Categories = EventCategories.Everything | EventCategories.Blocked,
+            BadgeKey = "Common.Blocked",
+            Tone = "red",
+            Title = b.DisplayName,
+            Detail = deviceNames.TryGetValue(b.DeviceId, out var deviceName)
+                ? L["Activity.OnDevice", deviceName] : ""
+        }));
+
+        var blockedVisits = await db.VisitRecords.AsNoTracking()
+            .Where(v => v.FamilyId == _familyId && v.ChildId == _childId && v.Blocked
+                && v.VisitedUtc >= startUtc && v.VisitedUtc < endUtc)
+            .OrderByDescending(v => v.VisitedUtc).Take(120).ToListAsync();
+        foreach (var group in blockedVisits
+            .GroupBy(v =>
+            {
+                var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(v.VisitedUtc, DateTimeKind.Utc), _tz);
+                return (v.Domain, v.DeviceId, local.Date, local.Hour);
+            })
+            .OrderByDescending(g => g.Max(v => v.VisitedUtc))
+            .Take(40))
+        {
+            var newest = group.OrderByDescending(v => v.VisitedUtc).First();
+            var tries = Math.Max(1, group.Sum(v => v.BlockedLookups > 0 ? v.BlockedLookups : v.Lookups));
+            var deviceName = deviceNames.GetValueOrDefault(newest.DeviceId, L["Activity.DeviceUnknown"]);
+            rows.Add(new ActivityEvent
+            {
+                Key = $"bv:{newest.Domain}:{newest.DeviceId}:{newest.VisitedUtc.Ticks}",
+                WhenUtc = newest.VisitedUtc,
+                DeviceId = newest.DeviceId,
+                Categories = EventCategories.Everything | EventCategories.Blocked,
+                BadgeKey = "Common.Blocked",
+                Tone = "red",
+                Title = newest.Domain,
+                Detail = L[tries == 1 ? "Activity.OnDeviceOneTry" : "Activity.OnDeviceTries", deviceName, tries]
+            });
+        }
+
+        var opens = rangeIntervals
+            .Where(i => i.Active && i.StartUtc < nowUtc && !string.IsNullOrWhiteSpace(i.AppIdentity))
+            .Where(i => !AppUsageExclusions.IsExcluded(i.AppIdentity, i.AppDisplayName))
+            .Where(i => _deviceFilterId is null || i.DeviceId == _deviceFilterId)
+            .GroupBy(i =>
+            {
+                var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(i.StartUtc, DateTimeKind.Utc), _tz);
+                return (i.AppIdentity, i.DeviceId, local.Date);
+            })
+            .OrderByDescending(g => g.Max(i => i.StartUtc))
+            .Take(20);
+        foreach (var group in opens)
+        {
+            var newest = group.OrderByDescending(i => i.StartUtc).First();
+            var deviceName = deviceNames.GetValueOrDefault(newest.DeviceId, L["Activity.DeviceUnknown"]);
+            rows.Add(new ActivityEvent
+            {
+                Key = $"open:{newest.AppIdentity}:{newest.DeviceId}:{newest.StartUtc.Ticks}",
+                WhenUtc = newest.StartUtc,
+                DeviceId = newest.DeviceId,
+                Categories = EventCategories.Everything,
+                BadgeKey = "Activity.BadgeOpened",
+                Tone = "green",
+                Title = appNames.GetValueOrDefault(newest.AppIdentity, newest.AppDisplayName ?? newest.AppIdentity),
+                Detail = L["Activity.OnDevice", deviceName]
+            });
+        }
 
         var installs = await db.InstalledApps.AsNoTracking()
-            .Where(a => a.FamilyId == _familyId && a.ChildId == child.Id && a.IsNew)
+            .Where(a => a.FamilyId == _familyId && a.ChildId == _childId && a.IsNew
+                && a.FirstSeenUtc >= startUtc && a.FirstSeenUtc < endUtc)
             .OrderByDescending(a => a.FirstSeenUtc).Take(40).ToListAsync();
-        rows.AddRange(installs.Select(a => new EventRow(a.FirstSeenUtc, "＋", "accent", L["Activity.NewAppInstalled"], a.DisplayName)));
+        rows.AddRange(installs.Select(a => new ActivityEvent
+        {
+            Key = "in:" + a.Id,
+            WhenUtc = a.FirstSeenUtc,
+            DeviceId = a.DeviceId,
+            Categories = EventCategories.Everything,
+            BadgeKey = "Activity.BadgeNewApp",
+            Tone = "accent",
+            Title = a.DisplayName,
+            Detail = L["Activity.InstalledOn", deviceNames.GetValueOrDefault(a.DeviceId, L["Activity.DeviceUnknown"])]
+        }));
 
         var power = await db.DevicePowerCommands.AsNoTracking()
-            .Where(c => c.FamilyId == _familyId && c.ChildId == child.Id)
+            .Where(c => c.FamilyId == _familyId && c.ChildId == _childId
+                && c.CreatedUtc >= startUtc && c.CreatedUtc < endUtc)
             .OrderByDescending(c => c.CreatedUtc).Take(80).ToListAsync();
-        var deviceNames = await db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == _familyId)
-            .ToDictionaryAsync(d => d.Id, d => d.Name);
         rows.AddRange(power.Select(c =>
         {
             var deviceName = deviceNames.GetValueOrDefault(c.DeviceId, "");
@@ -184,39 +805,104 @@ else
             var detail = string.IsNullOrWhiteSpace(c.ResultDetail)
                 ? L["Activity.Power.Detail", deviceName, status].Value
                 : L["Activity.Power.DetailReason", deviceName, status, c.ResultDetail].Value;
-            return new EventRow(c.CreatedUtc, PowerIcon(c.Action), PowerTone(c.Status),
-                PowerTitle(c.Action) + L["Activity.By", c.RequestedByName], detail);
+            return new ActivityEvent
+            {
+                Key = "pw:" + c.Id,
+                WhenUtc = c.CreatedUtc,
+                DeviceId = c.DeviceId,
+                Categories = EventCategories.Everything,
+                BadgeKey = "Activity.BadgeChanged",
+                Tone = "accent",
+                Title = PowerTitle(c.Action) + L["Activity.By", c.RequestedByName],
+                Detail = detail
+            };
         }));
 
         var alerts = await db.Alerts.AsNoTracking()
-            .Where(a => a.FamilyId == _familyId && a.ChildId == child.Id)
-            .OrderByDescending(a => a.CreatedUtc).Take(80).ToListAsync();
-        rows.AddRange(alerts.Select(a =>
+            .Where(a => a.FamilyId == _familyId && a.ChildId == _childId
+                && (a.ReadUtc == null || (a.CreatedUtc >= startUtc && a.CreatedUtc < endUtc)))
+            .OrderByDescending(a => a.CreatedUtc).Take(120).ToListAsync();
+        foreach (var alert in alerts)
         {
-            var (title, detail) = AlertText.Render(a);
-            var args = AlertText.ParseArgs(a.ArgsJson);
-            var muteDomain = a.Type == "repeated-blocked-site" && args.Length > 0 ? args[0] : null;
-            return new EventRow(a.CreatedUtc, AlertIcon(a.Type), AlertTone(a.Type), title, detail, muteDomain);
-        }));
+            var (title, detail) = AlertText.Render(alert);
+            var args = AlertText.ParseArgs(alert.ArgsJson);
+            var muteDomain = alert.Type == "repeated-blocked-site" && args.Length > 0 ? args[0] : null;
+            rows.Add(new ActivityEvent
+            {
+                Key = "al:" + alert.Id,
+                WhenUtc = alert.CreatedUtc,
+                DeviceId = alert.DeviceId,
+                Categories = EventCategories.Everything | EventCategories.Alerts,
+                BadgeKey = "Activity.BadgeAlert",
+                Tone = AlertTone(alert.Type),
+                Title = title,
+                Detail = detail,
+                AlertId = alert.Id,
+                AlertUnread = alert.ReadUtc is null,
+                AlertUrl = AlertUrl(alert),
+                MuteDomain = muteDomain
+            });
+        }
 
         var tamper = await db.ClientTamperEvents.AsNoTracking()
-            .Where(t => t.FamilyId == _familyId && t.ChildId == child.Id)
+            .Where(t => t.FamilyId == _familyId && t.ChildId == _childId
+                && t.OccurredUtc >= startUtc && t.OccurredUtc < endUtc)
             .OrderByDescending(t => t.OccurredUtc).Take(40).ToListAsync();
         rows.AddRange(tamper.Select(t =>
         {
             var (title, detail) = TamperText(t);
-            return new EventRow(t.OccurredUtc, "!", "warn", title, detail);
+            return new ActivityEvent
+            {
+                Key = "tm:" + t.Id,
+                WhenUtc = t.OccurredUtc,
+                DeviceId = t.DeviceId,
+                Categories = EventCategories.Everything,
+                BadgeKey = "Activity.BadgeAlert",
+                Tone = "accent",
+                Title = title,
+                Detail = detail
+            };
         }));
 
-        _mutedSites = (await scope.ServiceProvider.GetRequiredService<RuleService>()
-                .GetMutedSiteAlertsAsync(_familyId, child.Id))
-            .Select(m => m.Domain)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _events = rows.OrderByDescending(r => r.WhenUtc).Take(200).ToList();
+        return rows
+            .Where(r => _deviceFilterId is null || r.DeviceId is null || r.DeviceId == _deviceFilterId
+                || r.Categories.HasFlag(EventCategories.Alerts))
+            .OrderByDescending(r => r.WhenUtc)
+            .Take(200)
+            .ToList();
+    }
+
+    private void ApplyEventFilter()
+    {
+        var filtered = _allEvents.Where(e =>
+        {
+            var matches = _eventFilter switch
+            {
+                EventFilter.Blocked => e.Categories.HasFlag(EventCategories.Blocked),
+                EventFilter.LocksBonus => e.Categories.HasFlag(EventCategories.LocksBonus),
+                EventFilter.Alerts => e.Categories.HasFlag(EventCategories.Alerts),
+                _ => e.Categories.HasFlag(EventCategories.Everything)
+            };
+            if (!matches) return false;
+            return _deviceFilterId is null || e.DeviceId is null || e.DeviceId == _deviceFilterId
+                || e.Categories.HasFlag(EventCategories.Alerts);
+        }).ToList();
+        _visibleEvents = filtered;
+    }
+
+    private async Task MarkAlertReadAsync(Guid alertId)
+    {
+        await RunAlertAsync(alerts => alerts.MarkReadAsync(_familyId, _childId, alertId));
+    }
+
+    private async Task MarkAllAlertsReadAsync()
+    {
+        await RunAlertAsync(alerts => alerts.MarkAllReadAsync(_familyId, _childId));
     }
 
     private async Task MuteSiteAsync(string domain)
     {
+        _error = null;
         try
         {
             using var scope = Scopes.CreateScope();
@@ -224,13 +910,46 @@ else
                 .MuteSiteAlertsAsync(_familyId, _childId, _parentId, domain);
             await RefreshAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
     }
 
-    private string FormatLocal(DateTime utc) =>
-        Formats.CompactDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneResolver.Resolve(_timeZoneId)));
+    private async Task RunAlertAsync(Func<AlertService, Task> action)
+    {
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            await action(scope.ServiceProvider.GetRequiredService<AlertService>());
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
 
-    private static string FormatDuration(int seconds) => Formats.Duration(seconds);
+    private string FormatLocalTime(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz)
+            .ToString("t", CultureInfo.CurrentCulture);
+
+    private (string BadgeKey, string Tone, bool LocksBonus) OverrideBadge(string option) => option switch
+    {
+        "dashboard-lock" or "pin-lock" or "device-lock" or "focus-start" or "schedule-start" =>
+            ("Activity.BadgeLocked", "red", true),
+        "dashboard-unlock" or "pin-unlock-until-next" or "device-unlock" or "focus-end" or "schedule-end" or "device-lock-expired" =>
+            ("Activity.BadgeUnlocked", "green", true),
+        "daily-limit-reached" => ("Activity.BadgeLocked", "red", true),
+        "dashboard-bonus" or "dashboard-bonus-device" or "pin-bonus" or "item-bonus-site" or "item-bonus-app" =>
+            ("Activity.BadgeBonus", "accent", true),
+        "schedule-added" or "schedule-toggled" or "schedule-removed" or "screen-time-limit-set"
+            or "screen-time-limit-disabled" or "category-toggled" or "app-limit-set" or "app-limit-removed"
+            or "app-always-allowed" or "remote-notice-changed" =>
+            ("Activity.BadgeChanged", "accent", true),
+        _ => ("Activity.BadgeChanged", "accent", false)
+    };
 
     private string RuleActionTitle(string ruleType, RuleAction action)
     {
@@ -241,22 +960,6 @@ else
             : action switch { RuleAction.Blocked => "Activity.AppRuleBlocked", RuleAction.Allowed => "Activity.AppRuleAllowed", _ => "Activity.AppRuleRemoved" };
         return L[key];
     }
-
-    private static string OverrideIcon(string option) => option switch
-    {
-        "dashboard-lock" or "pin-lock" or "device-lock" or "focus-start" => "▣",
-        "dashboard-unlock" or "pin-unlock-until-next" or "device-unlock" or "focus-end" or "device-lock-expired" => "▢",
-        "schedule-start" or "schedule-end" or "schedule-added" or "schedule-toggled" or "schedule-removed" => "◷",
-        "daily-limit-reached" or "screen-time-limit-set" or "screen-time-limit-disabled" => "◔",
-        _ => "✦"
-    };
-
-    private static string OverrideTone(string option) => option switch
-    {
-        "daily-limit-reached" => "danger",
-        "schedule-start" or "schedule-end" => "warn",
-        _ => "accent"
-    };
 
     private string OverrideTitle(string option) => option switch
     {
@@ -345,10 +1048,11 @@ else
             var name = parts.Length > 0 ? parts[0] : "";
             if (parts.Length > 1 && DateTime.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var lockUntil))
-                return L[e.Option == "focus-start" ? "Activity.FocusStartDetail" : "Activity.DeviceLockUntilDetail", name, FormatLocal(lockUntil)];
+                return L[e.Option == "focus-start" ? "Activity.FocusStartDetail" : "Activity.DeviceLockUntilDetail", name, FormatLocalTime(lockUntil)];
             return L[e.Option == "focus-start" ? "Activity.FocusStartOpenDetail" : "Activity.DeviceLockOpenDetail", name];
         }
-        if (e.Option is "device-unlock" or "focus-end") return L[e.Option == "focus-end" ? "Activity.FocusEndDetail" : "Activity.DeviceUnlockDetail", e.Detail ?? ""];
+        if (e.Option is "device-unlock" or "focus-end")
+            return L[e.Option == "focus-end" ? "Activity.FocusEndDetail" : "Activity.DeviceUnlockDetail", e.Detail ?? ""];
         if (e.Option == "device-lock-expired" && e.Detail is { } expired)
         {
             var parts = expired.Split('|');
@@ -364,8 +1068,8 @@ else
                     System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var until))
             {
                 if (e.Option == "pin-unlock-until-next" && unlockParts.Length > 1 && !unlockParts[1].StartsWith("applied ", StringComparison.Ordinal))
-                    return L["Activity.PinUnlockDeviceDetail", unlockParts[1], FormatLocal(until)];
-                return L["Activity.UnlockUntilDetail", FormatLocal(until)];
+                    return L["Activity.PinUnlockDeviceDetail", unlockParts[1], FormatLocalTime(until)];
+                return L["Activity.UnlockUntilDetail", FormatLocalTime(until)];
             }
         }
         if (e.Option == "daily-limit-reached" && DateTime.TryParse(e.Detail, out var day))
@@ -418,39 +1122,25 @@ else
         _ => L["Activity.Power.PowerOff"]
     };
 
-    private static string PowerIcon(DevicePowerAction action) => action switch
-    {
-        DevicePowerAction.Restart => "⟳",
-        DevicePowerAction.Sleep => "☾",
-        DevicePowerAction.ScreenOff => "▯",
-        _ => "⏻"
-    };
-
-    private static string PowerTone(DevicePowerStatus status) => status switch
-    {
-        DevicePowerStatus.Failed => "danger",
-        DevicePowerStatus.Cancelled => "warn",
-        DevicePowerStatus.Pending or DevicePowerStatus.Accepted => "warn",
-        _ => "accent"
-    };
-
-    private static string AlertIcon(string type) => type switch
-    {
-        "new-app" => "＋",
-        "repeated-blocked-site" or "repeated-blocked-app" => "⊘",
-        "pin-override" => "✦",
-        "daily-limit" or "app-limit" => "◔",
-        "device-offline" or "device-online" => "⇄",
-        "tampering" => "!",
-        "child-message" => "✉",
-        _ => "◉"
-    };
-
     private static string AlertTone(string type) => type switch
     {
-        "repeated-blocked-site" or "repeated-blocked-app" or "daily-limit" or "app-limit" => "danger",
-        "device-offline" or "device-online" or "tampering" => "warn",
-        "child-message" => "accent",
+        "repeated-blocked-site" or "repeated-blocked-app" or "daily-limit" or "app-limit"
+            or "luna-urgent" or "tampering" => "red",
+        "device-offline" or "luna-setup-broken" => "accent",
         _ => "accent"
     };
+
+    private static string? AlertUrl(Alert alert)
+    {
+        var args = AlertText.ParseArgs(alert.ArgsJson);
+        var child = "?child=" + alert.ChildId;
+        return alert.Type switch
+        {
+            "luna-flagged" or "luna-urgent" =>
+                "/luna/review" + child + (args.Length > 1 ? "&chat=" + Uri.EscapeDataString(args[1]) : ""),
+            "luna-more-request" => "/luna" + child,
+            "luna-setup-broken" => "/luna/setup",
+            _ => null
+        };
+    }
 }

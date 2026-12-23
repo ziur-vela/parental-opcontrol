@@ -123,69 +123,6 @@ else
                     </ul>
                 </div>
 
-                <div class="dv-schematic">
-                    <svg class="dv-drawing" width="170" height="250" viewBox="0 0 170 250" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        @if (phone)
-                        {
-                            <rect x="40" y="10" width="90" height="190" rx="12" />
-                            <rect x="50" y="28" width="70" height="150" fill="currentColor" fill-opacity=".18" stroke="none" />
-                            <g stroke-dasharray="6 5"><rect x="58" y="40" width="54" height="40" /><rect x="58" y="92" width="54" height="40" /></g>
-                            <circle cx="85" cy="190" r="5" />
-                        }
-                        else
-                        {
-                            <rect x="15" y="10" width="140" height="130" rx="4" />
-                            <rect x="27" y="22" width="116" height="104" fill="currentColor" fill-opacity=".18" stroke="none" />
-                            <rect x="5" y="148" width="160" height="90" rx="6" />
-                            <g stroke-dasharray="6 5"><rect x="17" y="160" width="136" height="44" /><rect x="58" y="212" width="54" height="20" /></g>
-                            <rect x="36" y="34" width="40" height="28" stroke-width="3" /><rect x="94" y="34" width="38" height="28" stroke-width="3" /><rect x="36" y="78" width="96" height="34" stroke-width="3" />
-                        }
-                    </svg>
-                    <div class="dv-options">
-                        <div class="dv-options-title">@L["Devices.FmSettings"]</div>
-                        @if (_isOwner && _noticeSettings.TryGetValue(device.DeviceId, out var notice))
-                        {
-                            option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeScreen"]</span><input type="checkbox" checked="@notice.Screen" @onchange="e => SaveNoticeAsync(device.DeviceId, (bool)(e.Value ?? false), notice.Camera, notice.Light)" /><span class="dv-state @(notice.Screen ? "on" : "")">@(notice.Screen ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                            option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeCamera"]</span><input type="checkbox" checked="@notice.Camera" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, (bool)(e.Value ?? false), notice.Light)" /><span class="dv-state @(notice.Camera ? "on" : "")">@(notice.Camera ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                            option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.CameraLight"]</span><input type="checkbox" checked="@notice.Light" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, !(bool)(e.Value ?? false), (bool)(e.Value ?? false))" /><span class="dv-state @(notice.Light ? "on" : "")">@(notice.Light ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                        }
-                        @if (_notifyOffline.TryGetValue(device.DeviceId, out var notifyOffline))
-                        {
-                            option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOffline"]</span><input type="checkbox" checked="@notifyOffline" @onchange="e => SetNotifyOfflineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOffline ? "on" : "")">@(notifyOffline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                        }
-                        @if (_notifyOnline.TryGetValue(device.DeviceId, out var notifyOnline))
-                        {
-                            option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOnline"]</span><input type="checkbox" checked="@notifyOnline" @onchange="e => SetNotifyOnlineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOnline ? "on" : "")">@(notifyOnline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                        }
-                        @if (device.Platform == DevicePlatform.Windows && _reduceMicrosoft.TryGetValue(device.DeviceId, out var reduceMicrosoft))
-                        {
-                            option++;
-                            <label class="dv-opt" title="@L["Devices.ReduceMicrosoftBackgroundHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ReduceMicrosoftBackground"]</span><input type="checkbox" checked="@reduceMicrosoft" @onchange="e => SetReduceMicrosoftAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(reduceMicrosoft ? "on" : "")">@(reduceMicrosoft ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                        }
-                        @if (device.Platform == DevicePlatform.Android && _forceStopBlockedApps.TryGetValue(device.DeviceId, out var forceStopBlocked))
-                        {
-                            option++;
-                            <label class="dv-opt" title="@L["Devices.ForceStopBlockedAppsHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ForceStopBlockedApps"]</span><input type="checkbox" checked="@forceStopBlocked" @onchange="e => SetForceStopBlockedAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(forceStopBlocked ? "on" : "")">@(forceStopBlocked ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                        }
-                        @if (device.Platform == DevicePlatform.Android && _timerPillOnPhones.TryGetValue(device.DeviceId, out var timerPillPolicy))
-                        {
-                            option++;
-                            <label class="dv-opt" title="@L["Devices.TimerPillOnPhonesHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.TimerPillOnPhones"]</span>
-                                <select value="@timerPillPolicy" @onchange="e => SetTimerPillOnPhonesAsync(device.DeviceId, e.Value?.ToString())">
-                                    <option value="on">@L["Devices.TimerPillOnPhonesOn"]</option>
-                                    <option value="home">@L["Devices.TimerPillOnPhonesHome"]</option>
-                                    <option value="off">@L["Devices.TimerPillOnPhonesOff"]</option>
-                                </select>
-                            </label>
-                        }
-                        <a class="dv-pair" href="/add-device">+ @L["Devices.FmPair"]</a>
-                    </div>
-                </div>
             </section>
 
             @* Hardware monitor *@
@@ -280,10 +217,79 @@ else
                 }
             </section>
 
+            <section class="fm-panel dv-panel dv-settings-panel">
+                <div class="fm-panel-tab">@L["Devices.FmSettings"]</div>
+                <div class="dv-schematic">
+                    <svg class="dv-drawing" width="170" height="250" viewBox="0 0 170 250" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        @if (phone)
+                        {
+                            <rect x="40" y="10" width="90" height="190" rx="12" />
+                            <rect x="50" y="28" width="70" height="150" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <g stroke-dasharray="6 5"><rect x="58" y="40" width="54" height="40" /><rect x="58" y="92" width="54" height="40" /></g>
+                            <circle cx="85" cy="190" r="5" />
+                        }
+                        else
+                        {
+                            <rect x="15" y="10" width="140" height="130" rx="4" />
+                            <rect x="27" y="22" width="116" height="104" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <rect x="5" y="148" width="160" height="90" rx="6" />
+                            <g stroke-dasharray="6 5"><rect x="17" y="160" width="136" height="44" /><rect x="58" y="212" width="54" height="20" /></g>
+                            <rect x="36" y="34" width="40" height="28" stroke-width="3" /><rect x="94" y="34" width="38" height="28" stroke-width="3" /><rect x="36" y="78" width="96" height="34" stroke-width="3" />
+                        }
+                    </svg>
+                    <div class="dv-options">
+                        <div class="dv-options-title">@L["Devices.FmSettings"]</div>
+                        @if (_isOwner && _noticeSettings.TryGetValue(device.DeviceId, out var notice))
+                        {
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeScreen"]</span><input type="checkbox" checked="@notice.Screen" @onchange="e => SaveNoticeAsync(device.DeviceId, (bool)(e.Value ?? false), notice.Camera, notice.Light)" /><span class="dv-state @(notice.Screen ? "on" : "")">@(notice.Screen ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeCamera"]</span><input type="checkbox" checked="@notice.Camera" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, (bool)(e.Value ?? false), notice.Light)" /><span class="dv-state @(notice.Camera ? "on" : "")">@(notice.Camera ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.CameraLight"]</span><input type="checkbox" checked="@notice.Light" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, !(bool)(e.Value ?? false), (bool)(e.Value ?? false))" /><span class="dv-state @(notice.Light ? "on" : "")">@(notice.Light ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                        }
+                        @if (_notifyOffline.TryGetValue(device.DeviceId, out var notifyOffline))
+                        {
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOffline"]</span><input type="checkbox" checked="@notifyOffline" @onchange="e => SetNotifyOfflineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOffline ? "on" : "")">@(notifyOffline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                        }
+                        @if (_notifyOnline.TryGetValue(device.DeviceId, out var notifyOnline))
+                        {
+                            option++;
+                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NotifyOnline"]</span><input type="checkbox" checked="@notifyOnline" @onchange="e => SetNotifyOnlineAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(notifyOnline ? "on" : "")">@(notifyOnline ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                        }
+                        @if (device.Platform == DevicePlatform.Windows && _reduceMicrosoft.TryGetValue(device.DeviceId, out var reduceMicrosoft))
+                        {
+                            option++;
+                            <label class="dv-opt" title="@L["Devices.ReduceMicrosoftBackgroundHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ReduceMicrosoftBackground"]</span><input type="checkbox" checked="@reduceMicrosoft" @onchange="e => SetReduceMicrosoftAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(reduceMicrosoft ? "on" : "")">@(reduceMicrosoft ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                        }
+                        @if (device.Platform == DevicePlatform.Android && _forceStopBlockedApps.TryGetValue(device.DeviceId, out var forceStopBlocked))
+                        {
+                            option++;
+                            <label class="dv-opt" title="@L["Devices.ForceStopBlockedAppsHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ForceStopBlockedApps"]</span><input type="checkbox" checked="@forceStopBlocked" @onchange="e => SetForceStopBlockedAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(forceStopBlocked ? "on" : "")">@(forceStopBlocked ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                        }
+                        @if (device.Platform == DevicePlatform.Android && _timerPillOnPhones.TryGetValue(device.DeviceId, out var timerPillPolicy))
+                        {
+                            option++;
+                            <label class="dv-opt" title="@L["Devices.TimerPillOnPhonesHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.TimerPillOnPhones"]</span>
+                                <select value="@timerPillPolicy" @onchange="e => SetTimerPillOnPhonesAsync(device.DeviceId, e.Value?.ToString())">
+                                    <option value="on">@L["Devices.TimerPillOnPhonesOn"]</option>
+                                    <option value="home">@L["Devices.TimerPillOnPhonesHome"]</option>
+                                    <option value="off">@L["Devices.TimerPillOnPhonesOff"]</option>
+                                </select>
+                            </label>
+                        }
+                        <a class="dv-pair" href="/add-device">+ @L["Devices.FmPair"]</a>
+                    </div>
+                </div>
+            </section>
+
+
             <div class="fm-lower">
                 @* Time zone and language *@
-                <section class="fm-panel">
-                    <div class="fm-panel-tab">@L["Devices.FmTimeLang"]</div>
+                <details class="fm-panel dv-collapse">
+                    <summary>@L["Devices.FmTimeLang"]</summary>
+                    <div class="dv-collapse-body">
                     <label class="field">
                         <span>@L["Devices.TimeZone"]</span>
                         <select value="@(_timeZoneOverrides.GetValueOrDefault(device.DeviceId) ?? "")" @onchange="e => SetTimeZoneAsync(device, e.Value?.ToString())">
@@ -302,7 +308,8 @@ else
                             <option value="es-MX">@L["Language.Spanish"]</option>
                         </select>
                     </label>
-                </section>
+                    </div>
+                </details>
 
                 @* Power, message and update *@
                 <section class="fm-panel device-power">
