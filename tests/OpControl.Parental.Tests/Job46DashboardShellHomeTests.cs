@@ -505,4 +505,16 @@ public class Job46DashboardShellHomeTests
         public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
+
+    [Fact]
+    public void Device_tile_follows_pin_unlock_and_pin_bonus()
+    {
+        var now = new DateTime(2026, 12, 23, 22, 0, 0, DateTimeKind.Utc);
+        Assert.True(HomeActionRules.DeviceBlocked(true, false, null, null, now));
+        Assert.False(HomeActionRules.DeviceBlocked(true, false, now.AddHours(1), null, now));
+        Assert.False(HomeActionRules.DeviceBlocked(true, false, null, now.AddMinutes(5), now));
+        Assert.True(HomeActionRules.DeviceBlocked(true, false, now.AddHours(-1), null, now));
+        Assert.True(HomeActionRules.DeviceBlocked(false, true, now.AddHours(1), null, now));
+        Assert.False(HomeActionRules.DeviceBlocked(false, false, null, null, now));
+    }
 }

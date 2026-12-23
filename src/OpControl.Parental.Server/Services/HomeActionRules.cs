@@ -32,6 +32,13 @@ public static class HomeActionRules
         return fallbackDeviceId;
     }
 
+    /// <summary>
+    /// A PIN unlock or PIN bonus frees one device from the child's lock, but not from a lock set on that device.
+    /// </summary>
+    public static bool DeviceBlocked(bool childLocked, bool deviceLocked, DateTime? pinUnlockUntilUtc,
+        DateTime? pinBonusUntilUtc, DateTime nowUtc) =>
+        deviceLocked || (childLocked && !(pinUnlockUntilUtc > nowUtc) && !(pinBonusUntilUtc > nowUtc));
+
     public static bool FocusAvailable(bool childHasAndroid, bool allSelected, DevicePlatform? selectedPlatform) =>
         childHasAndroid && (allSelected || selectedPlatform == DevicePlatform.Android);
 }

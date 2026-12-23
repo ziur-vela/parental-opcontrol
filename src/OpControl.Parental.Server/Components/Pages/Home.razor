@@ -465,6 +465,9 @@ else
         int? CpuPercent,
         int RamPercent,
         int DiskUsedPercent,
+        double? TemperatureCelsius,
+        string? TemperatureSource,
+        int? ThermalStatus,
         string? ConnectionType,
         DateTime? MetricsUpdatedUtc,
         string? UpdateStatus,
@@ -882,11 +885,11 @@ else
             {
                 var schedule = LockService.ScheduleStatus(d, schedules, zoneInfo.ExplicitId, now);
                 activeByDevice.TryGetValue(d.Id, out var activeApp);
-                var cpu = d.Platform == DevicePlatform.Android ? (int?)null : d.MetricsCpuPercent;
+                var cpu = d.MetricsCpuPercent;
                 var ram = DeviceMetricsMath.RamPercent(d.MetricsRamUsedBytes ?? 0, d.MetricsRamTotalBytes ?? 0);
                 var diskUsed = DeviceMetricsMath.DiskUsedPercent(d.MetricsDiskFreeBytes ?? 0, d.MetricsDiskTotalBytes ?? 0);
                 return new DeviceRow(
-                    d.Id, d.Name, d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.ClientVersion,
+                    d.Id, DeviceDisplayName.Clean(d.Name), d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.ClientVersion,
                     d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
                     d.DeviceLockSuspendedUntilUtc is { } suspended && suspended > now, d.DeviceLockSuspendedUntilUtc,
                     d.PinBonusUntilUtc, d.PinBonusMinutes, d.PinUnlockUntilUtc,
@@ -894,6 +897,7 @@ else
                     usedByDevice.GetValueOrDefault(d.Id),
                     activeApp.Name,
                     d.MetricsBatteryPercent, d.MetricsBatteryState, cpu, ram, diskUsed,
+                    d.MetricsTemperatureCelsius, d.MetricsTemperatureSource, d.MetricsThermalStatus,
                     d.MetricsConnectionType, d.MetricsUpdatedUtc,
                     d.UpdateStatus, d.UpdateTargetVersion, updateDetails.GetValueOrDefault(d.Id));
             }).ToList();
@@ -1090,7 +1094,8 @@ else
     private bool IsFocusDeviceLock(DeviceRow device) =>
         IsEffectivelyLocked(device) && string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
 
-    private bool IsDeviceBlocked(DeviceRow device) => _state?.IsLocked == true || IsEffectivelyLocked(device);
+    private bool IsDeviceBlocked(DeviceRow device) => HomeActionRules.DeviceBlocked(
+        _state?.IsLocked == true, IsEffectivelyLocked(device), device.PinUnlockUntilUtc, device.PinBonusUntilUtc, DateTime.UtcNow);
 
     private string DeviceDotClass(DeviceRow device)
     {
@@ -1236,11 +1241,17 @@ else
             rows.Add(new MetricView(L["Devices.Battery"].Value, $"{battery}%{stateText}", battery,
                 battery <= 15 ? "bad" : ""));
         }
-        if (device.IsComputer && device.CpuPercent is int cpu)
+        if (device.CpuPercent is int cpu)
             rows.Add(new MetricView(L["Home.MetricProcessor"].Value, $"{cpu}%", cpu, PercentTone(cpu)));
         rows.Add(new MetricView(L["Home.MetricMemory"].Value, $"{device.RamPercent}%", device.RamPercent, PercentTone(device.RamPercent)));
         rows.Add(new MetricView(L["Devices.Storage"].Value, L["Home.StorageFull", device.DiskUsedPercent].Value,
             device.DiskUsedPercent, device.DiskUsedPercent >= 85 ? "warn" : ""));
+        if (device.TemperatureCelsius is { } celsius)
+        {
+            var hot = DeviceTemperaturePolicy.IsHot(device.ThermalStatus, celsius, device.TemperatureSource);
+            rows.Add(new MetricView(L["Devices.Temperature"].Value, $"{Math.Round(celsius)} °C",
+                (int)Math.Clamp(Math.Round(celsius), 0, 100), hot ? "bad" : ""));
+        }
         if (device.IsPhone)
         {
             var connection = device.ConnectionType switch
