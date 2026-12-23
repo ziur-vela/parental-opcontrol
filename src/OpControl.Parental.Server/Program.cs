@@ -977,6 +977,26 @@ app.MapGet("/api/device/categories/{key}", async (string key, int? since, Claims
     }
 }).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
 
+app.MapGet("/api/device/categories/{key}/snapshot", async (string key, int? since, HttpContext context, ClaimsPrincipal user, ParentalDbContext db, RuleService rules, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    try
+    {
+        var snapshot = await rules.GetCategorySnapshotAsync(key, since ?? 0, device.FamilyId, device.ChildId, ct);
+        if (!snapshot.Enabled || snapshot.Content is null || snapshot.Content.Length == 0)
+            return Results.NoContent();
+        context.Response.Headers["X-Category-Version"] = snapshot.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        context.Response.Headers["X-Category-Count"] = snapshot.DomainCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Bytes(snapshot.Content, "application/gzip");
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
 app.MapPost("/api/enrollment-codes", async (EnrollmentCodeRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, EnrollmentService enrollment, CancellationToken ct) =>
 {
     await antiforgery.ValidateRequestAsync(context);

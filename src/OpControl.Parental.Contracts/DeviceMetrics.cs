@@ -20,6 +20,9 @@ public enum BatteryPowerState
 /// Temperature fields are nullable and additive: TemperatureSource is "cpu",
 /// "system", "battery" or "disk"; ThermalStatus is Android's
 /// PowerManager.getCurrentThermalStatus (0..6); GpuPercent is optional.
+/// AdBlocksToday/AdBlocksDate are the device's silent ad/tracker block count for
+/// that local day (yyyy-MM-dd in the child's time zone); only the daily count is
+/// sent, never the blocked domains.
 /// </summary>
 public sealed record DeviceMetricsDto(
     int CpuPercent,
@@ -37,7 +40,9 @@ public sealed record DeviceMetricsDto(
     double? TemperatureCelsius = null,
     string? TemperatureSource = null,
     int? ThermalStatus = null,
-    int? GpuPercent = null);
+    int? GpuPercent = null,
+    int? AdBlocksToday = null,
+    string? AdBlocksDate = null);
 
 public enum DeviceWarningKind
 {

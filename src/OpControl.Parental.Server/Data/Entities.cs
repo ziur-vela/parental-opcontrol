@@ -105,6 +105,8 @@ public class Device
     public string? MetricsTemperatureSource { get; set; }
     public int? MetricsThermalStatus { get; set; }
     public int? MetricsGpuPercent { get; set; }
+    public int? AdBlocksCount { get; set; }
+    public string? AdBlocksDate { get; set; }
     public DateTime? MetricsUpdatedUtc { get; set; }
     public Child? Child { get; set; }
     public List<DeviceAccount> Accounts { get; set; } = [];
@@ -389,6 +391,16 @@ public class CategoryDomain
     public string Domain { get; set; } = "";
     public int AddedVersion { get; set; }
     public int? RemovedVersion { get; set; }
+    public Category? Category { get; set; }
+}
+
+public class CategoryList
+{
+    public string CategoryKey { get; set; } = "";
+    public int Version { get; set; }
+    public int DomainCount { get; set; }
+    public byte[] Content { get; set; } = [];
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
     public Category? Category { get; set; }
 }
 

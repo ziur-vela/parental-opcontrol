@@ -296,6 +296,10 @@ else
             .GroupBy(d => d.CategoryKey)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
+        var bulkCounts = await db.CategoryLists.AsNoTracking()
+            .Select(l => new { l.CategoryKey, l.DomainCount })
+            .ToDictionaryAsync(x => x.CategoryKey, x => x.DomainCount);
+        foreach (var entry in bulkCounts) domainCounts[entry.Key] = entry.Value;
         _categories = categoryRows
             .Select(c => new CategoryAdminView(c.Key, c.Name, c.Version, domainCounts.GetValueOrDefault(c.Key),
                 c.FetchedUtc, c.LastAttemptUtc, c.LastErrorUtc, c.LastError))

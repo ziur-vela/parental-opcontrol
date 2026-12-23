@@ -8,6 +8,8 @@ using OpControl.Parental.Server.Data;
 
 namespace OpControl.Parental.Server.Services;
 
+public sealed record CategorySnapshotResult(bool Enabled, int Version, int DomainCount, byte[]? Content);
+
 public sealed class RuleService
 {
     private static readonly Regex DomainPattern = new(
@@ -435,6 +437,9 @@ public sealed class RuleService
         if (!enabled)
             return new CategoryDeltaDto(category.Key, category.Name, category.Version, sinceVersion, [], [], false);
 
+        if (CategoryKeys.IsBulk(key))
+            return new CategoryDeltaDto(category.Key, category.Name, category.Version, sinceVersion, [], [], true);
+
         var reset = sinceVersion <= 0 || sinceVersion > category.Version;
         var domains = await _db.CategoryDomains.AsNoTracking()
             .Where(d => d.CategoryKey == key)
@@ -446,6 +451,24 @@ public sealed class RuleService
             ? new List<string>()
             : domains.Where(d => d.RemovedVersion is { } rv && rv > sinceVersion).Select(d => d.Domain).ToList();
         return new CategoryDeltaDto(category.Key, category.Name, category.Version, sinceVersion, added, removed, reset);
+    }
+
+    public async Task<CategorySnapshotResult> GetCategorySnapshotAsync(string key, int sinceVersion, Guid familyId, Guid childId, CancellationToken ct = default)
+    {
+        var category = await _db.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Key == key, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.CategoryNotFound"));
+        if (!CategoryKeys.IsBulk(key))
+            throw new InvalidOperationException(AppText.Get("Error.CategoryNotFound"));
+        var enabled = await _db.ChildCategories.AsNoTracking()
+            .AnyAsync(c => c.FamilyId == familyId && c.ChildId == childId && c.CategoryKey == key && c.Enabled, ct);
+        if (!enabled)
+            return new CategorySnapshotResult(false, category.Version, 0, null);
+        if (sinceVersion > 0 && sinceVersion == category.Version)
+            return new CategorySnapshotResult(true, category.Version, 0, null);
+        var stored = await _db.CategoryLists.AsNoTracking().FirstOrDefaultAsync(l => l.CategoryKey == key, ct);
+        if (stored is null)
+            return new CategorySnapshotResult(true, category.Version, 0, null);
+        return new CategorySnapshotResult(true, stored.Version, stored.DomainCount, stored.Content);
     }
 
     public async Task SyncVisitsAsync(Device device, VisitBatchRequest request, CancellationToken ct = default)

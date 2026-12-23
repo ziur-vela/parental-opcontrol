@@ -47,6 +47,12 @@ public sealed class DeviceMetricsService
         device.MetricsTemperatureSource = device.MetricsTemperatureCelsius is null ? null : temperatureSource;
         device.MetricsThermalStatus = metrics.ThermalStatus is >= 0 and <= 6 ? metrics.ThermalStatus : null;
         device.MetricsGpuPercent = metrics.GpuPercent is { } gpuPercent ? Math.Clamp(gpuPercent, 0, 100) : null;
+        if (metrics.AdBlocksToday is { } adBlocks && DateOnly.TryParseExact(metrics.AdBlocksDate, "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var adDate))
+        {
+            device.AdBlocksCount = Math.Clamp(adBlocks, 0, 1_000_000);
+            device.AdBlocksDate = adDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        }
         device.MetricsUpdatedUtc = now;
 
         var active = await _db.DeviceWarnings

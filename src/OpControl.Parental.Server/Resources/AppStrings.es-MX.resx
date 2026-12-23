@@ -162,6 +162,7 @@
   <data name="Apps.Search" xml:space="preserve"><value>Buscar aplicaciones instaladas</value></data>
   <data name="Apps.Subtitle" xml:space="preserve"><value>Aplicaciones instaladas, instalaciones nuevas por revisar y reglas de aplicaciones.</value></data>
   <data name="Apps.UnknownPublisher" xml:space="preserve"><value>editor desconocido</value></data>
+  <data name="Category.Ads" xml:space="preserve"><value>Anuncios y rastreadores</value></data>
   <data name="Category.Adult" xml:space="preserve"><value>Contenido para adultos</value></data>
   <data name="Category.Ai" xml:space="preserve"><value>Chats públicos de IA</value></data>
   <data name="Category.FakeNews" xml:space="preserve"><value>Noticias falsas</value></data>
@@ -806,6 +807,8 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Websites.BlockedAttemptOne" xml:space="preserve"><value>{0} intento bloqueado</value></data>
   <data name="Websites.BlockedDuringSchedule" xml:space="preserve"><value>Bloqueados durante el horario</value></data>
   <data name="Websites.Categories" xml:space="preserve"><value>Categorías</value></data>
+  <data name="Websites.Ads.Subtitle" xml:space="preserve"><value>Bloquea muchos anuncios y rastreadores en navegadores y apps que usan servidores de anuncios separados. Los anuncios dentro de YouTube y las apps que sirven anuncios desde sus propios servidores no se bloquean, y es posible que los juegos no den recompensas por ver anuncios. Por ahora funciona en teléfonos Android; Windows ignora esta lista por ahora.</value></data>
+  <data name="Websites.Ads.Count" xml:space="preserve"><value>{0} anuncios y rastreadores bloqueados hoy</value></data>
   <data name="Websites.Ai.Subtitle" xml:space="preserve"><value>Bloquea sitios de chat de IA y de compañeros de IA para que Luna sea la IA que usan tus hijos.</value></data>
   <data name="Websites.Ai.WhatTitle" xml:space="preserve"><value>Qué bloquea y qué no</value></data>
   <data name="Websites.Ai.BlocksLabel" xml:space="preserve"><value>Bloquea:</value></data>

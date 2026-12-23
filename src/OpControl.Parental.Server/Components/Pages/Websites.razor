@@ -326,6 +326,11 @@ else
                             {
                                 <div class="ai-category-subtitle">@L["Websites.Ai.Subtitle"]</div>
                             }
+                            @if (category.Key == CategoryKeys.Ads)
+                            {
+                                <div class="ai-category-subtitle">@L["Websites.Ads.Subtitle"]</div>
+                                <div class="muted tiny">@L["Websites.Ads.Count", _adBlocksToday]</div>
+                            }
                         </div>
                         <button class="toggle @(category.Enabled ? "on" : "")" @onclick="() => ToggleCategoryAsync(category.Key, !category.Enabled)">
                             <span></span>
@@ -604,6 +609,7 @@ else
     private List<Schedule> _schedules = [];
     private List<WebsiteRule> _rules = [];
     private List<CategoryToggleDto> _categories = [];
+    private int _adBlocksToday;
     private List<RuleHistoryDto> _history = [];
     private List<string> _mutedSiteAlerts = [];
     private List<WebsiteSiteRow> _allSites = [];
@@ -753,6 +759,10 @@ else
 
             var rulesService = scope.ServiceProvider.GetRequiredService<RuleService>();
             var policy = await rulesService.GetDevicePolicyAsync(_familyId, childId);
+            var devices = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == _familyId && d.ChildId == childId && !d.IsRevoked)
+                .ToListAsync();
+            var adBlocksToday = AdBlockDailyCount.Today(devices, DateTime.UtcNow);
             var browserPolicy = await rulesService.GetBrowserPolicyAsync(_familyId, childId);
             var categories = policy.Categories.ToList();
             var history = await rulesService.GetHistoryAsync(_familyId, childId, 60);
@@ -819,6 +829,7 @@ else
             _schedules = schedules;
             _browserPolicy = browserPolicy;
             _categories = categories;
+            _adBlocksToday = adBlocksToday;
             _history = history;
             _mutedSiteAlerts = mutedSiteAlerts;
             _overrideByDomain = overrideByDomain;

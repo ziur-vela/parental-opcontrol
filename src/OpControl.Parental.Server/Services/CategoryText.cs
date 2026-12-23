@@ -7,6 +7,7 @@ public static class CategoryText
 {
     public static string Name(string key, string fallback, string? language = null) => key switch
     {
+        "ads" => AppText.Get("Category.Ads", language),
         "adult" => AppText.Get("Category.Adult", language),
         "gambling" => AppText.Get("Category.Gambling", language),
         "social" => AppText.Get("Category.Social", language),
