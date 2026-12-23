@@ -184,6 +184,10 @@ else
                         <div class="fm-count-row"><span>@L["Home.TopAppToday"]</span><span>@(_topApps.FirstOrDefault()?.DisplayName ?? L["Home.NoUsageYet"])</span></div>
                         <div class="fm-count-row"><span>@L["Home.AlwaysBlocked"]</span><span>@AlwaysBlockedCounts</span></div>
                         <div class="fm-count-row"><span>@L["Nav.Alerts"]</span><span>@_alerts.Count</span></div>
+                        @if (_canLocation)
+                        {
+                            <a class="fm-count-row" href="/location" style="color:inherit;text-decoration:none"><span>@L["Nav.Location"]</span><span>@_locationText</span></a>
+                        }
                     </div>
                 </div>
 
@@ -270,6 +274,8 @@ else
     private bool _canLock;
     private bool _canView;
     private bool _canMessage;
+    private bool _canLocation;
+    private string _locationText = "";
     private bool _busy;
     private string _focusTime = "";
     private bool _hasPin;
@@ -304,6 +310,8 @@ else
             && (reportPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.ViewReports) != 0);
         _canMessage = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var messagePermissions)
             && (messagePermissions & (int)OpControl.Parental.Contracts.ParentPermissions.Messaging) != 0);
+        _canLocation = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var locationPermissions)
+            && (locationPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.Location) != 0);
 
         Events.DeviceStatusChanged += OnDeviceStatus;
         Events.LockStateChanged += OnLockState;
@@ -455,6 +463,40 @@ else
                 d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
                 d.DeviceLockSuspendedUntilUtc, schedule.Locked, schedule.Name, schedule.EndsUtc);
         }).ToList();
+
+        _locationText = await BuildLocationSummaryAsync(db, devices, tz, now);
+    }
+
+    private async Task<string> BuildLocationSummaryAsync(ParentalDbContext db, List<Device> devices, TimeZoneInfo tz, DateTime now)
+    {
+        if (!_canLocation)
+            return "";
+        var phone = devices.Where(d => d.Platform == DevicePlatform.Android).OrderBy(d => d.Name).FirstOrDefault();
+        if (phone is null)
+            return L["Location.NoPosition"];
+        var setting = await db.DeviceLocationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.DeviceId == phone.Id);
+        if (setting?.LastLatitude is not double lat || setting.LastLongitude is not double lon || setting.LastRecordedUtc is null)
+            return L["Location.NoPosition"];
+        if (LocationRules.IsStale(setting.LastRecordedUtc, now))
+        {
+            var staleAge = now - DateTime.SpecifyKind(setting.LastRecordedUtc.Value, DateTimeKind.Utc);
+            return L["Location.LastKnownAgo", Formats.Duration((int)Math.Max(0, staleAge.TotalSeconds))];
+        }
+        var places = await db.LocationPlaces.AsNoTracking()
+            .Where(p => p.FamilyId == _familyId && p.ChildId == phone.ChildId && p.IsEnabled)
+            .ToListAsync();
+        var place = places
+            .Select(p => new { p.Name, Distance = LocationRules.DistanceMeters(lat, lon, p.CenterLatitude, p.CenterLongitude), p.RadiusMeters })
+            .Where(x => x.Distance <= x.RadiusMeters)
+            .OrderBy(x => x.Distance)
+            .Select(x => x.Name)
+            .FirstOrDefault();
+        if (place is not null)
+            return L["Location.AtPlace", place];
+        var age = now - DateTime.SpecifyKind(setting.LastRecordedUtc.Value, DateTimeKind.Utc);
+        return age < TimeSpan.FromMinutes(1)
+            ? L["Location.JustNow"]
+            : L["Location.UpdatedAgo", Formats.Duration((int)age.TotalSeconds)];
     }
 
     private void BuildScheduleSegments(TimeZoneInfo tz, DateTime nowUtc)

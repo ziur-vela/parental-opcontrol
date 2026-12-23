@@ -24,6 +24,12 @@ The Android APK (My OpControl) bundles the Fredoka and Nunito fonts under
 (`ofl_fredoka.txt`, `ofl_nunito.txt`). The same credits are part of the
 generated third-party component list.
 
+The dashboard's Location page bundles MapLibre GL JS 5.6.0
+(`src/OpControl.Parental.Server/wwwroot/vendor/maplibre/`) under the BSD 3-Clause
+license; the full license text is next to the bundle in `LICENSE.txt`. Map tiles
+and styles are loaded at runtime from the configured style URL (OpenFreeMap by
+default), whose attribution is shown on the map.
+
 The OpControl and Parental OpControl names, logos and other brand assets remain
 copyright OpControl IT Solutions and are not covered by the PolyForm
 Noncommercial license for trademark use.

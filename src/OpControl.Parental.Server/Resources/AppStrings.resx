@@ -1910,4 +1910,108 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Push.Pref.Location" xml:space="preserve"><value>Location (places, location off, low battery)</value></data>
   <data name="Error.LocationBatchTooLarge" xml:space="preserve"><value>A batch can have at most {0} points.</value></data>
   <data name="Error.LocationInvalidPoint" xml:space="preserve"><value>Invalid location point: {0}.</value></data>
+  <data name="Error.LocationMapUrl" xml:space="preserve"><value>Enter a valid http or https map style URL.</value></data>
+  <data name="Location.AddPlace" xml:space="preserve"><value>+ ADD A PLACE</value></data>
+  <data name="Location.AlertArrive" xml:space="preserve"><value>Alert when arrives</value></data>
+  <data name="Location.AlertLeave" xml:space="preserve"><value>Alert when leaves</value></data>
+  <data name="Location.AlertMe" xml:space="preserve"><value>alert me</value></data>
+  <data name="Location.ArrivedAt" xml:space="preserve"><value>Arrived at {0}</value></data>
+  <data name="Location.AtPlace" xml:space="preserve"><value>At {0}</value></data>
+  <data name="Location.Battery" xml:space="preserve"><value>{0}% battery</value></data>
+  <data name="Location.BetweenPlaces" xml:space="preserve"><value>Between known places</value></data>
+  <data name="Location.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Location.Charging" xml:space="preserve"><value>charging</value></data>
+  <data name="Location.Child" xml:space="preserve"><value>Child</value></data>
+  <data name="Location.Coordinates" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="Location.CurrentPosition" xml:space="preserve"><value>Current position</value></data>
+  <data name="Location.Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Location.DeleteHistory" xml:space="preserve"><value>Delete location history</value></data>
+  <data name="Location.DeleteHistoryConfirm" xml:space="preserve"><value>Delete all location history for the family? This cannot be undone.</value></data>
+  <data name="Location.DeleteHistoryDone" xml:space="preserve"><value>Location history deleted.</value></data>
+  <data name="Location.DeletePlaceConfirm" xml:space="preserve"><value>Delete this place? Its past events stay in history until purged.</value></data>
+  <data name="Location.Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Location.Events" xml:space="preserve"><value>EVENTS</value></data>
+  <data name="Location.Eyebrow" xml:space="preserve"><value>Location</value></data>
+  <data name="Location.History" xml:space="preserve"><value>History</value></data>
+  <data name="Location.History30" xml:space="preserve"><value>30 days</value></data>
+  <data name="Location.History7" xml:space="preserve"><value>7 days</value></data>
+  <data name="Location.History90" xml:space="preserve"><value>90 days</value></data>
+  <data name="Location.HistoryHelp" xml:space="preserve"><value>How long to keep location points and place events.</value></data>
+  <data name="Location.HistoryOff" xml:space="preserve"><value>Off (keep only the last position)</value></data>
+  <data name="Location.HistorySaved" xml:space="preserve"><value>History setting saved.</value></data>
+  <data name="Location.JustNow" xml:space="preserve"><value>Updated just now</value></data>
+  <data name="Location.LastCommand" xml:space="preserve"><value>Last command: {0}</value></data>
+  <data name="Location.LastKnown" xml:space="preserve"><value>Last known position</value></data>
+  <data name="Location.LastKnownAgo" xml:space="preserve"><value>Last known {0} ago</value></data>
+  <data name="Location.LastKnownShort" xml:space="preserve"><value>Last known {0}</value></data>
+  <data name="Location.LeftAt" xml:space="preserve"><value>Left {0}</value></data>
+  <data name="Location.LegendMoving" xml:space="preserve"><value>Moving</value></data>
+  <data name="Location.LegendPlace" xml:space="preserve"><value>At a place</value></data>
+  <data name="Location.Live10" xml:space="preserve"><value>LIVE 10 MIN</value></data>
+  <data name="Location.LiveActive" xml:space="preserve"><value>Live for {0}</value></data>
+  <data name="Location.LiveStopped" xml:space="preserve"><value>Live stopped.</value></data>
+  <data name="Location.LocateNow" xml:space="preserve"><value>LOCATE NOW</value></data>
+  <data name="Location.LocationOff" xml:space="preserve"><value>Location is turned off on the phone</value></data>
+  <data name="Location.MapAria" xml:space="preserve"><value>Map of the phone's position, today's path and places</value></data>
+  <data name="Location.MapFailed" xml:space="preserve"><value>The map could not load. The position is shown as text below.</value></data>
+  <data name="Location.MapLoading" xml:space="preserve"><value>Loading map…</value></data>
+  <data name="Location.MockFlag" xml:space="preserve"><value>Mock location</value></data>
+  <data name="Location.Moving" xml:space="preserve"><value>moving</value></data>
+  <data name="Location.NextDay" xml:space="preserve"><value>NEXT ▶</value></data>
+  <data name="Location.NoAnswer" xml:space="preserve"><value>No answer from the phone.</value></data>
+  <data name="Location.NoEvents" xml:space="preserve"><value>No place events today.</value></data>
+  <data name="Location.NoPermission" xml:space="preserve"><value>You do not have permission to see location.</value></data>
+  <data name="Location.NoPhone" xml:space="preserve"><value>This child has no Android phone enrolled yet.</value></data>
+  <data name="Location.NoPointAtTime" xml:space="preserve"><value>No position at this time.</value></data>
+  <data name="Location.NoPosition" xml:space="preserve"><value>No position received yet.</value></data>
+  <data name="Location.OpenInMaps" xml:space="preserve"><value>Open in maps</value></data>
+  <data name="Location.PageTitle" xml:space="preserve"><value>Location · Parental OpControl</value></data>
+  <data name="Location.PermissionApproximate" xml:space="preserve"><value>Location permission: approximate only</value></data>
+  <data name="Location.PermissionBackgroundMissing" xml:space="preserve"><value>Location permission: only while using the app</value></data>
+  <data name="Location.PermissionDenied" xml:space="preserve"><value>Location permission: missing</value></data>
+  <data name="Location.PermissionOk" xml:space="preserve"><value>Location permission: all the time</value></data>
+  <data name="Location.PermissionUnknown" xml:space="preserve"><value>Location permission: not reported yet</value></data>
+  <data name="Location.Phone" xml:space="preserve"><value>Phone</value></data>
+  <data name="Location.PhoneAccepted" xml:space="preserve"><value>The phone started it.</value></data>
+  <data name="Location.PhoneAnswered" xml:space="preserve"><value>The phone answered.</value></data>
+  <data name="Location.PhoneFailed" xml:space="preserve"><value>The phone could not complete it: {0}</value></data>
+  <data name="Location.PhoneOffline" xml:space="preserve"><value>The phone is offline; commands expire and never run late.</value></data>
+  <data name="Location.PhonesOnly" xml:space="preserve"><value>Location is only available on Android phones. Laptops are not located.</value></data>
+  <data name="Location.PlaceFormRadius" xml:space="preserve"><value>Radius</value></data>
+  <data name="Location.PlaceIcon" xml:space="preserve"><value>Icon</value></data>
+  <data name="Location.PlaceIconHome" xml:space="preserve"><value>Home</value></data>
+  <data name="Location.PlaceIconOther" xml:space="preserve"><value>Other</value></data>
+  <data name="Location.PlaceIconSchool" xml:space="preserve"><value>School</value></data>
+  <data name="Location.PlaceIconWork" xml:space="preserve"><value>Work</value></data>
+  <data name="Location.PlaceName" xml:space="preserve"><value>Place name</value></data>
+  <data name="Location.Places" xml:space="preserve"><value>PLACES</value></data>
+  <data name="Location.Precision" xml:space="preserve"><value>{0} m accuracy</value></data>
+  <data name="Location.PreviousDay" xml:space="preserve"><value>◀ PREV</value></data>
+  <data name="Location.RadiusAround" xml:space="preserve"><value>{0} m around</value></data>
+  <data name="Location.RingPhone" xml:space="preserve"><value>RING PHONE</value></data>
+  <data name="Location.Ringing" xml:space="preserve"><value>Ringing phone</value></data>
+  <data name="Location.SaveHistory" xml:space="preserve"><value>Save history setting</value></data>
+  <data name="Location.SavePlace" xml:space="preserve"><value>Save place</value></data>
+  <data name="Location.SelectedPosition" xml:space="preserve"><value>Position at selected time</value></data>
+  <data name="Location.SelectedTime" xml:space="preserve"><value>At {0}</value></data>
+  <data name="Location.StaleNote" xml:space="preserve"><value>This is an old position, not the current location.</value></data>
+  <data name="Location.Still" xml:space="preserve"><value>still</value></data>
+  <data name="Location.StopLive" xml:space="preserve"><value>STOP LIVE</value></data>
+  <data name="Location.StopRingButton" xml:space="preserve"><value>STOP RINGING</value></data>
+  <data name="Location.StopRinging" xml:space="preserve"><value>Stop ringing</value></data>
+  <data name="Location.Subtitle" xml:space="preserve"><value>See where your child's phone is, its places and today's path.</value></data>
+  <data name="Location.TapMap" xml:space="preserve"><value>Tap the map to choose the center, or use the phone's position.</value></data>
+  <data name="Location.TapMapSelected" xml:space="preserve"><value>Center selected on the map.</value></data>
+  <data name="Location.TimelineDrag" xml:space="preserve"><value>Drag to see where the phone was</value></data>
+  <data name="Location.Today" xml:space="preserve"><value>TODAY</value></data>
+  <data name="Location.TodayButton" xml:space="preserve"><value>Today</value></data>
+  <data name="Location.UpdatedAgo" xml:space="preserve"><value>Updated {0} ago</value></data>
+  <data name="Location.UseCurrentPosition" xml:space="preserve"><value>Use the phone's current position</value></data>
+  <data name="Location.WaitingPhone" xml:space="preserve"><value>Waiting for the phone…</value></data>
+  <data name="ServerAdmin.LocationMap" xml:space="preserve"><value>Location map</value></data>
+  <data name="ServerAdmin.LocationMapDark" xml:space="preserve"><value>Dark style URL</value></data>
+  <data name="ServerAdmin.LocationMapHelp" xml:space="preserve"><value>MapLibre style JSON URLs. Leave empty to use OpenFreeMap. Enter a self-hosted style URL to use another tile server later.</value></data>
+  <data name="ServerAdmin.LocationMapLight" xml:space="preserve"><value>Light style URL</value></data>
+  <data name="ServerAdmin.LocationMapSaved" xml:space="preserve"><value>Map styles saved.</value></data>
+  <data name="ServerAdmin.SaveLocationMap" xml:space="preserve"><value>Save map styles</value></data>
 </root>

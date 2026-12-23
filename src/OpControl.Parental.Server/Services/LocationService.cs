@@ -35,6 +35,13 @@ public sealed class LocationRateLimiter
 
 public sealed record LocationBatchResult(int Accepted, int Duplicates);
 
+public static class LocationMapDefaults
+{
+    public const string DarkStyleUrl = "https://tiles.openfreemap.org/styles/dark";
+    public const string LightStyleUrl = "https://tiles.openfreemap.org/styles/positron";
+}
+
+
 public sealed class LocationService
 {
     private readonly ParentalDbContext _db;
@@ -381,6 +388,36 @@ public sealed class LocationService
             .Where(p => p.FamilyId == familyId && p.ChildId == childId)
             .OrderBy(p => p.Name)
             .ToListAsync(ct);
+
+    public async Task<(string DarkUrl, string LightUrl)> GetMapStylesAsync(CancellationToken ct = default)
+    {
+        var settings = await _db.ServerSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == 1, ct);
+        var dark = string.IsNullOrWhiteSpace(settings?.LocationMapStyleDarkUrl) ? LocationMapDefaults.DarkStyleUrl : settings!.LocationMapStyleDarkUrl!.Trim();
+        var light = string.IsNullOrWhiteSpace(settings?.LocationMapStyleLightUrl) ? LocationMapDefaults.LightStyleUrl : settings!.LocationMapStyleLightUrl!.Trim();
+        return (dark, light);
+    }
+
+    public async Task SaveMapStylesAsync(string? darkUrl, string? lightUrl, CancellationToken ct = default)
+    {
+        static string? Clean(string? value, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var trimmed = value.Trim();
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) || trimmed.Length > 500)
+                throw new LocationException(AppText.Get("Error.LocationMapUrl"));
+            return trimmed == fallback ? null : trimmed;
+        }
+        var settings = await _db.ServerSettings.FirstOrDefaultAsync(s => s.Id == 1, ct);
+        if (settings is null)
+        {
+            settings = new ServerSettings { Id = 1 };
+            _db.ServerSettings.Add(settings);
+        }
+        settings.LocationMapStyleDarkUrl = Clean(darkUrl, LocationMapDefaults.DarkStyleUrl);
+        settings.LocationMapStyleLightUrl = Clean(lightUrl, LocationMapDefaults.LightStyleUrl);
+        settings.UpdatedUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+    }
 
     public async Task<LocationPlace> SavePlaceAsync(Guid familyId, Guid childId, Guid? parentId, Guid? placeId,
         string name, string icon, double latitude, double longitude, int radiusMeters, bool alertOnArrive, bool alertOnLeave, CancellationToken ct = default)

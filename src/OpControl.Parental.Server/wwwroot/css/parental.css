@@ -1816,3 +1816,81 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 @media (prefers-reduced-motion: reduce) {
     .qc-panel, .qc-backdrop, .qc-open-btn, .qc-tab { animation: none !important; transition: none !important; }
 }
+
+/* Job 42: Location page */
+.loc-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.loc-map-col { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.loc-side { flex: 1 1 320px; max-width: 420px; min-width: 280px; display: flex; flex-direction: column; gap: 14px; }
+.loc-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.loc-picker .field { flex: 1 1 180px; }
+.loc-map-wrap { position: relative; border: 2px solid var(--line-2); background: var(--panel-2); min-height: 280px; }
+.loc-map { width: 100%; height: 620px; display: block; }
+.loc-map-note { position: absolute; left: 10px; right: 10px; bottom: 34px; z-index: 2; border: 2px solid var(--warn); background: var(--panel); color: var(--text); padding: 8px 10px; font-size: 12px; }
+.loc-map-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.loc-text-fallback { border: 2px solid var(--line-2); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.loc-text-fallback a { color: var(--value); }
+.loc-summary { background: var(--paper); color: var(--ink); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.loc-summary-title { font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+.loc-summary-status { font-size: 14px; line-height: 21px; }
+.loc-summary-status b { font-weight: 700; }
+.loc-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; align-items: center; }
+.loc-pill { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 8px; border: 1px solid currentColor; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.loc-pill.warn { color: var(--warn); }
+.loc-pill.bad { color: var(--danger); }
+.loc-pill.ok { color: var(--ok); }
+.loc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.loc-actions .btn { flex: 1 1 130px; min-height: 44px; justify-content: center; }
+.loc-command { font-size: 12px; color: var(--ink); min-height: 18px; }
+.loc-command.warn { color: var(--warn); }
+.loc-command.bad { color: var(--danger); }
+.loc-command.ok { color: var(--ok); }
+.loc-card { border: 2px solid var(--line-2); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); }
+.loc-card-head { display: flex; align-items: baseline; gap: 10px; }
+.loc-card-title { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.loc-card-head .muted { margin-left: auto; font-size: 12px; }
+.loc-place-row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px dashed var(--line-2); }
+.loc-place-row:last-child { border-bottom: 0; }
+.loc-place-color { width: 12px; height: 32px; flex: none; border: 1px solid var(--line-2); }
+.loc-place-main { flex: 1; min-width: 0; }
+.loc-place-main b { font-size: 14px; display: block; }
+.loc-place-main .tiny { color: var(--muted); }
+.loc-place-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.loc-place-actions button { min-height: 40px; min-width: 40px; }
+.loc-dashed-btn { margin-top: 6px; width: 100%; min-height: 44px; border: 2px dashed var(--text); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.loc-dashed-btn:hover { background: var(--accent-soft); }
+.loc-form { border: 2px solid var(--line-2); padding: 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 10px; background: var(--panel-2); }
+.loc-form .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.loc-form input[type="text"], .loc-form select { min-height: 40px; border: 2px solid var(--line-2); background: var(--panel); color: var(--text); padding: 4px 8px; font: inherit; }
+.loc-form input[type="range"] { width: 100%; min-height: 32px; }
+.loc-form-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.loc-form-checks label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.loc-event-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px dashed var(--line-2); }
+.loc-event-row:last-child { border-bottom: 0; }
+.loc-event-main { flex: 1; min-width: 0; }
+.loc-event-main b { font-size: 14px; }
+.loc-event-time { font-size: 12px; white-space: nowrap; }
+.loc-timeline { border: 2px solid var(--line-2); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.loc-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+.loc-timeline-head .spacer { flex: 1; }
+.loc-timeline-head button { min-height: 36px; }
+.loc-timeline-bar { position: relative; height: 18px; background: var(--panel-2); border: 1px solid var(--line-2); overflow: hidden; }
+.loc-timeline-seg { position: absolute; top: 0; height: 100%; }
+.loc-timeline-handle { position: absolute; top: -7px; width: 5px; height: 32px; background: var(--text); pointer-events: none; }
+.loc-timeline-range { width: 100%; min-height: 32px; margin: 2px 0 0; accent-color: var(--accent); }
+.loc-timeline-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.loc-timeline-info { font-size: 12px; color: var(--muted); min-height: 18px; }
+.loc-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 11px; color: var(--muted); }
+.loc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.loc-legend i { width: 14px; height: 8px; display: inline-block; border: 1px solid var(--line-2); }
+.loc-history { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.loc-history .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.loc-history select { min-height: 40px; border: 2px solid var(--line-2); background: var(--panel); color: var(--text); padding: 4px 8px; font: inherit; }
+.loc-confirm { border: 2px solid var(--danger); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+@media (max-width: 1100px) {
+    .loc-side { max-width: none; flex-basis: 100%; }
+}
+@media (max-width: 720px) {
+    .loc-map { height: 340px; }
+    .loc-map-col { flex-basis: 100%; }
+    .loc-actions .btn { flex-basis: 100%; }
+}

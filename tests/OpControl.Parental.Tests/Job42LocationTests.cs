@@ -435,4 +435,97 @@ public class Job42LocationTests
         Assert.True(LocationRules.IsMoving(2.0));
         Assert.False(LocationRules.IsMoving(0.2));
     }
+
+    private static string Root()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "OpControl.Parental.slnx")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+    }
+
+    private static string Read(params string[] parts) =>
+        File.ReadAllText(Path.Combine(new[] { Root() }.Concat(parts).ToArray()));
+
+    [Fact]
+    public async Task Map_style_urls_are_a_server_setting_with_defaults_and_validation()
+    {
+        await using var h = await NewHarnessAsync();
+        var defaults = await h.Location.GetMapStylesAsync();
+        Assert.Equal(LocationMapDefaults.DarkStyleUrl, defaults.DarkUrl);
+        Assert.Equal(LocationMapDefaults.LightStyleUrl, defaults.LightUrl);
+        await h.Location.SaveMapStylesAsync("https://maps.example.test/dark.json", "https://maps.example.test/light.json");
+        var saved = await h.Location.GetMapStylesAsync();
+        Assert.Equal("https://maps.example.test/dark.json", saved.DarkUrl);
+        Assert.Equal("https://maps.example.test/light.json", saved.LightUrl);
+        await Assert.ThrowsAsync<LocationException>(() => h.Location.SaveMapStylesAsync("javascript:alert(1)", ""));
+        await Assert.ThrowsAsync<LocationException>(() => h.Location.SaveMapStylesAsync("not a url", ""));
+    }
+
+    [Fact]
+    public void Location_page_and_nav_are_wired_with_the_location_permission()
+    {
+        var nav = Read("src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor");
+        Assert.Contains("Can(1024)", nav);
+        Assert.Contains("\"/location\"", nav);
+        Assert.Contains("Nav.Location", nav);
+
+        var page = Read("src", "OpControl.Parental.Server", "Components", "Pages", "Location.razor");
+        Assert.Contains("@page \"/location\"", page);
+        Assert.Contains("ParentPermissions.Location", page);
+        Assert.Contains("ocpLocationInit", page);
+        Assert.Contains("LocateNow", page);
+        Assert.Contains("StartLive", page);
+        Assert.Contains("RingPhone", page);
+        Assert.Contains("Location.DeleteHistoryConfirm", page);
+        Assert.Contains("Location.HistoryOff", page);
+        Assert.Contains("Location.OpenInMaps", page);
+        Assert.DoesNotContain("unpkg", page);
+        Assert.DoesNotContain("cdn.", page);
+    }
+
+    [Fact]
+    public void Map_code_is_local_and_loaded_only_by_the_location_page()
+    {
+        var script = Read("src", "OpControl.Parental.Server", "wwwroot", "js", "location.js");
+        Assert.Contains("/vendor/maplibre/maplibre-gl.js", script);
+        Assert.Contains("/vendor/maplibre/maplibre-gl.css", script);
+        Assert.Contains("AttributionControl", script);
+        Assert.Contains("t-light", script);
+        var app = Read("src", "OpControl.Parental.Server", "Components", "App.razor");
+        Assert.DoesNotContain("location.js", app);
+        Assert.DoesNotContain("maplibre", app);
+        var vendor = Path.Combine(Root(), "src", "OpControl.Parental.Server", "wwwroot", "vendor", "maplibre");
+        Assert.True(new FileInfo(Path.Combine(vendor, "maplibre-gl.js")).Length > 100_000);
+        Assert.True(File.Exists(Path.Combine(vendor, "maplibre-gl.css")));
+        Assert.True(File.Exists(Path.Combine(vendor, "LICENSE.txt")));
+        var notices = Read("THIRD-PARTY-NOTICES.md");
+        Assert.Contains("MapLibre GL JS", notices);
+    }
+
+    [Fact]
+    public void Home_has_a_small_location_summary_with_the_permission()
+    {
+        var home = Read("src", "OpControl.Parental.Server", "Components", "Pages", "Home.razor");
+        Assert.Contains("_canLocation", home);
+        Assert.Contains("ParentPermissions.Location", home);
+        Assert.Contains("href=\"/location\"", home);
+        Assert.Contains("LocationRules.IsStale", home);
+        Assert.Contains("Location.AtPlace", home);
+        Assert.Contains("Location.LastKnownAgo", home);
+        var location = Read("src", "OpControl.Parental.Server", "Components", "Pages", "Location.razor");
+        Assert.Contains("Location.AlertArrive", location);
+        Assert.Contains("Location.AlertLeave", location);
+        Assert.Contains("Location.UseCurrentPosition", location);
+        Assert.Contains("Location.PreviousDay", location);
+        Assert.Contains("Location.NextDay", location);
+    }
+
+    [Fact]
+    public void Team_page_lists_the_location_permission()
+    {
+        var team = Read("src", "OpControl.Parental.Server", "Components", "Pages", "Team.razor");
+        Assert.Contains("ParentPermissions.Location", team);
+        Assert.Contains("Team.Perm.Location", team);
+    }
 }

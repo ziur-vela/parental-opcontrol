@@ -1,0 +1,1083 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@page "/location"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using System.Globalization
+@using System.Security.Claims
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.JSInterop
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Data
+@using OpControl.Parental.Server.Services
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory Scopes
+@inject DevicePresenceService Presence
+@inject DashboardEventBus Events
+@inject IStringLocalizer<AppStrings> L
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>@L["Location.PageTitle"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">@L["Location.Eyebrow"]</div>
+        <h1>@L["Nav.Location"]</h1>
+        <p class="muted">@L["Location.Subtitle"]</p>
+    </div>
+</div>
+
+@if (!_canLocation)
+{
+    <div class="card"><p class="muted">@L["Location.NoPermission"]</p></div>
+}
+else if (_loading)
+{
+    <div class="card"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+}
+else
+{
+    @if (_error is not null) { <div class="alert danger" role="alert">@_error</div> }
+    @if (_notice is not null) { <div class="alert ok" role="status">@_notice</div> }
+
+    <div class="loc-picker">
+        @if (_children.Count > 1)
+        {
+            <label class="field">
+                <span>@L["Location.Child"]</span>
+                <select value="@_childId" @onchange="OnChildChangedAsync">
+                    @foreach (var child in _children)
+                    {
+                        <option value="@child.Id">@child.Name</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (_phones.Count > 1)
+        {
+            <label class="field">
+                <span>@L["Location.Phone"]</span>
+                <select value="@_deviceId" @onchange="OnDeviceChangedAsync">
+                    @foreach (var phone in _phones)
+                    {
+                        <option value="@phone.Id">@phone.Name</option>
+                    }
+                </select>
+            </label>
+        }
+    </div>
+
+    @if (_device is null)
+    {
+        <div class="card">
+            <p class="muted">@L["Location.NoPhone"]</p>
+            <p class="muted tiny">@L["Location.PhonesOnly"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="loc-layout">
+            <div class="loc-map-col">
+                <div class="loc-map-wrap">
+                    <div id="ocp-location-map" class="loc-map" role="img" aria-label="@L["Location.MapAria"]"></div>
+                    @if (_mapLoading && _mapError is null)
+                    {
+                        <div class="loc-map-loading">@L["Location.MapLoading"]</div>
+                    }
+                    @if (_mapError is not null)
+                    {
+                        <div class="loc-map-note" role="status">@L["Location.MapFailed"]</div>
+                    }
+                </div>
+
+                <div class="loc-text-fallback">
+                    @if (_setting?.LastLatitude is double lastLat && _setting.LastLongitude is double lastLon)
+                    {
+                        <div><b>@PlaceStatusText</b> · @AgeText</div>
+                        <div>@L["Location.Coordinates", lastLat.ToString("0.#####", CultureInfo.InvariantCulture), lastLon.ToString("0.#####", CultureInfo.InvariantCulture)]</div>
+                        <div><a href="@MapLink(lastLat, lastLon)" target="_blank" rel="noopener">@L["Location.OpenInMaps"]</a></div>
+                    }
+                    else
+                    {
+                        <div>@L["Location.NoPosition"]</div>
+                    }
+                </div>
+
+                <div class="loc-timeline">
+                    <div class="loc-timeline-head">
+                        <b>@DayHeading</b>
+                        <span class="muted">@L["Location.TimelineDrag"]</span>
+                        <span class="spacer"></span>
+                        <button type="button" class="ghost-btn" @onclick="() => ChangeDayAsync(-1)">@L["Location.PreviousDay"]</button>
+                        <button type="button" class="ghost-btn" @onclick="GoTodayAsync">@L["Location.TodayButton"]</button>
+                        <button type="button" class="ghost-btn" @onclick="() => ChangeDayAsync(1)">@L["Location.NextDay"]</button>
+                    </div>
+                    <div class="loc-timeline-bar" aria-hidden="true">
+                        @foreach (var segment in _segments)
+                        {
+                            <span class="loc-timeline-seg" style="left:@segment.Left.ToString("0.###", CultureInfo.InvariantCulture)%;width:@segment.Width.ToString("0.###", CultureInfo.InvariantCulture)%;background:@segment.Color"></span>
+                        }
+                        <span class="loc-timeline-handle" style="left:@SelectedPercent.ToString("0.###", CultureInfo.InvariantCulture)%"></span>
+                    </div>
+                    <input class="loc-timeline-range" type="range" min="0" max="1439" step="1" value="@_selectedMinute"
+                           aria-label="@L["Location.TimelineDrag"]" aria-valuetext="@SelectedTimeText"
+                           @oninput="OnMinutesInput" />
+                    <div class="loc-timeline-ticks">
+                        <span>@TickLabel(0)</span><span>@TickLabel(6)</span><span>@TickLabel(12)</span><span>@TickLabel(18)</span><span>@TickLabel(24)</span>
+                    </div>
+                    <div class="loc-timeline-info">@TimelineInfoText</div>
+                    <div class="loc-legend">
+                        <span><i style="background:#8fc1e0"></i>@L["Location.LegendMoving"]</span>
+                        @foreach (var place in _places)
+                        {
+                            <span><i style="background:@place.Color"></i>@place.Place.Name</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="loc-side">
+                <section class="loc-summary" aria-label="@(_device?.Name ?? L["Location.Phone"])">
+                    <h2 class="loc-summary-title">@(_device?.Name ?? L["Location.Phone"])</h2>
+                    <div class="loc-summary-status">
+                        <b>@PlaceStatusText</b><br />
+                        @AgeText
+                        @if (_setting?.LastBatteryPercent is int battery)
+                        {
+                            <span> · @L["Location.Battery", battery]</span>
+                            @if (_setting.LastCharging == true) { <span> · @L["Location.Charging"]</span> }
+                        }
+                        @if (_setting?.LastSpeedMps is double speed)
+                        {
+                            <span> · @(LocationRules.IsMoving(speed) ? L["Location.Moving"] : L["Location.Still"])</span>
+                        }
+                    </div>
+                    <div class="loc-meta">
+                        <span class="loc-pill @(_online ? "ok" : "warn")">@(_online ? L["Common.Online"] : L["Common.Offline"])</span>
+                        @if (_setting is not null)
+                        {
+                            <span class="loc-pill @PermissionTone">@PermissionText</span>
+                        }
+                        @if (IsStale) { <span class="loc-pill warn">@L["Location.LastKnown"]</span> }
+                        @if (_setting?.LastIsMock == true) { <span class="loc-pill bad">@L["Location.MockFlag"]</span> }
+                    </div>
+                    @if (IsStale && _setting?.LastRecordedUtc is not null)
+                    {
+                        <div class="loc-command warn">@L["Location.StaleNote"]</div>
+                    }
+                    <div class="loc-actions">
+                        <button type="button" class="btn btn-primary" disabled="@(!CanLocateNow || _busy)"
+                                @onclick="LocateNowAsync">@L["Location.LocateNow"]</button>
+                        @if (LiveActive)
+                        {
+                            <button type="button" class="btn btn-accent" disabled="@_busy" @onclick="StopLiveAsync">@L["Location.StopLive"]</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-ghost" disabled="@(StartLiveBusy || _busy)" @onclick="StartLiveAsync">@L["Location.Live10"]</button>
+                        }
+                        @if (IsRinging)
+                        {
+                            <button type="button" class="btn btn-accent" disabled="@_busy" @onclick="StopRingAsync">@L["Location.StopRingButton"]</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-ghost" disabled="@(RingBusy || _busy)" @onclick="RingPhoneAsync">@L["Location.RingPhone"]</button>
+                        }
+                    </div>
+                    @if (LiveActive && _liveUntilUtc is DateTime liveUntil)
+                    {
+                        <div class="loc-command ok">@L["Location.LiveActive", Formats.Duration(Math.Max(0, (int)(liveUntil - DateTime.UtcNow).TotalSeconds))]</div>
+                    }
+                    @if (IsRinging)
+                    {
+                        <div class="loc-command ok">@L["Location.Ringing"]</div>
+                    }
+                    @if (!string.IsNullOrEmpty(_commandMessage))
+                    {
+                        <div class="loc-command @_commandTone" role="status">@_commandMessage</div>
+                    }
+                    @if (!_online)
+                    {
+                        <div class="loc-command warn">@L["Location.PhoneOffline"]</div>
+                    }
+                </section>
+
+                <section class="loc-card">
+                    <div class="loc-card-head">
+                        <span class="loc-card-title">@L["Location.Places"]</span>
+                        <span class="muted">@L["Location.AlertMe"]</span>
+                    </div>
+                    @foreach (var place in _places)
+                    {
+                        <div class="loc-place-row">
+                            <span class="loc-place-color" style="background:@place.Color"></span>
+                            <div class="loc-place-main">
+                                <b>@place.Place.Name</b>
+                                <div class="tiny">@L["Location.RadiusAround", place.Place.RadiusMeters]
+                                    @if (place.Place.AlertOnArrive) { <span> · @L["Location.AlertArrive"]</span> }
+                                    @if (place.Place.AlertOnLeave) { <span> · @L["Location.AlertLeave"]</span> }
+                                </div>
+                            </div>
+                            <div class="loc-place-actions">
+                                <button type="button" class="ghost-btn" @onclick="() => EditPlace(place.Place)">@L["Location.Edit"]</button>
+                                <button type="button" class="ghost-btn" @onclick="() => BeginDeletePlace(place.Place.Id)">@L["Location.Delete"]</button>
+                            </div>
+                        </div>
+                        @if (_confirmDeletePlaceId == place.Place.Id)
+                        {
+                            <div class="loc-confirm">
+                                <div>@L["Location.DeletePlaceConfirm"]</div>
+                                <div class="loc-place-actions">
+                                    <button type="button" class="btn btn-danger" disabled="@_busy" @onclick="() => DeletePlaceAsync(place.Place.Id)">@L["Location.Delete"]</button>
+                                    <button type="button" class="btn btn-ghost" @onclick="() => { _confirmDeletePlaceId = null; }">@L["Location.Cancel"]</button>
+                                </div>
+                            </div>
+                        }
+                    }
+                    @if (_places.Count == 0 && !_formOpen)
+                    {
+                        <p class="muted small">@L["Location.TapMap"]</p>
+                    }
+                    @if (!_formOpen)
+                    {
+                        <button type="button" class="loc-dashed-btn" @onclick="StartAddPlace">@L["Location.AddPlace"]</button>
+                    }
+                    else
+                    {
+                        <div class="loc-form">
+                            <label class="field">
+                                <span>@L["Location.PlaceName"]</span>
+                                <input type="text" maxlength="80" @bind="_formName" />
+                            </label>
+                            <div class="grid-2">
+                                <label class="field">
+                                    <span>@L["Location.PlaceIcon"]</span>
+                                    <select @bind="_formIcon">
+                                        <option value="home">@L["Location.PlaceIconHome"]</option>
+                                        <option value="school">@L["Location.PlaceIconSchool"]</option>
+                                        <option value="work">@L["Location.PlaceIconWork"]</option>
+                                        <option value="other">@L["Location.PlaceIconOther"]</option>
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    <span>@L["Location.PlaceFormRadius"]: @_formRadius m</span>
+                                    <input type="range" min="@LocationRules.MinPlaceRadiusMeters" max="@LocationRules.MaxPlaceRadiusMeters" step="50" @bind="_formRadius" />
+                                </label>
+                            </div>
+                            <div class="loc-form-checks">
+                                <label><input type="checkbox" @bind="_formAlertArrive" /> @L["Location.AlertArrive"]</label>
+                                <label><input type="checkbox" @bind="_formAlertLeave" /> @L["Location.AlertLeave"]</label>
+                            </div>
+                            <div class="muted tiny">
+                                @if (_formLat is not null && _formLon is not null)
+                                {
+                                    <span>@L["Location.TapMapSelected"] @_formLat.Value.ToString("0.#####", CultureInfo.InvariantCulture), @_formLon.Value.ToString("0.00000", CultureInfo.InvariantCulture)</span>
+                                }
+                                else
+                                {
+                                    <span>@L["Location.TapMap"]</span>
+                                }
+                            </div>
+                            <div class="loc-actions">
+                                <button type="button" class="btn btn-ghost" @onclick="UseCurrentPosition">@L["Location.UseCurrentPosition"]</button>
+                                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="SavePlaceAsync">@L["Location.SavePlace"]</button>
+                                <button type="button" class="btn btn-ghost" @onclick="CancelPlaceForm">@L["Location.Cancel"]</button>
+                            </div>
+                            @if (_formError is not null) { <div class="alert danger">@_formError</div> }
+                        </div>
+                    }
+                </section>
+
+                <section class="loc-card">
+                    <div class="loc-card-head">
+                        <span class="loc-card-title">@L["Location.Today"]</span>
+                        <span class="muted">@DayHeading</span>
+                    </div>
+                    @if (_events.Count == 0)
+                    {
+                        <p class="muted small">@L["Location.NoEvents"]</p>
+                    }
+                    @foreach (var placeEvent in _events.OrderByDescending(e => e.OccurredUtc))
+                    {
+                        <div class="loc-event-row">
+                            <div class="loc-event-main">
+                                <b>@(placeEvent.Kind == "arrived" ? L["Location.ArrivedAt", placeEvent.PlaceName] : L["Location.LeftAt", placeEvent.PlaceName])</b>
+                            </div>
+                            <span class="loc-event-time">@FormatLocalTime(placeEvent.OccurredUtc)</span>
+                        </div>
+                    }
+                </section>
+
+                <section class="loc-card">
+                    <div class="loc-card-head">
+                        <span class="loc-card-title">@L["Location.History"]</span>
+                    </div>
+                    <p class="muted small">@L["Location.HistoryHelp"]</p>
+                    <div class="loc-history">
+                        <label class="field">
+                            <span>@L["Location.History"]</span>
+                            <select value="@_historyDays" @onchange="OnHistoryDaysChanged">
+                                <option value="7">@L["Location.History7"]</option>
+                                <option value="30">@L["Location.History30"]</option>
+                                <option value="90">@L["Location.History90"]</option>
+                                <option value="0">@L["Location.HistoryOff"]</option>
+                            </select>
+                        </label>
+                        <button type="button" class="btn btn-ghost" disabled="@_busy" @onclick="SaveHistoryDaysAsync">@L["Location.SaveHistory"]</button>
+                    </div>
+                    @if (!_confirmDeleteHistory)
+                    {
+                        <div class="button-row">
+                            <button type="button" class="btn btn-danger" disabled="@_busy" @onclick="() => { _confirmDeleteHistory = true; }">@L["Location.DeleteHistory"]</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="loc-confirm">
+                            <div>@L["Location.DeleteHistoryConfirm"]</div>
+                            <div class="button-row">
+                                <button type="button" class="btn btn-danger" disabled="@_busy" @onclick="DeleteHistoryAsync">@L["Location.DeleteHistory"]</button>
+                                <button type="button" class="btn btn-ghost" @onclick="() => { _confirmDeleteHistory = false; }">@L["Location.Cancel"]</button>
+                            </div>
+                        </div>
+                    }
+                </section>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private sealed record PlaceVm(LocationPlace Place, string Color);
+    private sealed record TimelineSeg(double Left, double Width, string Color, string Label);
+    private sealed record PointVm(string ClientId, double Latitude, double Longitude, double AccuracyMeters,
+        double? SpeedMps, int? BatteryPercent, bool? Charging, DateTime RecordedUtc, string Source, bool IsMock);
+
+    private static readonly string[] PlaceColors = ["#a9d08a", "#8fc1e0", "#ffb547", "#e28ab5", "#b69df0", "#f08a7a"];
+
+    private Guid _familyId;
+    private bool _canLocation;
+    private bool _loading = true;
+    private string? _error;
+    private string? _notice;
+    private bool _busy;
+
+    private List<Child> _children = [];
+    private List<Device> _phones = [];
+    private Guid _childId;
+    private Guid _deviceId;
+    private Device? _device;
+    private DeviceLocationSetting? _setting;
+    private bool _online;
+    private TimeZoneInfo _tz = TimeZoneInfo.Utc;
+    private string _tzId = "UTC";
+    private DateOnly _day;
+    private List<PlaceVm> _places = [];
+    private List<PointVm> _points = [];
+    private List<LocationPlaceEvent> _events = [];
+    private List<LocationCommand> _commands = [];
+    private List<TimelineSeg> _segments = [];
+    private DateTime? _liveUntilUtc;
+    private int _selectedMinute;
+    private PointVm? _selectedPoint;
+    private string _darkStyle = LocationMapDefaults.DarkStyleUrl;
+    private string _lightStyle = LocationMapDefaults.LightStyleUrl;
+    private int _historyDays = 30;
+
+    private string _commandMessage = "";
+    private string _commandTone = "";
+
+    private bool _mapInit;
+    private bool _mapLoading = true;
+    private string? _mapError;
+    private string _lastPayload = "";
+    private DotNetObjectReference<Location>? _dotNetRef;
+    private Timer? _timer;
+    private int _ticks;
+
+    private bool _formOpen;
+    private Guid? _editingPlaceId;
+    private string _formName = "";
+    private string _formIcon = "home";
+    private int _formRadius = 150;
+    private bool _formAlertArrive = true;
+    private bool _formAlertLeave = true;
+    private double? _formLat;
+    private double? _formLon;
+    private string? _formError;
+    private Guid? _confirmDeletePlaceId;
+    private bool _confirmDeleteHistory;
+
+    private DateTime Now => DateTime.UtcNow;
+    private bool IsStale => LocationRules.IsStale(_setting?.LastRecordedUtc, Now);
+
+    private string PlaceStatusText
+    {
+        get
+        {
+            if (_setting?.LastLatitude is not double lat || _setting.LastLongitude is not double lon)
+                return L["Location.NoPosition"];
+            var nearest = _places.Select(p => new { p.Place, Distance = LocationRules.DistanceMeters(lat, lon, p.Place.CenterLatitude, p.Place.CenterLongitude) })
+                .Where(x => x.Distance <= x.Place.RadiusMeters)
+                .OrderBy(x => x.Distance)
+                .FirstOrDefault();
+            return nearest is null ? L["Location.BetweenPlaces"] : L["Location.AtPlace", nearest.Place.Name];
+        }
+    }
+
+    private string AgeText
+    {
+        get
+        {
+            if (_setting?.LastRecordedUtc is not DateTime recorded) return L["Location.NoPosition"];
+            var age = Now - DateTime.SpecifyKind(recorded, DateTimeKind.Utc);
+            if (age < TimeSpan.Zero) age = TimeSpan.Zero;
+            var duration = Formats.Duration((int)age.TotalSeconds);
+            if (IsStale) return L["Location.LastKnownAgo", duration];
+            if (age < TimeSpan.FromMinutes(1)) return L["Location.JustNow"];
+            return L["Location.UpdatedAgo", duration];
+        }
+    }
+
+    private string PermissionText => _setting?.PermissionState switch
+    {
+        "granted" => L["Location.PermissionOk"],
+        "approximate" => L["Location.PermissionApproximate"],
+        "background-missing" => L["Location.PermissionBackgroundMissing"],
+        "denied" => L["Location.PermissionDenied"],
+        _ => L["Location.PermissionUnknown"]
+    };
+
+    private string PermissionTone => _setting?.PermissionState switch
+    {
+        "granted" when _setting.LocationServiceEnabled => "ok",
+        "unknown" => "",
+        _ => _setting is { LocationServiceEnabled: false } || _setting?.PermissionState is "approximate" or "background-missing" or "denied" ? "warn" : ""
+    };
+
+    private string DayHeading => _day.ToString("ddd d MMM", CultureInfo.CurrentCulture).ToUpper(CultureInfo.CurrentCulture);
+    private double SelectedPercent => Math.Clamp(_selectedMinute / 14.4, 0, 100);
+
+    private string SelectedTimeText => _selectedMinute.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private string TimelineInfoText
+    {
+        get
+        {
+            var time = SelectedTimeText;
+            if (_selectedPoint is null) return L["Location.SelectedTime", time] + " · " + L["Location.NoPointAtTime"];
+            var place = NearestPlaceName(_selectedPoint.Latitude, _selectedPoint.Longitude);
+            return L["Location.SelectedTime", time] + " · " + (place is null ? L["Location.BetweenPlaces"] : L["Location.AtPlace", place]);
+        }
+    }
+
+    private LocationCommand? LatestCommand(string kind) => _commands.FirstOrDefault(c => c.Kind == kind);
+
+    private bool CommandLive(LocationCommand? command) =>
+        command is not null && (command.Status == LocationCommandStatus.Pending || command.Status == LocationCommandStatus.Accepted)
+        && command.ExpiresUtc > Now;
+
+    private bool CanLocateNow
+    {
+        get
+        {
+            var latest = LatestCommand(LocationCommandKinds.LocateNow);
+            return !CommandLive(latest) && latest?.Status != LocationCommandStatus.Accepted;
+        }
+    }
+
+    private bool StartLiveBusy => CommandLive(LatestCommand(LocationCommandKinds.StartLive));
+    private bool LiveActive => _liveUntilUtc is { } until && until > Now;
+
+    private bool RingBusy => CommandLive(LatestCommand(LocationCommandKinds.RingPhone));
+
+    private bool IsRinging
+    {
+        get
+        {
+            var latest = _commands.FirstOrDefault(c => c.Kind == LocationCommandKinds.RingPhone || c.Kind == LocationCommandKinds.StopRing);
+            if (latest is null || latest.Kind != LocationCommandKinds.RingPhone) return false;
+            if (latest.Status is not (LocationCommandStatus.Accepted or LocationCommandStatus.Answered)) return false;
+            var started = latest.CompletedUtc ?? latest.AcceptedUtc ?? latest.CreatedUtc;
+            return Now - started < TimeSpan.FromSeconds(LocationRules.RingDurationSeconds)
+                && latest.ExpiresUtc > Now;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId))
+        {
+            _loading = false;
+            _error = L["Home.MissingFamilyScope"];
+            return;
+        }
+        var isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
+        _canLocation = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var permissions)
+            && (permissions & (int)ParentPermissions.Location) != 0);
+        if (!_canLocation)
+        {
+            _loading = false;
+            return;
+        }
+        Events.LocationChanged += OnLocationChanged;
+        _timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        await RefreshAsync();
+        _loading = false;
+    }
+
+    private void OnLocationChanged(Guid deviceId) =>
+        _ = InvokeAsync(async () => { if (deviceId == _deviceId) await RefreshAsync(); StateHasChanged(); });
+
+    private async Task TickAsync()
+    {
+        _ticks++;
+        if (_ticks % 10 == 0)
+        {
+            await InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+            return;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_canLocation || _device is null) return;
+        if (!_mapInit)
+        {
+            _mapInit = true;
+            _dotNetRef = DotNetObjectReference.Create(this);
+            try
+            {
+                await JS.InvokeVoidAsync("ocpLocationInit", _dotNetRef, new
+                {
+                    containerId = "ocp-location-map",
+                    darkStyle = _darkStyle,
+                    lightStyle = _lightStyle
+                });
+            }
+            catch (Exception ex)
+            {
+                _mapError = ex.Message;
+                _mapLoading = false;
+            }
+        }
+        await PushMapPayloadAsync();
+    }
+
+    [JSInvokable]
+    public async Task OnMapClick(double latitude, double longitude)
+    {
+        if (!_formOpen) return;
+        _formLat = latitude;
+        _formLon = longitude;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void OnMapReady()
+    {
+        _mapLoading = false;
+        _mapError = null;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void OnMapError(string message)
+    {
+        _mapLoading = false;
+        _mapError = string.IsNullOrWhiteSpace(message) ? "map" : message;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshAsync()
+    {
+        using var scope = Scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+        var location = scope.ServiceProvider.GetRequiredService<LocationService>();
+        var family = await db.Families.AsNoTracking().FirstOrDefaultAsync(f => f.Id == _familyId);
+        if (family is null) return;
+        _tz = await DashboardTime.FamilyZoneAsync(db, _familyId);
+        _tzId = _tz.Id;
+        if (_day == default)
+            _day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz));
+
+        _children = await db.Children.AsNoTracking().Where(c => c.FamilyId == _familyId).OrderBy(c => c.CreatedUtc).ToListAsync();
+        var devices = await db.Devices.AsNoTracking()
+            .Where(d => d.FamilyId == _familyId && !d.IsRevoked && d.Platform == DevicePlatform.Android)
+            .OrderBy(d => d.Name)
+            .ToListAsync();
+        _phones = devices;
+        if (_children.Count > 0 && _childId == Guid.Empty)
+            _childId = _children[0].Id;
+        if (_phones.Count > 0 && _phones.All(p => p.Id != _deviceId))
+        {
+            _deviceId = _phones[0].Id;
+            _childId = _phones[0].ChildId;
+            _fitRequested = true;
+        }
+        _device = _phones.FirstOrDefault(p => p.Id == _deviceId);
+        if (_device is null)
+        {
+            _points = [];
+            _events = [];
+            _places = [];
+            _commands = [];
+            _setting = null;
+            BuildTimeline();
+            return;
+        }
+        _online = Presence.IsOnline(_device.Id);
+        _setting = await db.DeviceLocationSettings.AsNoTracking().FirstOrDefaultAsync(s => s.DeviceId == _device.Id);
+
+        var places = await location.GetPlacesAsync(_familyId, _device.ChildId);
+        _places = places.Select((p, index) => new PlaceVm(p, PlaceColors[index % PlaceColors.Length])).ToList();
+
+        var dayStartLocal = _day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var fromUtc = TimeZoneInfo.ConvertTimeToUtc(dayStartLocal, _tz);
+        var toUtc = TimeZoneInfo.ConvertTimeToUtc(dayStartLocal.AddDays(1), _tz);
+        var points = await location.GetPointsAsync(_familyId, _device.ChildId, _device.Id, fromUtc, toUtc);
+        _points = points.Select(p => new PointVm(p.ClientId, p.Latitude, p.Longitude, p.AccuracyMeters, p.SpeedMps,
+            p.BatteryPercent, p.Charging, DateTime.SpecifyKind(p.RecordedUtc, DateTimeKind.Utc), p.Source, p.IsMock)).ToList();
+        _events = await location.GetPlaceEventsAsync(_familyId, _device.ChildId, _device.Id, fromUtc, toUtc);
+        _commands = await location.GetCommandsAsync(_familyId, _device.ChildId, _device.Id, 12);
+        _liveUntilUtc = await location.GetLiveUntilUtcAsync(_device.Id);
+        var settings = await db.FamilySettings.AsNoTracking().FirstOrDefaultAsync(s => s.FamilyId == _familyId);
+        _historyDays = settings?.LocationHistoryDays ?? 30;
+        var styles = await location.GetMapStylesAsync();
+        _darkStyle = styles.DarkUrl;
+        _lightStyle = styles.LightUrl;
+
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz));
+        if (_day == today && _ticks == 0)
+            _selectedMinute = (int)TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz).TimeOfDay.TotalMinutes;
+        if (_selectedMinute <= 0 && _day != today) _selectedMinute = 12 * 60;
+
+        RecalcSelectedPoint();
+        BuildTimeline();
+        UpdateCommandMessage();
+    }
+
+    private bool _fitRequested = true;
+
+    private void RecalcSelectedPoint()
+    {
+        if (_points.Count == 0) { _selectedPoint = null; return; }
+        var dayStartLocal = _day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        _selectedPoint = _points
+            .Select(p =>
+            {
+                var local = TimeZoneInfo.ConvertTimeFromUtc(p.RecordedUtc, _tz);
+                var minute = local.Date == dayStartLocal.Date ? local.Hour * 60 + local.Minute : (local.Date < dayStartLocal.Date ? 0 : 1439);
+                return new { Point = p, Distance = Math.Abs(minute - _selectedMinute) };
+            })
+            .OrderBy(x => x.Distance)
+            .First().Point;
+    }
+
+    private void BuildTimeline()
+    {
+        _segments = [];
+        if (_points.Count == 0) return;
+        var dayStartLocal = _day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        int MinuteOf(PointVm p)
+        {
+            var local = TimeZoneInfo.ConvertTimeFromUtc(p.RecordedUtc, _tz);
+            return Math.Clamp(local.Hour * 60 + local.Minute, 0, 1439);
+        }
+        var keyed = _points.Select(p => new
+        {
+            Minute = MinuteOf(p),
+            Place = _places.Where(vm => LocationRules.DistanceMeters(p.Latitude, p.Longitude, vm.Place.CenterLatitude, vm.Place.CenterLongitude) <= vm.Place.RadiusMeters)
+                .OrderBy(vm => LocationRules.DistanceMeters(p.Latitude, p.Longitude, vm.Place.CenterLatitude, vm.Place.CenterLongitude))
+                .FirstOrDefault()
+        }).OrderBy(x => x.Minute).ToList();
+
+        var groups = new List<(int Start, int End, string Color, string Label)>();
+        foreach (var item in keyed)
+        {
+            var color = item.Place?.Color ?? "#8fc1e0";
+            var label = item.Place?.Place.Name ?? L["Location.LegendMoving"].Value;
+            if (groups.Count > 0 && groups[^1].Color == color)
+            {
+                var last = groups[^1];
+                groups[^1] = (last.Start, Math.Max(last.End, item.Minute), color, label);
+            }
+            else
+            {
+                groups.Add((item.Minute, item.Minute, color, label));
+            }
+        }
+        foreach (var group in groups)
+        {
+            var start = Math.Clamp(group.Start / 14.4, 0, 100);
+            var width = Math.Max(0.6, (Math.Max(group.End, group.Start + 1) - group.Start) / 14.4);
+            if (start + width > 100) width = Math.Max(0.3, 100 - start);
+            _segments.Add(new TimelineSeg(start, width, group.Color, group.Label));
+        }
+    }
+
+    private void UpdateCommandMessage()
+    {
+        _commandMessage = "";
+        _commandTone = "";
+        if (_commands.Count == 0) return;
+        var latest = _commands[0];
+        var name = latest.Kind switch
+        {
+            LocationCommandKinds.LocateNow => L["Location.LocateNow"].Value,
+            LocationCommandKinds.StartLive => L["Location.Live10"].Value,
+            LocationCommandKinds.StopLive => L["Location.StopLive"].Value,
+            LocationCommandKinds.RingPhone => L["Location.RingPhone"].Value,
+            LocationCommandKinds.StopRing => L["Location.StopRingButton"].Value,
+            _ => latest.Kind
+        };
+        _commandMessage = latest.Status switch
+        {
+            LocationCommandStatus.Pending when latest.ExpiresUtc > Now => L["Location.LastCommand", name] + " · " + L["Location.WaitingPhone"],
+            LocationCommandStatus.Pending => L["Location.LastCommand", name] + " · " + L["Location.NoAnswer"],
+            LocationCommandStatus.Accepted when latest.Kind is LocationCommandKinds.StartLive or LocationCommandKinds.RingPhone => L["Location.LastCommand", name] + " · " + L["Location.PhoneAccepted"],
+            LocationCommandStatus.Accepted when latest.ExpiresUtc > Now => L["Location.LastCommand", name] + " · " + L["Location.WaitingPhone"],
+            LocationCommandStatus.Accepted => L["Location.LastCommand", name] + " · " + L["Location.NoAnswer"],
+            LocationCommandStatus.Answered => L["Location.LastCommand", name] + " · " + L["Location.PhoneAnswered"],
+            LocationCommandStatus.Failed => L["Location.LastCommand", name] + " · " + L["Location.PhoneFailed", latest.ResultDetail ?? ""],
+            LocationCommandStatus.Expired => L["Location.LastCommand", name] + " · " + L["Location.NoAnswer"],
+            _ => ""
+        };
+        _commandTone = latest.Status switch
+        {
+            LocationCommandStatus.Answered => "ok",
+            LocationCommandStatus.Accepted when latest.ExpiresUtc > Now => "ok",
+            LocationCommandStatus.Failed or LocationCommandStatus.Expired => "bad",
+            _ => "warn"
+        };
+    }
+
+    private double SelectedMinutes
+    {
+        get => _selectedMinute;
+    }
+
+    private void OnMinutesInput(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var value))
+        {
+            _selectedMinute = Math.Clamp(value, 0, 1439);
+            RecalcSelectedPoint();
+        }
+    }
+
+    private async Task ChangeDayAsync(int offset)
+    {
+        _day = _day.AddDays(offset);
+        _selectedMinute = _day == DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz))
+            ? (int)TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz).TimeOfDay.TotalMinutes
+            : 12 * 60;
+        _fitRequested = true;
+        await RefreshAsync();
+    }
+
+    private async Task GoTodayAsync()
+    {
+        _day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz));
+        _selectedMinute = (int)TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _tz).TimeOfDay.TotalMinutes;
+        _fitRequested = true;
+        await RefreshAsync();
+    }
+
+    private async Task OnChildChangedAsync(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out var childId))
+        {
+            _childId = childId;
+            var phone = _phones.FirstOrDefault(p => p.ChildId == childId);
+            if (phone is not null)
+            {
+                _deviceId = phone.Id;
+                _fitRequested = true;
+            }
+            _formOpen = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task OnDeviceChangedAsync(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out var deviceId))
+        {
+            _deviceId = deviceId;
+            _childId = _phones.FirstOrDefault(p => p.Id == deviceId)?.ChildId ?? _childId;
+            _fitRequested = true;
+            _formOpen = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task LocateNowAsync()
+    {
+        await RunCommandAsync(LocationCommandKinds.LocateNow);
+    }
+
+    private async Task StartLiveAsync()
+    {
+        await RunCommandAsync(LocationCommandKinds.StartLive);
+    }
+
+    private async Task StopLiveAsync()
+    {
+        await RunCommandAsync(LocationCommandKinds.StopLive);
+    }
+
+    private async Task RingPhoneAsync()
+    {
+        await RunCommandAsync(LocationCommandKinds.RingPhone);
+    }
+
+    private async Task StopRingAsync()
+    {
+        await RunCommandAsync(LocationCommandKinds.StopRing);
+    }
+
+    private async Task RunCommandAsync(string kind)
+    {
+        if (_device is null) return;
+        _busy = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var location = scope.ServiceProvider.GetRequiredService<LocationService>();
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var parentId);
+            var parentName = auth.User.FindFirst("display_name")?.Value ?? "";
+            await location.RequestCommandAsync(_familyId, _device.Id, parentId, parentName, kind);
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally { _busy = false; }
+    }
+
+    private void StartAddPlace()
+    {
+        _formOpen = true;
+        _editingPlaceId = null;
+        _formName = "";
+        _formIcon = "home";
+        _formRadius = 150;
+        _formAlertArrive = true;
+        _formAlertLeave = true;
+        _formLat = _setting?.LastLatitude;
+        _formLon = _setting?.LastLongitude;
+        _formError = null;
+        _confirmDeletePlaceId = null;
+    }
+
+    private void EditPlace(LocationPlace place)
+    {
+        _formOpen = true;
+        _editingPlaceId = place.Id;
+        _formName = place.Name;
+        _formIcon = place.Icon;
+        _formRadius = place.RadiusMeters;
+        _formAlertArrive = place.AlertOnArrive;
+        _formAlertLeave = place.AlertOnLeave;
+        _formLat = place.CenterLatitude;
+        _formLon = place.CenterLongitude;
+        _formError = null;
+        _confirmDeletePlaceId = null;
+        _fitRequested = true;
+    }
+
+    private void CancelPlaceForm()
+    {
+        _formOpen = false;
+        _editingPlaceId = null;
+        _formError = null;
+    }
+
+    private void UseCurrentPosition()
+    {
+        if (_setting?.LastLatitude is double lat && _setting.LastLongitude is double lon)
+        {
+            _formLat = lat;
+            _formLon = lon;
+            _formError = null;
+            return;
+        }
+        if (_points.Count > 0)
+        {
+            var last = _points[^1];
+            _formLat = last.Latitude;
+            _formLon = last.Longitude;
+            _formError = null;
+            return;
+        }
+        _formError = L["Location.NoPosition"];
+    }
+
+    private async Task SavePlaceAsync()
+    {
+        if (_device is null) return;
+        if (_formLat is not double lat || _formLon is not double lon)
+        {
+            _formError = L["Location.TapMap"];
+            return;
+        }
+        _busy = true;
+        _formError = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var location = scope.ServiceProvider.GetRequiredService<LocationService>();
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var parentId);
+            await location.SavePlaceAsync(_familyId, _device.ChildId, parentId, _editingPlaceId, _formName, _formIcon, lat, lon, _formRadius, _formAlertArrive, _formAlertLeave);
+            _formOpen = false;
+            _editingPlaceId = null;
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _formError = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void BeginDeletePlace(Guid placeId)
+    {
+        _confirmDeletePlaceId = placeId;
+    }
+
+    private async Task DeletePlaceAsync(Guid placeId)
+    {
+        if (_device is null) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<LocationService>().DeletePlaceAsync(_familyId, _device.ChildId, placeId);
+            _confirmDeletePlaceId = null;
+            if (_editingPlaceId == placeId) _formOpen = false;
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task OnHistoryDaysChanged(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var days)) _historyDays = days;
+        await Task.CompletedTask;
+    }
+
+    private async Task SaveHistoryDaysAsync()
+    {
+        _busy = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<LocationService>().SaveHistoryDaysAsync(_familyId, _historyDays);
+            _notice = L["Location.HistorySaved"];
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteHistoryAsync()
+    {
+        _busy = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<LocationService>().DeleteHistoryAsync(_familyId);
+            _confirmDeleteHistory = false;
+            _notice = L["Location.DeleteHistoryDone"];
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task PushMapPayloadAsync()
+    {
+        if (_device is null) return;
+        var current = _setting?.LastLatitude is double lat && _setting.LastLongitude is double lon
+            ? (object?)new Dictionary<string, object?> { ["lat"] = lat, ["lon"] = lon, ["accuracy"] = _setting.LastAccuracyMeters ?? 20.0 }
+            : null;
+        var selected = _selectedPoint is null ? null : (object?)new Dictionary<string, object?>
+        {
+            ["lat"] = _selectedPoint.Latitude, ["lon"] = _selectedPoint.Longitude, ["accuracy"] = _selectedPoint.AccuracyMeters
+        };
+        var preview = _formOpen && _formLat is double flat && _formLon is double flon
+            ? (object?)new Dictionary<string, object?> { ["lat"] = flat, ["lon"] = flon }
+            : null;
+        var payload = new Dictionary<string, object?>
+        {
+            ["points"] = _points.Select(p => new Dictionary<string, object?> { ["lat"] = p.Latitude, ["lon"] = p.Longitude, ["accuracy"] = p.AccuracyMeters }).ToList(),
+            ["places"] = _places.Select(vm => new Dictionary<string, object?>
+            {
+                ["id"] = vm.Place.Id.ToString(), ["name"] = vm.Place.Name,
+                ["lat"] = vm.Place.CenterLatitude, ["lon"] = vm.Place.CenterLongitude,
+                ["radius"] = vm.Place.RadiusMeters, ["color"] = vm.Color
+            }).ToList(),
+            ["current"] = current,
+            ["selected"] = selected,
+            ["preview"] = preview,
+            ["picking"] = _formOpen,
+            ["fit"] = _fitRequested
+        };
+        var json = JsonSerializer.Serialize(payload);
+        if (json == _lastPayload) return;
+        _lastPayload = json;
+        _fitRequested = false;
+        if (!_mapInit) return;
+        try { await JS.InvokeVoidAsync("ocpLocationUpdate", payload); }
+        catch { }
+    }
+
+    private string? NearestPlaceName(double latitude, double longitude)
+    {
+        return _places
+            .Select(vm => new { vm.Place, Distance = LocationRules.DistanceMeters(latitude, longitude, vm.Place.CenterLatitude, vm.Place.CenterLongitude) })
+            .Where(x => x.Distance <= x.Place.RadiusMeters)
+            .OrderBy(x => x.Distance)
+            .Select(x => x.Place.Name)
+            .FirstOrDefault();
+    }
+
+    private static string MapLink(double latitude, double longitude) =>
+        "https://www.openstreetmap.org/?mlat=" + latitude.ToString("0.#####", CultureInfo.InvariantCulture)
+        + "&mlon=" + longitude.ToString("0.#####", CultureInfo.InvariantCulture)
+        + "#map=16/" + latitude.ToString("0.#####", CultureInfo.InvariantCulture)
+        + "/" + longitude.ToString("0.#####", CultureInfo.InvariantCulture);
+
+    private string FormatLocalTime(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz).ToString("t", CultureInfo.CurrentCulture);
+
+    private string TickLabel(int hour)
+    {
+        var local = _day.ToDateTime(TimeOnly.MinValue).AddHours(hour % 24);
+        return local.ToString("h tt", CultureInfo.CurrentCulture);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Events.LocationChanged -= OnLocationChanged;
+        _timer?.Dispose();
+        try { await JS.InvokeVoidAsync("ocpLocationDispose"); } catch { }
+        _dotNetRef?.Dispose();
+    }
+}

@@ -153,6 +153,18 @@ else
     </section>
 
     <section class="card">
+        <h2>@L["ServerAdmin.LocationMap"]</h2>
+        <p class="muted small">@L["ServerAdmin.LocationMapHelp"]</p>
+        <div class="grid-2">
+            <label class="field"><span>@L["ServerAdmin.LocationMapDark"]</span><input @bind="_mapDark" placeholder="@LocationMapDefaults.DarkStyleUrl" /></label>
+            <label class="field"><span>@L["ServerAdmin.LocationMapLight"]</span><input @bind="_mapLight" placeholder="@LocationMapDefaults.LightStyleUrl" /></label>
+        </div>
+        <div class="button-row">
+            <button class="btn btn-primary" @onclick="SaveMapStylesAsync">@L["ServerAdmin.SaveLocationMap"]</button>
+        </div>
+    </section>
+
+    <section class="card">
         <h2>@L["ServerAdmin.Audit"]</h2>
         @if (_audit.Count == 0)
         {
@@ -201,6 +213,8 @@ else
     private string? _smtpFrom;
     private string? _smtpFromName;
     private bool _hasSmtpPassword;
+    private string _mapDark = "";
+    private string _mapLight = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -233,6 +247,22 @@ else
         _smtpFrom = settings.FromAddress;
         _smtpFromName = settings.FromName;
         _hasSmtpPassword = !string.IsNullOrWhiteSpace(settings.SmtpPasswordProtected);
+        var mapStyles = await scope.ServiceProvider.GetRequiredService<LocationService>().GetMapStylesAsync();
+        _mapDark = mapStyles.DarkUrl;
+        _mapLight = mapStyles.LightUrl;
+    }
+
+    private async Task SaveMapStylesAsync()
+    {
+        _error = null; _notice = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<LocationService>().SaveMapStylesAsync(_mapDark, _mapLight);
+            _notice = L["ServerAdmin.LocationMapSaved"];
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
     }
 
     private async Task InviteAsync()
