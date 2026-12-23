@@ -10,42 +10,62 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import net.opcontrol.parental.core.MetricsPolicy
+import net.opcontrol.parental.core.TemperaturePolicy
 import net.opcontrol.parental.storage.DeviceMetricsDto
 import java.time.Instant
 
-/** Collects CPU, battery, RAM, storage, uptime and connection type for the dashboard. */
+/** Collects CPU, temperature, thermal status, GPU, battery, RAM, storage and uptime for the dashboard. */
 object MetricsReporter {
     fun collect(context: Context): DeviceMetricsDto {
         val app = context.applicationContext
-        val (batteryPercent, batteryState) = battery(app)
+        val battery = battery(app)
         val (ramUsed, ramTotal) = memory(app)
         val (diskFree, diskTotal) = storage()
         val uptime = (SystemClock.elapsedRealtime() / 1000L).coerceAtLeast(0L)
         val cpu = CpuUsageReader.collect()
+        val cpuTemperature = TemperatureReader.cpuCelsius()
+        val temperature = when {
+            cpuTemperature != null -> TemperaturePolicy.round1(cpuTemperature) to TemperaturePolicy.SOURCE_CPU
+            battery.temperatureCelsius != null -> battery.temperatureCelsius to TemperaturePolicy.SOURCE_BATTERY
+            else -> null to null
+        }
         return DeviceMetricsDto(
             cpuPercent = cpu.percent ?: 0,
             ramUsedBytes = ramUsed,
             ramTotalBytes = ramTotal,
             diskFreeBytes = diskFree,
             diskTotalBytes = diskTotal,
-            batteryPercent = batteryPercent,
-            batteryState = batteryState,
+            batteryPercent = battery.percent,
+            batteryState = battery.state,
             uptimeSeconds = uptime,
             collectedUtc = Instant.now().toString(),
             cpuAvailable = cpu.percent != null,
             connectionType = connectionType(app),
-            cpuSource = cpu.source
+            cpuSource = cpu.source,
+            temperatureCelsius = temperature.first,
+            temperatureSource = temperature.second,
+            thermalStatus = thermalStatus(app),
+            gpuPercent = TemperatureReader.gpuPercent()
         )
     }
 
-    private fun battery(context: Context): Pair<Int?, Int> {
+    private data class BatteryReading(
+        val percent: Int?,
+        val state: Int,
+        val temperatureCelsius: Double?
+    )
+
+    private fun battery(context: Context): BatteryReading {
         var percent: Int? = null
         var plugged = false
         var status = 1
+        var temperatureTenths = Int.MIN_VALUE
         try {
             val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             if (intent != null) {
@@ -54,6 +74,7 @@ object MetricsReporter {
                 percent = MetricsPolicy.batteryPercent(level, scale)
                 plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
                 status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, 1)
+                temperatureTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
             }
         } catch (_: Exception) {
         }
@@ -69,7 +90,20 @@ object MetricsReporter {
             } catch (_: Exception) {
             }
         }
-        return percent to MetricsPolicy.batteryState(percent, plugged, status)
+        return BatteryReading(
+            percent = percent,
+            state = MetricsPolicy.batteryState(percent, plugged, status),
+            temperatureCelsius = TemperaturePolicy.batteryCelsius(temperatureTenths)
+        )
+    }
+
+    private fun thermalStatus(context: Context): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return try {
+            context.getSystemService(PowerManager::class.java)?.currentThermalStatus?.takeIf { it in 0..6 }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun memory(context: Context): Pair<Long, Long> {

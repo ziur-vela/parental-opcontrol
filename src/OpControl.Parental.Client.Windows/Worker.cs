@@ -449,11 +449,11 @@ public sealed class Worker : BackgroundService
         if (connection.State != HubConnectionState.Connected) return;
         var fast = _fastMetrics;
         var due = fast || DateTime.UtcNow - _lastMetricsSentUtc >= TimeSpan.FromMinutes(5);
+        if (!due) return;
         if (_metricsTask is { IsCompleted: false }) return; // a previous collect is still stuck; skip
         var collect = Task.Run(() => _metricsCollector.Collect(), ct);
         _metricsTask = collect;
         var metrics = await collect.WaitAsync(StepTimeout, ct);
-        if (!due) return;
         await connection.InvokeAsync(DeviceHubMethods.ReportMetrics, metrics, ct);
         _lastMetricsSentUtc = DateTime.UtcNow;
     }

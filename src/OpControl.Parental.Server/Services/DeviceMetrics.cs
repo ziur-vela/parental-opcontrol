@@ -42,6 +42,11 @@ public sealed class DeviceMetricsService
         device.MetricsUptimeSeconds = Math.Max(0, metrics.UptimeSeconds);
         device.MetricsConnectionType = NormalizeConnectionType(metrics.ConnectionType);
         device.MetricsCpuSource = NormalizeCpuSource(metrics.CpuSource);
+        var temperatureSource = DeviceTemperaturePolicy.NormalizeSource(metrics.TemperatureSource);
+        device.MetricsTemperatureCelsius = DeviceTemperaturePolicy.NormalizeCelsius(metrics.TemperatureCelsius, temperatureSource);
+        device.MetricsTemperatureSource = device.MetricsTemperatureCelsius is null ? null : temperatureSource;
+        device.MetricsThermalStatus = metrics.ThermalStatus is >= 0 and <= 6 ? metrics.ThermalStatus : null;
+        device.MetricsGpuPercent = metrics.GpuPercent is { } gpuPercent ? Math.Clamp(gpuPercent, 0, 100) : null;
         device.MetricsUpdatedUtc = now;
 
         var active = await _db.DeviceWarnings
@@ -106,8 +111,11 @@ public sealed class DeviceMetricsService
             if (warning.Kind == DeviceWarningKind.Battery && device.Platform == DevicePlatform.Android
                 && await IsLocationOnAsync(device.Id, ct)) return;
             var value = Math.Round(warning.ExtremeValue).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var detailKey = warning.Kind == DeviceWarningKind.Temperature
+                ? "Alert.DeviceWarning.TemperatureDetail"
+                : "Alert.DeviceWarning.Detail";
             await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "device-warning",
-                new AlertContent("Alert.DeviceWarning.Title", "Alert.DeviceWarning.Detail",
+                new AlertContent("Alert.DeviceWarning.Title", detailKey,
                     device.Name, warning.Kind.ToString(), value, warning.Threshold.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 TimeSpan.FromMinutes(1), ct);
         }
@@ -163,6 +171,7 @@ public static class DeviceWarningText
         DeviceWarningKind.Ram => AppText.Get("Devices.WarningRam", language),
         DeviceWarningKind.Disk => AppText.Get("Devices.WarningDisk", language),
         DeviceWarningKind.Battery => AppText.Get("Devices.WarningBattery", language),
+        DeviceWarningKind.Temperature => AppText.Get("Devices.WarningTemperature", language),
         _ => kind.ToString()
     };
 
