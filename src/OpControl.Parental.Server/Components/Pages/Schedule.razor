@@ -1,0 +1,870 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@page "/schedule"
+@attribute [Authorize(Policy = ParentalPolicies.SchedulesLimits)]
+@rendermode InteractiveServer
+@using System.Globalization
+@using Microsoft.EntityFrameworkCore
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Auth
+@using OpControl.Parental.Server.Data
+@using OpControl.Parental.Server.Services
+@using ScheduleEntity = OpControl.Parental.Server.Data.Schedule
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory Scopes
+@inject ChildSelectionStore Selection
+@inject IStringLocalizer<AppStrings> L
+
+<PageTitle>@L["Schedule.PageTitle"]</PageTitle>
+
+@if (_loading)
+{
+    <div class="card"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+}
+else if (_childId == Guid.Empty)
+{
+    <div class="card"><h1>@L["Common.NoChildYet"]</h1><p class="muted">@L["Common.CreateChildFirst"]</p></div>
+}
+else
+{
+    <div class="tab-sheet">
+        @if (_toast is not null)
+        {
+            <div class="tab-toast @(_toastError ? "danger" : "")" role="status">@_toast</div>
+        }
+        @if (_error is not null)
+        {
+            <div class="alert danger" role="alert">@_error</div>
+        }
+
+        <div class="schedule-columns">
+            <div class="schedule-main">
+                <section class="tab-card">
+                    <div class="tab-card-head">
+                        <span class="tab-card-title">@L["Schedule.WeekTitle", _childName]</span>
+                        <span class="tab-card-sub">@L["Schedule.WeekSubtitle", _childName]</span>
+                        <span class="tab-head-right">
+                            <button type="button" class="key-btn primary" @onclick="() => OpenEditor(null)">
+                                <span aria-hidden="true">+</span>@L["Schedules.Add"]
+                            </button>
+                        </span>
+                    </div>
+
+                    <div class="week-legend">
+                        @if (_lockScheduleNames.Count > 0)
+                        {
+                            <span class="week-legend-item"><span class="week-swatch locks"></span>@L["Schedule.LegendLocksNamed", string.Join(", ", _lockScheduleNames)]</span>
+                        }
+                        else
+                        {
+                            <span class="week-legend-item"><span class="week-swatch locks"></span>@L["Schedule.LegendLocks"]</span>
+                        }
+                        @if (_ruleScheduleNames.Count > 0)
+                        {
+                            <span class="week-legend-item"><span class="week-swatch rules"></span>@L["Schedule.LegendRulesNamed", string.Join(", ", _ruleScheduleNames)]</span>
+                        }
+                        else
+                        {
+                            <span class="week-legend-item"><span class="week-swatch rules"></span>@L["Schedule.LegendRules"]</span>
+                        }
+                        <span class="week-legend-item"><span class="week-swatch free"></span>@L["Schedule.LegendFree"]</span>
+                        <span class="week-legend-item"><span class="week-swatch now"></span>@L["Schedule.LegendNow"]</span>
+                    </div>
+
+                    <div class="week-list">
+                        @foreach (var day in _plan.DayOrder)
+                        {
+                            var dayBlocks = _plan.Days[day];
+                            var laneCount = dayBlocks.Count == 0 ? 1 : dayBlocks.Max(b => b.Lane) + 1;
+                            var today = day == _todayDay;
+                            <div class="week-row" @key="day">
+                                <b class="week-day @(today ? "today" : "")">@DayFull(day)</b>
+                                <div class="week-track" style="@TrackStyle(laneCount)">
+                                    @foreach (var block in dayBlocks)
+                                    {
+                                        <button type="button"
+                                                class="week-block @(block.Kind == ScheduleBlockKind.UsedByRules ? "rules" : "locks")"
+                                                style="@BlockStyle(block, laneCount)"
+                                                title="@BlockTitle(block)"
+                                                aria-label="@BlockTitle(block)"
+                                                @key="@($"{block.ScheduleId}-{block.Day}-{block.StartMinute}-{block.Lane}")"
+                                                @onclick="() => OpenEditorByIdAsync(block.ScheduleId)"></button>
+                                    }
+                                    @if (today && _nowMinute >= 0)
+                                    {
+                                        var flip = _nowMinute * 100.0 / 1440.0 > 72;
+                                        <span class="week-now-line" style="@NowLineStyle()" aria-hidden="true"></span>
+                                        <span class="week-now-label @(flip ? "flip" : "")" style="@NowLabelStyle(flip)">@L["Schedule.NowMarker", _nowTimeLabel]</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <div class="week-hours" aria-hidden="true">
+                        <span></span>
+                        <div class="week-hours-track">
+                            <span>@HourLabel(0)</span>
+                            <span>@(4)</span>
+                            <span>@(8)</span>
+                            <span>@HourLabel(12)</span>
+                            <span>@(4)</span>
+                            <span>@(8)</span>
+                            <span>@HourLabel(24)</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="tab-card">
+                    <div class="tab-card-head">
+                        <span class="tab-card-title">@L["Schedules.Title"]</span>
+                    </div>
+                    @if (_schedules.Count == 0)
+                    {
+                        <p class="perm-empty">@L["Schedules.None"]</p>
+                    }
+                    else
+                    {
+                        @foreach (var schedule in _schedules)
+                        {
+                            var (sites, apps) = ScheduleUsage(schedule.Id);
+                            <div class="schedule-item" @key="schedule.Id">
+                                <span class="schedule-color @(sites + apps > 0 ? "rules" : "") @(schedule.IsEnabled ? "" : "off")" aria-hidden="true"></span>
+                                <div class="schedule-main-info">
+                                    <div class="schedule-name">@schedule.Name</div>
+                                    <div class="schedule-meta">@ScheduleSummary(schedule)</div>
+                                    @if (sites + apps > 0)
+                                    {
+                                        <div class="schedule-used">@ScheduleUsedLabel(sites, apps)</div>
+                                    }
+                                </div>
+                                <button type="button" class="key-btn" aria-label="@L["Schedule.EditLabel", schedule.Name]" @onclick="() => OpenEditor(schedule)">@L["Schedule.EditAction"]</button>
+                                <button type="button" class="switch-btn" role="switch"
+                                        aria-checked="@(schedule.IsEnabled ? "true" : "false")"
+                                        aria-label="@schedule.Name"
+                                        @onclick="() => ToggleAsync(schedule)">
+                                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                                </button>
+                            </div>
+                        }
+                    }
+                </section>
+            </div>
+
+            <aside class="schedule-aside">
+                <section class="tab-card next-card">
+                    <span class="cap">@L["Schedule.WhatNext"]</span>
+                    @if (IsScheduleLocked)
+                    {
+                        <div class="next-line">@LockedLine()</div>
+                    }
+                    @{
+                        var upcoming = UpcomingForDisplay();
+                    }
+                    @if (upcoming.Count == 0 && !IsScheduleLocked)
+                    {
+                        <div class="next-line">@L["Schedule.NextNone"]</div>
+                    }
+                    @for (var evIndex = 0; evIndex < upcoming.Count; evIndex++)
+                    {
+                        var ev = upcoming[evIndex];
+                        <div class="next-line @(evIndex > 0 || IsScheduleLocked ? "then" : "")" @key="@($"{ev.WhenUtc.Ticks}-{ev.ScheduleName}")">
+                            @if (evIndex > 0 || IsScheduleLocked)
+                            {
+                                @L["Schedule.NextThen", NextEventLine(ev)]
+                            }
+                            else
+                            {
+                                @NextEventLine(ev)
+                            }
+                        </div>
+                    }
+                </section>
+
+                <section class="tab-card soft">
+                    <div class="tab-card-head">
+                        <span class="tab-card-title">@L["Schedule.DailyLimit"]</span>
+                        <span class="tab-card-sub">@L["Schedule.SharedAll"]</span>
+                    </div>
+                    <div class="limit-top">
+                        <button type="button" class="switch-btn" role="switch"
+                                aria-checked="@(_draftEnabled ? "true" : "false")"
+                                aria-label="@L["ScreenTime.EnableLimit"]"
+                                @onclick="ToggleDraftEnabled">
+                            <span class="switch-track"><span class="switch-thumb"></span></span>
+                        </button>
+                        <span class="limit-toggle">@L["ScreenTime.EnableLimit"]</span>
+                    </div>
+                    <label class="check">
+                        <input type="checkbox" checked="@_draftSpoken" @onchange="e => _draftSpoken = (bool)(e.Value ?? false)" />
+                        @L["ScreenTime.SpokenWarnings"]
+                    </label>
+                    <div class="limit-rows">
+                        @for (var i = 0; i < 7; i++)
+                        {
+                            var index = i;
+                            <div class="limit-row" @key="index">
+                                <div class="limit-day">
+                                    <b>@LimitDayLabel(index)</b>
+                                    <span>@DashboardActivity.ShortDuration(_draftMinutes[index] * 60)</span>
+                                </div>
+                                <div class="limit-bar" aria-hidden="true">
+                                    <div class="limit-fill" style="@LimitBarStyle(index)"></div>
+                                </div>
+                                <div class="limit-stepper">
+                                    <button type="button" class="limit-step" aria-label="@L["Schedule.Decrease", DayFull(LimitDayOfWeek(index))]" @onclick="() => StepDayMinutes(index, -30)" disabled="@(_busy)"><span aria-hidden="true">−</span></button>
+                                    <input class="limit-input" type="number" min="0" max="1440" step="15"
+                                           value="@_draftMinutes[index]"
+                                           aria-label="@L["Schedule.MinutesAria", DayFull(LimitDayOfWeek(index))]"
+                                           disabled="@_busy"
+                                           @onchange="e => SetDayMinutes(index, e.Value?.ToString())" />
+                                    <button type="button" class="limit-step" aria-label="@L["Schedule.Increase", DayFull(LimitDayOfWeek(index))]" @onclick="() => StepDayMinutes(index, 30)" disabled="@(_busy)"><span aria-hidden="true">+</span></button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <div class="limit-foot">
+                        <button type="button" class="key-btn primary" disabled="@(_busy || !IsLimitDirty)" @onclick="SaveLimitsAsync">@L["Common.Save"]</button>
+                        @if (IsLimitDirty)
+                        {
+                            <span class="limit-unsaved" role="status">@L["Schedule.Unsaved"]</span>
+                        }
+                    </div>
+                    <p class="limit-note">@L["Schedule.LimitNote"]</p>
+                </section>
+            </aside>
+        </div>
+    </div>
+
+    @if (_editor is not null)
+    {
+        <div class="modal-backdrop tab-backdrop" @onclick="CloseEditor"></div>
+        <div class="tab-modal-card" role="dialog" aria-modal="true" aria-label="@(_editor.Original is null ? L["Schedule.NewSchedule"] : L["Schedule.EditSchedule"])">
+            <div class="review-head">
+                <h2>@(_editor.Original is null ? L["Schedule.NewSchedule"] : L["Schedule.EditSchedule"])</h2>
+                <button type="button" class="icon-btn" aria-label="@L["Common.Close"]" @onclick="CloseEditor">×</button>
+            </div>
+            @if (_editor.Error is not null)
+            {
+                <div class="tab-error" role="alert">@_editor.Error</div>
+            }
+            <label class="tab-field">
+                <span>@L["Schedules.Name"]</span>
+                <input class="tab-input" placeholder="@L["Schedules.NamePlaceholder"]" @bind="_editor.Name" />
+            </label>
+            <div class="tab-field">
+                <span>@L["Schedules.Days"]</span>
+                <div class="sched-days">
+                    @foreach (var day in DashboardSchedule.MondayFirst)
+                    {
+                        var bit = (int)day;
+                        <label class="check">
+                            <input type="checkbox" checked="@_editor.Days[bit]" @onchange="e => SetEditorDay(bit, (bool)(e.Value ?? false))" />
+                            @L[DayShortKey(day)]
+                        </label>
+                    }
+                </div>
+            </div>
+            <div class="sched-times">
+                <label class="tab-field">
+                    <span>@L["Schedules.Start"]</span>
+                    <input class="tab-input" type="time" value="@_editor.Start" @onchange="e => SetEditorTime(true, e.Value?.ToString())" />
+                </label>
+                <label class="tab-field">
+                    <span>@L["Schedules.End"]</span>
+                    <input class="tab-input" type="time" value="@_editor.End" @onchange="e => SetEditorTime(false, e.Value?.ToString())" />
+                </label>
+            </div>
+            <p class="tab-muted tab-small">@L["Schedules.Example"]</p>
+            @if (_editor.ConfirmDelete)
+            {
+                <div class="tab-error" role="alert">@L["Schedules.DeleteConfirm"]</div>
+                <div class="button-row">
+                    <button type="button" class="key-btn danger" disabled="@_busy" @onclick="DeleteEditorAsync">@L["Schedule.ConfirmDeleteYes"]</button>
+                    <button type="button" class="key-btn" disabled="@_busy" @onclick="() => _editor.ConfirmDelete = false">@L["Common.Cancel"]</button>
+                </div>
+            }
+            else
+            {
+                <div class="button-row">
+                    <button type="button" class="key-btn primary" disabled="@_busy" @onclick="SaveEditorAsync">@L["Schedule.Save"]</button>
+                    <button type="button" class="key-btn" disabled="@_busy" @onclick="CloseEditor">@L["Common.Cancel"]</button>
+                    @if (_editor.Original is not null)
+                    {
+                        <button type="button" class="key-btn danger" disabled="@_busy" @onclick="() => _editor.ConfirmDelete = true">@L["Common.Delete"]</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "child")]
+    public Guid? ChildQuery { get; set; }
+
+    private sealed class ScheduleEditor
+    {
+        public ScheduleEntity? Original { get; set; }
+        public string Name { get; set; } = "";
+        public bool[] Days { get; set; } = new bool[7];
+        public string Start { get; set; } = "21:00";
+        public string End { get; set; } = "07:00";
+        public string? Error { get; set; }
+        public bool ConfirmDelete { get; set; }
+    }
+
+    private Guid _familyId;
+    private Guid _parentId;
+    private Guid _childId;
+    private string _childName = "";
+    private string _timeZoneId = "UTC";
+    private TimeZoneInfo _tz = TimeZoneInfo.Utc;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _toast;
+    private bool _toastError;
+    private List<ScheduleEntity> _schedules = [];
+    private Dictionary<Guid, (int Sites, int Apps)> _scheduleUses = [];
+    private ScheduleWeekPlan _plan = new(DashboardSchedule.MondayFirst, new Dictionary<DayOfWeek, IReadOnlyList<ScheduleBlock>>(), 1);
+    private IReadOnlyList<ScheduleNextEvent> _nextEvents = [];
+    private LockStateDto? _state;
+    private DayOfWeek _todayDay;
+    private int _nowMinute;
+    private string _nowTimeLabel = "";
+    private List<string> _lockScheduleNames = [];
+    private List<string> _ruleScheduleNames = [];
+    private int[] _draftMinutes = [120, 120, 120, 120, 120, 240, 240];
+    private int[] _savedMinutes = [120, 120, 120, 120, 120, 240, 240];
+    private bool _draftEnabled;
+    private bool _savedEnabled;
+    private bool _draftSpoken;
+    private bool _savedSpoken;
+    private bool _limitLoaded;
+    private ScheduleEditor? _editor;
+
+    private bool IsLimitDirty =>
+        _limitLoaded && (_draftEnabled != _savedEnabled || _draftSpoken != _savedSpoken
+            || !_draftMinutes.SequenceEqual(_savedMinutes));
+
+    private bool IsScheduleLocked =>
+        _state is { IsLocked: true } && string.Equals(_state.Reason, "schedule", StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId))
+        {
+            _loading = false;
+            _error = L["Home.MissingFamilyScope"];
+            return;
+        }
+        Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
+        await RefreshAsync(forceLimit: true);
+        _loading = false;
+    }
+
+    private async Task RefreshAsync(bool forceLimit = false)
+    {
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, ChildQuery);
+            var child = await db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
+            if (child is null)
+            {
+                _childId = Guid.Empty;
+                return;
+            }
+            _childId = child.Id;
+            _childName = child.Name;
+            var zone = await DashboardTime.FamilyZoneInfoAsync(db, _familyId);
+            _tz = zone.Zone;
+            _timeZoneId = _tz.Id;
+
+            _schedules = await db.Schedules.AsNoTracking()
+                .Where(s => s.FamilyId == _familyId && s.ChildId == _childId)
+                .OrderBy(s => s.StartMinutes)
+                .ToListAsync();
+            var siteUses = await db.WebsiteRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == _childId && r.ScheduleId != null)
+                .GroupBy(r => r.ScheduleId!.Value)
+                .Select(g => new { Id = g.Key, Count = g.Count() })
+                .ToListAsync();
+            var appUses = await db.AppRules.AsNoTracking()
+                .Where(r => r.FamilyId == _familyId && r.ChildId == _childId && r.ScheduleId != null)
+                .GroupBy(r => r.ScheduleId!.Value)
+                .Select(g => new { Id = g.Key, Count = g.Count() })
+                .ToListAsync();
+            _scheduleUses = [];
+            foreach (var row in siteUses) _scheduleUses[row.Id] = (row.Count, _scheduleUses.GetValueOrDefault(row.Id).Apps);
+            foreach (var row in appUses)
+            {
+                var current = _scheduleUses.GetValueOrDefault(row.Id);
+                _scheduleUses[row.Id] = (current.Sites, row.Count);
+            }
+
+            var now = DateTime.UtcNow;
+            var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(now, DateTimeKind.Utc), _tz);
+            _todayDay = localNow.DayOfWeek;
+            _nowMinute = localNow.Hour * 60 + localNow.Minute;
+            _nowTimeLabel = FormatTime(_nowMinute);
+
+            var dtos = _schedules.Select(s => new ScheduleDto(s.Id, s.Name, s.DaysMask, s.StartMinutes, s.EndMinutes, s.IsEnabled)).ToList();
+            var ruleUses = _scheduleUses.ToDictionary(p => p.Key, p => p.Value.Sites + p.Value.Apps);
+            _plan = DashboardSchedule.BuildWeek(dtos, ruleUses);
+            _nextEvents = DashboardSchedule.Upcoming(dtos, _tz, now, 3);
+            _lockScheduleNames = _schedules.Where(s => s.IsEnabled && !ruleUses.ContainsKey(s.Id)).Select(s => s.Name).ToList();
+            _ruleScheduleNames = _schedules.Where(s => s.IsEnabled && ruleUses.ContainsKey(s.Id)).Select(s => s.Name).ToList();
+            _state = await locks.GetStateAsync(_familyId, _childId, _timeZoneId);
+
+            if (forceLimit || !_limitLoaded)
+            {
+                var limit = await usage.EnsureLimitAsync(_familyId, _childId);
+                _draftMinutes = [limit.MondayMinutes, limit.TuesdayMinutes, limit.WednesdayMinutes, limit.ThursdayMinutes,
+                    limit.FridayMinutes, limit.SaturdayMinutes, limit.SundayMinutes];
+                _savedMinutes = (int[])_draftMinutes.Clone();
+                _draftEnabled = _savedEnabled = limit.Enabled;
+                _draftSpoken = _savedSpoken = limit.SpokenWarnings;
+                _limitLoaded = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task RefreshKeepingLimitDraftAsync() => await RefreshAsync(forceLimit: !IsLimitDirty);
+
+    private void OpenEditor(ScheduleEntity? schedule)
+    {
+        _editor = new ScheduleEditor
+        {
+            Original = schedule,
+            Name = schedule?.Name ?? "",
+            Days = schedule is null ? NewDefaultDays() : DaysOfMask(schedule.DaysMask),
+            Start = schedule is null ? "21:00" : TimeInput(schedule.StartMinutes),
+            End = schedule is null ? "07:00" : TimeInput(schedule.EndMinutes)
+        };
+    }
+
+    private Task OpenEditorByIdAsync(Guid id)
+    {
+        var schedule = _schedules.FirstOrDefault(s => s.Id == id);
+        if (schedule is not null) OpenEditor(schedule);
+        return Task.CompletedTask;
+    }
+
+    private bool[] NewDefaultDays()
+    {
+        var days = new bool[7];
+        days[(int)_todayDay] = true;
+        return days;
+    }
+
+    private static bool[] DaysOfMask(int mask)
+    {
+        var days = new bool[7];
+        for (var i = 0; i < 7; i++) days[i] = (mask & (1 << i)) != 0;
+        return days;
+    }
+
+    private void SetEditorDay(int bit, bool value)
+    {
+        if (_editor is not null && bit is >= 0 and < 7) _editor.Days[bit] = value;
+    }
+
+    private void SetEditorTime(bool start, string? value)
+    {
+        if (_editor is null) return;
+        if (start) _editor.Start = value ?? "";
+        else _editor.End = value ?? "";
+    }
+
+    private void CloseEditor() => _editor = null;
+
+    private async Task SaveEditorAsync()
+    {
+        if (_editor is null) return;
+        _busy = true;
+        _editor.Error = null;
+        try
+        {
+            var name = (_editor.Name ?? "").Trim();
+            if (name.Length == 0 || name.Length > 120)
+            {
+                _editor.Error = L["Schedules.NameRequired"];
+                return;
+            }
+            var mask = 0;
+            for (var i = 0; i < 7; i++)
+                if (_editor.Days[i]) mask |= 1 << i;
+            if (mask == 0)
+            {
+                _editor.Error = L["Schedules.PickDay"];
+                return;
+            }
+            if (!TimeOnly.TryParse(_editor.Start, out var start) || !TimeOnly.TryParse(_editor.End, out var end))
+            {
+                _editor.Error = L["Schedules.InvalidTimes"];
+                return;
+            }
+            var startMinutes = start.Hour * 60 + start.Minute;
+            var endMinutes = end.Hour * 60 + end.Minute;
+            if (startMinutes == endMinutes)
+            {
+                _editor.Error = L["Schedules.SameTimes"];
+                return;
+            }
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            if (_editor.Original is null)
+            {
+                var schedule = new ScheduleEntity
+                {
+                    FamilyId = _familyId,
+                    ChildId = _childId,
+                    Name = name,
+                    DaysMask = mask,
+                    StartMinutes = startMinutes,
+                    EndMinutes = endMinutes,
+                    IsEnabled = true
+                };
+                db.Schedules.Add(schedule);
+                db.OverrideEvents.Add(new OverrideEvent
+                {
+                    FamilyId = _familyId,
+                    ChildId = _childId,
+                    CreatedByParentId = _parentId,
+                    Option = "schedule-added",
+                    Detail = name,
+                    CreatedUtc = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                await locks.PublishDeviceStateAsync(_familyId, _childId);
+                ShowToast(L["Schedule.ScheduleSaved"], false);
+            }
+            else
+            {
+                var schedule = await db.Schedules.FirstOrDefaultAsync(s => s.Id == _editor.Original.Id
+                    && s.FamilyId == _familyId && s.ChildId == _childId);
+                if (schedule is null)
+                {
+                    _editor.Error = L["Schedules.ScheduleFallback"];
+                    return;
+                }
+                schedule.Name = name;
+                schedule.DaysMask = mask;
+                schedule.StartMinutes = startMinutes;
+                schedule.EndMinutes = endMinutes;
+                db.OverrideEvents.Add(new OverrideEvent
+                {
+                    FamilyId = _familyId,
+                    ChildId = _childId,
+                    CreatedByParentId = _parentId,
+                    Option = "schedule-toggled",
+                    Detail = name,
+                    CreatedUtc = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                await locks.PublishDeviceStateAsync(_familyId, _childId);
+                ShowToast(L["Schedule.ScheduleSaved"], false);
+            }
+            _editor = null;
+            await RefreshKeepingLimitDraftAsync();
+        }
+        catch (Exception ex)
+        {
+            if (_editor is not null) _editor.Error = ex.Message;
+            else _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteEditorAsync()
+    {
+        if (_editor?.Original is null) return;
+        _busy = true;
+        _editor.Error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var schedule = await db.Schedules.FirstOrDefaultAsync(s => s.Id == _editor.Original.Id
+                && s.FamilyId == _familyId && s.ChildId == _childId);
+            if (schedule is not null)
+            {
+                db.Schedules.Remove(schedule);
+                db.OverrideEvents.Add(new OverrideEvent
+                {
+                    FamilyId = _familyId,
+                    ChildId = _childId,
+                    CreatedByParentId = _parentId,
+                    Option = "schedule-removed",
+                    Detail = schedule.Name,
+                    CreatedUtc = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                await locks.PublishDeviceStateAsync(_familyId, _childId);
+            }
+            _editor = null;
+            ShowToast(L["Schedule.DeleteSaved"], false);
+            await RefreshKeepingLimitDraftAsync();
+        }
+        catch (Exception ex)
+        {
+            if (_editor is not null) _editor.Error = ex.Message;
+            else _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleAsync(ScheduleEntity schedule)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            var row = await db.Schedules.FirstOrDefaultAsync(s => s.Id == schedule.Id
+                && s.FamilyId == _familyId && s.ChildId == _childId);
+            if (row is not null)
+            {
+                row.IsEnabled = !row.IsEnabled;
+                db.OverrideEvents.Add(new OverrideEvent
+                {
+                    FamilyId = _familyId,
+                    ChildId = _childId,
+                    CreatedByParentId = _parentId,
+                    Option = "schedule-toggled",
+                    Detail = $"{row.Name} {(row.IsEnabled ? L["Schedules.Enabled"].Value : L["Schedules.Disabled"].Value)}",
+                    CreatedUtc = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                await locks.PublishDeviceStateAsync(_familyId, _childId);
+            }
+            await RefreshKeepingLimitDraftAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ToggleDraftEnabled() => _draftEnabled = !_draftEnabled;
+
+    private void StepDayMinutes(int index, int delta)
+    {
+        if (index is < 0 or >= 7) return;
+        _draftMinutes[index] = Math.Clamp(_draftMinutes[index] + delta, 0, 1440);
+    }
+
+    private void SetDayMinutes(int index, string? value)
+    {
+        if (index is < 0 or >= 7) return;
+        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)
+            && minutes is >= 0 and <= 1440)
+            _draftMinutes[index] = minutes;
+        else
+            _error = L["Schedule.MinutesInvalid"];
+    }
+
+    private async Task SaveLimitsAsync()
+    {
+        if (_draftMinutes.Any(m => m is < 0 or > 1440))
+        {
+            _error = L["Schedule.MinutesInvalid"];
+            return;
+        }
+        _busy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            await usage.SetLimitAsync(_familyId, _childId, _parentId, _draftEnabled, _draftSpoken,
+                _draftMinutes[0], _draftMinutes[1], _draftMinutes[2], _draftMinutes[3],
+                _draftMinutes[4], _draftMinutes[5], _draftMinutes[6]);
+            await locks.PublishDeviceStateAsync(_familyId, _childId);
+            await RefreshAsync(forceLimit: true);
+            ShowToast(L["Schedule.SavedToast"], false);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ShowToast(string message, bool error)
+    {
+        _toast = message;
+        _toastError = error;
+        StateHasChanged();
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            await InvokeAsync(() =>
+            {
+                if (_toast == message)
+                {
+                    _toast = null;
+                    StateHasChanged();
+                }
+            });
+        });
+    }
+
+    private (int Sites, int Apps) ScheduleUsage(Guid id) =>
+        _scheduleUses.TryGetValue(id, out var use) ? use : (0, 0);
+
+    private string ScheduleUsedLabel(int sites, int apps)
+    {
+        var parts = new List<string>();
+        if (sites > 0) parts.Add(L[sites == 1 ? "Common.SiteCount" : "Common.SiteCountPlural", sites]);
+        if (apps > 0) parts.Add(L[apps == 1 ? "Common.AppCount" : "Common.AppCountPlural", apps]);
+        return L["Schedule.UsedBy", string.Join(" + ", parts)];
+    }
+
+    private string ScheduleSummary(ScheduleEntity schedule) =>
+        $"{DaysLabel(schedule.DaysMask)} · {L["Schedule.TimeRange", FormatTime(schedule.StartMinutes), FormatTime(schedule.EndMinutes)]} · {L["QuickChat.MoreTime.AllDevices"]}";
+
+    private string DaysLabel(int mask)
+    {
+        if (mask == 0x7F) return L["Schedules.EveryDay"];
+        var weekdays = (1 << (int)DayOfWeek.Monday) | (1 << (int)DayOfWeek.Tuesday)
+            | (1 << (int)DayOfWeek.Wednesday) | (1 << (int)DayOfWeek.Thursday) | (1 << (int)DayOfWeek.Friday);
+        if (mask == weekdays) return L["Schedule.Weekdays"];
+        return string.Join(", ", DashboardSchedule.MondayFirst.Where(d => (mask & (1 << (int)d)) != 0).Select(DayFull));
+    }
+
+    private string DayFull(DayOfWeek day)
+    {
+        var name = CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(day);
+        return name.Length == 0 ? name : char.ToUpper(name[0], CultureInfo.CurrentCulture) + name[1..];
+    }
+
+    private string DayShortKey(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => "Day.Mon",
+        DayOfWeek.Tuesday => "Day.Tue",
+        DayOfWeek.Wednesday => "Day.Wed",
+        DayOfWeek.Thursday => "Day.Thu",
+        DayOfWeek.Friday => "Day.Fri",
+        DayOfWeek.Saturday => "Day.Sat",
+        _ => "Day.Sun"
+    };
+
+    private static DayOfWeek LimitDayOfWeek(int index) => index switch
+    {
+        0 => DayOfWeek.Monday,
+        1 => DayOfWeek.Tuesday,
+        2 => DayOfWeek.Wednesday,
+        3 => DayOfWeek.Thursday,
+        4 => DayOfWeek.Friday,
+        5 => DayOfWeek.Saturday,
+        _ => DayOfWeek.Sunday
+    };
+
+    private string LimitDayLabel(int index) => L[DayShortKey(LimitDayOfWeek(index))];
+
+    private string LimitBarStyle(int index)
+    {
+        var max = Math.Max(1, _draftMinutes.Max());
+        var percent = Math.Clamp(_draftMinutes[index] * 100.0 / max, 0, 100);
+        return $"width:{percent.ToString("0.##", CultureInfo.InvariantCulture)}%";
+    }
+
+    private string FormatTime(int minutes)
+    {
+        var normalized = ((minutes % 1440) + 1440) % 1440;
+        return DateTime.Today.AddMinutes(normalized).ToString("t", CultureInfo.CurrentCulture);
+    }
+
+    private static string TimeInput(int minutes) =>
+        $"{(minutes / 60) % 24:00}:{minutes % 60:00}";
+
+    private string HourLabel(int hour)
+    {
+        var normalized = ((hour % 24) + 24) % 24;
+        return DateTime.Today.AddHours(normalized).ToString("h tt", CultureInfo.CurrentCulture);
+    }
+
+    private string BlockTitle(ScheduleBlock block)
+    {
+        var start = block.StartMinute;
+        var end = block.EndMinute;
+        return $"{block.Name} · {L["Schedule.TimeRange", FormatTime(start), FormatTime(end)]}";
+    }
+
+    private static string TrackStyle(int lanes) =>
+        $"height:{(lanes <= 1 ? 26 : lanes * 24 + 4)}px";
+
+    private static string BlockStyle(ScheduleBlock block, int lanes)
+    {
+        var left = block.StartMinute * 100.0 / 1440.0;
+        var width = Math.Max(0.15, (block.EndMinute - block.StartMinute) * 100.0 / 1440.0);
+        var vertical = lanes <= 1 ? "top:0;bottom:0" : $"top:{block.Lane * 24 + 2}px;height:20px";
+        return $"{vertical};left:{left.ToString("0.###", CultureInfo.InvariantCulture)}%;width:{width.ToString("0.###", CultureInfo.InvariantCulture)}%";
+    }
+
+    private string NowLineStyle() =>
+        $"left:{(_nowMinute * 100.0 / 1440.0).ToString("0.###", CultureInfo.InvariantCulture)}%";
+
+    private string NowLabelStyle(bool flip)
+    {
+        var percent = (_nowMinute * 100.0 / 1440.0).ToString("0.###", CultureInfo.InvariantCulture);
+        return flip ? $"left:calc({percent}% - 6px)" : $"left:calc({percent}% + 6px)";
+    }
+
+    private string LockedLine()
+    {
+        var name = _state?.ScheduleName ?? L["Schedules.ScheduleFallback"];
+        var until = _state?.EndsUtc is { } ends ? FormatLocal(ends) : FormatTime(_nowMinute);
+        return L["Schedule.NextLocked", name, until];
+    }
+
+    private List<ScheduleNextEvent> UpcomingForDisplay()
+    {
+        var list = _nextEvents.ToList();
+        if (IsScheduleLocked && list.Count > 0 && list[0].Kind == ScheduleNextKind.Unlock)
+            list.RemoveAt(0);
+        return list.Take(IsScheduleLocked ? 1 : 2).ToList();
+    }
+
+    private string NextEventLine(ScheduleNextEvent ev)
+    {
+        var name = ev.ScheduleName ?? L["Schedules.ScheduleFallback"];
+        var time = FormatLocal(ev.WhenUtc);
+        return ev.Kind == ScheduleNextKind.Unlock
+            ? L["Schedule.NextUnlocks", name, time]
+            : L["Schedule.NextLocks", name, time];
+    }
+
+    private string FormatLocal(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz).ToString("t", CultureInfo.CurrentCulture);
+}
