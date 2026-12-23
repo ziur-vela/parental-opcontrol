@@ -13,6 +13,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
+@inject ChildSelectionStore Selection
 @inject DashboardEventBus Events
 @inject IStringLocalizer<AppStrings> L
 @inject IJSRuntime JS
@@ -46,7 +47,7 @@ else
             @if (_messages.Count > 0)
             {
                 var index = DayGroups;
-                <div class="lv-sec">/ @L["Messages.JumpToDay"]</div>
+                <div class="lv-sec">@L["Messages.JumpToDay"]</div>
                 <div class="mx-days">
                     @foreach (var day in index)
                     {
@@ -63,7 +64,7 @@ else
             <section class="fm-panel mx-log">
                 <div class="fm-panel-tab">@L["Messages.ThreadTitle", _childName]</div>
                 <div class="mx-log-head">
-                    <span class="mx-log-title">/ @_childName:</span>
+                    <span class="mx-log-title">@_childName</span>
                     <span class="lv-pill mute">@_messages.Count</span>
                     <span class="mx-spacer"></span>
                     @if (_messages.Count > 0)
@@ -163,9 +164,9 @@ else
         Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
         Events.MessageChanged += OnMessageChanged;
         await LoadChildrenAsync();
-        var wantedChild = ChildSelection.Requested(Http.HttpContext, ChildQuery?.ToString());
-        if (wantedChild is { } selectedId && _children.Any(c => c.Id == selectedId))
-            _childId = selectedId;
+        var savedChild = ChildQuery ?? Selection.Get(_familyId, _parentId);
+        if (savedChild is { } wantedId && _children.Any(c => c.Id == wantedId))
+            _childId = wantedId;
         else if (_children.Count > 0)
             _childId = _children[0].Id;
         if (DeviceQuery is { } requestedDevice)

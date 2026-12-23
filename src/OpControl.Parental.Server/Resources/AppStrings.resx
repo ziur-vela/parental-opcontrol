@@ -355,8 +355,8 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Home.AllSchedules" xml:space="preserve"><value>All schedules</value></data>
   <data name="Home.AlwaysBlocked" xml:space="preserve"><value>Always blocked</value></data>
   <data name="Home.BlockedAttempts" xml:space="preserve"><value>Blocked attempts</value></data>
-  <data name="Home.Bonus15" xml:space="preserve"><value>+15 min</value></data>
-  <data name="Home.Bonus30" xml:space="preserve"><value>+30 min</value></data>
+  <data name="Home.Bonus15" xml:space="preserve"><value>+15</value></data>
+  <data name="Home.Bonus30" xml:space="preserve"><value>+30</value></data>
   <data name="Home.BonusActive" xml:space="preserve"><value>Bonus time active</value></data>
   <data name="Home.ChangePin" xml:space="preserve"><value>Change PIN</value></data>
   <data name="Home.ChildSections" xml:space="preserve"><value>Child sections</value></data>
@@ -2058,4 +2058,104 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Nav.UnreadCount" xml:space="preserve"><value>{0} unread</value></data>
   <data name="Home.DevicesOnOne" xml:space="preserve"><value>{0} device on</value></data>
   <data name="Home.DevicesOnMany" xml:space="preserve"><value>{0} devices on</value></data>
+  <data name="Home.ActingOn" xml:space="preserve"><value>Acting on</value></data>
+  <data name="Home.Screen" xml:space="preserve"><value>Screen</value></data>
+  <data name="Home.BonusTime" xml:space="preserve"><value>Bonus time</value></data>
+  <data name="Home.SaySomething" xml:space="preserve"><value>Say something</value></data>
+  <data name="Home.LookIn" xml:space="preserve"><value>Look in</value></data>
+  <data name="Home.Lock" xml:space="preserve"><value>Lock</value></data>
+  <data name="Home.Unlock" xml:space="preserve"><value>Unlock</value></data>
+  <data name="Home.FocusLock" xml:space="preserve"><value>Focus lock</value></data>
+  <data name="Home.QuickMessage" xml:space="preserve"><value>Quick message</value></data>
+  <data name="Home.Custom" xml:space="preserve"><value>Custom…</value></data>
+  <data name="Home.More" xml:space="preserve"><value>More</value></data>
+  <data name="Home.AllDevices" xml:space="preserve"><value>All devices</value></data>
+  <data name="Home.PickAll" xml:space="preserve"><value>Pick all</value></data>
+  <data name="Home.ChildDevices" xml:space="preserve"><value>{0}'s devices</value></data>
+  <data name="Home.ClickOneDevice" xml:space="preserve"><value>Click one to see it and control it.</value></data>
+  <data name="Home.TimeLeftCap" xml:space="preserve"><value>{0}'s time left today</value></data>
+  <data name="Home.DailyLimitAll" xml:space="preserve"><value>{0} daily limit, all devices</value></data>
+  <data name="Home.UsedText" xml:space="preserve"><value>{0} used</value></data>
+  <data name="Home.NextLockLabel" xml:space="preserve"><value>Next lock:</value></data>
+  <data name="Home.MostUsed" xml:space="preserve"><value>Most used today</value></data>
+  <data name="Home.MostUsedOnDevice" xml:space="preserve"><value>apps and websites on this device</value></data>
+  <data name="Home.MostUsedAll" xml:space="preserve"><value>apps and websites on all devices</value></data>
+  <data name="Home.SeeAllActivity" xml:space="preserve"><value>See all activity</value></data>
+  <data name="Home.KindApp" xml:space="preserve"><value>app</value></data>
+  <data name="Home.KindWebsite" xml:space="preserve"><value>website</value></data>
+  <data name="Home.NewMessage" xml:space="preserve"><value>New message</value></data>
+  <data name="Home.OpenInMessages" xml:space="preserve"><value>Open in Messages</value></data>
+  <data name="Home.AppVersion" xml:space="preserve"><value>App {0}</value></data>
+  <data name="Home.UpToDate" xml:space="preserve"><value>up to date</value></data>
+  <data name="Home.UpdateAvailable" xml:space="preserve"><value>update available</value></data>
+  <data name="Home.StatusUpdate" xml:space="preserve"><value>Update: {0}</value></data>
+  <data name="Home.LastReported" xml:space="preserve"><value>Last reported {0}</value></data>
+  <data name="Home.Ago" xml:space="preserve"><value>{0} ago</value></data>
+  <data name="Home.MetricProcessor" xml:space="preserve"><value>Processor</value></data>
+  <data name="Home.MetricMemory" xml:space="preserve"><value>Memory</value></data>
+  <data name="Home.MetricConnection" xml:space="preserve"><value>Connection</value></data>
+  <data name="Home.StorageFull" xml:space="preserve"><value>{0}% full</value></data>
+  <data name="Home.LastKnownPlace" xml:space="preserve"><value>Last known place</value></data>
+  <data name="Home.LocationLink" xml:space="preserve"><value>Open Location</value></data>
+  <data name="Home.TodaysLog" xml:space="preserve"><value>Today's log</value></data>
+  <data name="Home.LogOpened" xml:space="preserve"><value>Opened {0}</value></data>
+  <data name="Home.LogBlockedSite" xml:space="preserve"><value>Blocked: {0}</value></data>
+  <data name="Home.LogBlockedApp" xml:space="preserve"><value>Blocked app: {0}</value></data>
+  <data name="Home.LogEmpty" xml:space="preserve"><value>No activity yet today.</value></data>
+  <data name="Home.PowerOneDevice" xml:space="preserve"><value>Power options need one device.</value></data>
+  <data name="Home.PowerRequested" xml:space="preserve"><value>{0} requested.</value></data>
+  <data name="Home.FocusScopeHint" xml:space="preserve"><value>Focus lock applies to all Android devices of {0}.</value></data>
+  <data name="Home.FocusNeedsPhone" xml:space="preserve"><value>Focus lock only works on Android phones. Pick a phone or all devices.</value></data>
+  <data name="Home.FocusStarted" xml:space="preserve"><value>Focus lock started for {0} devices.</value></data>
+  <data name="Home.FocusStopped" xml:space="preserve"><value>Focus lock ended.</value></data>
+  <data name="Home.SuccessLockedAll" xml:space="preserve"><value>All devices locked.</value></data>
+  <data name="Home.SuccessLockedDevice" xml:space="preserve"><value>{0} locked.</value></data>
+  <data name="Home.SuccessUnlockedAll" xml:space="preserve"><value>All devices unlocked.</value></data>
+  <data name="Home.SuccessUnlockedDevice" xml:space="preserve"><value>{0} unlocked.</value></data>
+  <data name="Home.BonusGivenAll" xml:space="preserve"><value>Gave +{0} min to all devices.</value></data>
+  <data name="Home.BonusGivenDevice" xml:space="preserve"><value>Gave +{0} min to {1}.</value></data>
+  <data name="Home.BonusCustomTitle" xml:space="preserve"><value>Custom bonus</value></data>
+  <data name="Home.BonusCustomLabel" xml:space="preserve"><value>Minutes</value></data>
+  <data name="Home.BonusCustomInvalid" xml:space="preserve"><value>Enter minutes between 1 and 1440.</value></data>
+  <data name="Home.Working" xml:space="preserve"><value>Working…</value></data>
+  <data name="Home.Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Home.StateOn" xml:space="preserve"><value>On</value></data>
+  <data name="Home.StateLocked" xml:space="preserve"><value>Locked</value></data>
+  <data name="Home.StateUnlocked" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="Home.StateBonus" xml:space="preserve"><value>Bonus</value></data>
+  <data name="Home.StateNoLimit" xml:space="preserve"><value>No limit</value></data>
+  <data name="Home.StateOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="Home.StateOff" xml:space="preserve"><value>Off</value></data>
+  <data name="Home.StatusLockedScheduleUntil" xml:space="preserve"><value>Locked by {0} until {1}</value></data>
+  <data name="Home.StatusLockedSchedule" xml:space="preserve"><value>Locked by {0}</value></data>
+  <data name="Home.StatusLockedDailyLimitUntil" xml:space="preserve"><value>Locked by daily limit until {0}</value></data>
+  <data name="Home.StatusLockedDailyLimit" xml:space="preserve"><value>Locked by daily limit</value></data>
+  <data name="Home.StatusLockedByUntil" xml:space="preserve"><value>Locked by {0} until {1}</value></data>
+  <data name="Home.StatusLockedBy" xml:space="preserve"><value>Locked by {0}</value></data>
+  <data name="Home.StatusLockedFocusUntil" xml:space="preserve"><value>Focus lock until {0}</value></data>
+  <data name="Home.StatusLockedFocus" xml:space="preserve"><value>Focus lock</value></data>
+  <data name="Home.StatusBonusLeft" xml:space="preserve"><value>Bonus: {0} left</value></data>
+  <data name="Home.StatusUnlockedUntil" xml:space="preserve"><value>Unlocked until {0}</value></data>
+  <data name="Home.StatusNoLimit" xml:space="preserve"><value>No limit</value></data>
+  <data name="Home.StatusUnlockedUsing" xml:space="preserve"><value>Unlocked · Using {0}</value></data>
+  <data name="Home.StatusUnlocked" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="Home.StatusBonusUsing" xml:space="preserve"><value>Bonus · Using {0}</value></data>
+  <data name="Home.StatusBonusActive" xml:space="preserve"><value>Bonus active</value></data>
+  <data name="Home.StatusAllLocked" xml:space="preserve"><value>All devices are locked</value></data>
+  <data name="Home.StatusSomeLocked" xml:space="preserve"><value>Some devices are locked</value></data>
+  <data name="Home.StatusSomeLockedSub" xml:space="preserve"><value>Pick a device to see its status.</value></data>
+  <data name="Home.StatusAllLockedSub" xml:space="preserve"><value>Choose one device to see why.</value></data>
+  <data name="Home.StatusScheduleSub" xml:space="preserve"><value>Schedule is active.</value></data>
+  <data name="Home.StatusDailyLimitSub" xml:space="preserve"><value>The daily limit resets at midnight.</value></data>
+  <data name="Home.StatusManualSub" xml:space="preserve"><value>A parent locked it.</value></data>
+  <data name="Home.StatusLockedDeviceSub" xml:space="preserve"><value>Locked from the dashboard.</value></data>
+  <data name="Home.StatusFocusSub" xml:space="preserve"><value>Focus lock is active.</value></data>
+  <data name="Home.DeviceStateLine" xml:space="preserve"><value>{0} · {1} today</value></data>
+  <data name="Home.LastSeenShort" xml:space="preserve"><value>last seen {0}</value></data>
+  <data name="Home.LiveView" xml:space="preserve"><value>Live view</value></data>
+  <data name="Home.Location" xml:space="preserve"><value>Location</value></data>
+  <data name="Home.DeviceStatusTitle" xml:space="preserve"><value>{0} status</value></data>
+  <data name="Home.Left" xml:space="preserve"><value>Left</value></data>
+  <data name="Home.JustNow" xml:space="preserve"><value>just now</value></data>
+  <data name="Home.Bonus60" xml:space="preserve"><value>+60</value></data>
 </root>

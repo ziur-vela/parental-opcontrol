@@ -118,6 +118,8 @@
 @code {
     private sealed record DeviceRow(Guid DeviceId, string Name, string ChildName, DevicePlatform Platform, bool Online);
     private sealed record ConsentStatus(bool Accepted, int Version, string Text);
+    [SupplyParameterFromQuery(Name = "device")]
+    public Guid? DeviceQuery { get; set; }
     private List<DeviceRow> _devices = [];
     private DeviceRow? _selected;
     private bool _active;
@@ -145,7 +147,10 @@
             .Join(db.Children.AsNoTracking(), d => d.ChildId, c => c.Id, (d, c) => new { d.Id, d.Name, d.Platform, ChildName = c.Name })
             .ToListAsync();
         _devices = rows.Select(d => new DeviceRow(d.Id, d.Name, d.ChildName, d.Platform, Presence.IsOnline(d.Id))).ToList();
-        _selected = _devices.FirstOrDefault(d => d.DeviceId == _selected?.DeviceId) ?? _devices.FirstOrDefault(d => d.Online) ?? _devices.FirstOrDefault();
+        _selected = _devices.FirstOrDefault(d => d.DeviceId == DeviceQuery)
+            ?? _devices.FirstOrDefault(d => d.DeviceId == _selected?.DeviceId)
+            ?? _devices.FirstOrDefault(d => d.Online)
+            ?? _devices.FirstOrDefault();
         try
         {
             var status = await JS.InvokeAsync<ConsentStatus>("ocpRemote.getConsent");

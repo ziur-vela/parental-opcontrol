@@ -16,6 +16,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
 @inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
+@inject ChildSelectionStore Selection
 @inject DevicePresenceService Presence
 @inject DashboardEventBus Events
 @inject IStringLocalizer<AppStrings> L
@@ -362,6 +363,7 @@ else
     private static readonly string[] PlaceColors = ["#a9d08a", "#8fc1e0", "#ffb547", "#e28ab5", "#b69df0", "#f08a7a"];
 
     private Guid _familyId;
+    private Guid _parentId;
     private bool _canLocation;
     private bool _loading = true;
     private string? _error;
@@ -519,6 +521,7 @@ else
             _error = L["Home.MissingFamilyScope"];
             return;
         }
+        Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
         var isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
         _canLocation = isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var permissions)
             && (permissions & (int)ParentPermissions.Location) != 0);
@@ -616,7 +619,7 @@ else
             .ToListAsync();
         _phones = devices;
         if (_children.Count > 0 && _childId == Guid.Empty)
-            _childId = await ChildSelection.ResolveAsync(db, _familyId, Http.HttpContext);
+            _childId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, null);
         if (_phones.Count > 0 && _phones.All(p => p.Id != _deviceId))
         {
             var phone = _phones.Where(p => p.ChildId == _childId)

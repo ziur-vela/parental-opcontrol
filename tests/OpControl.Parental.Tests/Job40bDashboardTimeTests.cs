@@ -36,10 +36,10 @@ public class Job40bDashboardTimeTests
         Assert.NotNull(dir);
         var source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "OpControl.Parental.Server",
             "Components", "Pages", "Home.razor"));
-        Assert.Contains("DashboardTime.GreetingKey(FamilyNow)", source, StringComparison.Ordinal);
-        Assert.Contains("FamilyNow.ToString(\"dddd, d MMMM\"", source, StringComparison.Ordinal);
-        Assert.Contains("FamilyNow.TimeOfDay.TotalMinutes", source, StringComparison.Ordinal);
-        Assert.Contains("FamilyNow.Date.AddHours(hour)", source, StringComparison.Ordinal);
+        Assert.Contains("DashboardTime.FamilyZoneInfoAsync", source, StringComparison.Ordinal);
+        Assert.Contains("TimeZoneInfo.ConvertTimeFromUtc", source, StringComparison.Ordinal);
+        Assert.Contains("UsageService.LocalDayBounds(_timeZone", source, StringComparison.Ordinal);
+        Assert.Contains("FormatLocalTime", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DateTime.Now", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DateTime.Today", source, StringComparison.Ordinal);
     }

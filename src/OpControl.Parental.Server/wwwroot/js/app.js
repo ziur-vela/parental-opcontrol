@@ -184,7 +184,7 @@ window.ocpVisitsScrollSet = function (value) {
     };
 })();
 
-// Header clock (Field Manual layout)
+// Header clock
 (function () {
     function tick() {
         var text = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -281,3 +281,11 @@ window.ocpVisitsScrollSet = function (value) {
         window.Blazor.addEventListener('enhancedload', revealActiveTab);
     }
 })();
+
+// Job 46: Home remembers which device (or all) the parent picked.
+window.ocpHomeGetSelection = function (familyId) {
+    try { return localStorage.getItem('ocp-home-device-' + familyId) || ''; } catch (e) { return ''; }
+};
+window.ocpHomeSetSelection = function (familyId, value) {
+    try { localStorage.setItem('ocp-home-device-' + familyId, value || ''); } catch (e) { }
+};

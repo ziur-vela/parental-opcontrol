@@ -1,5 +1,6 @@
 @* Copyright (c) 2026 Ziur / OpControl IT Solutions
    SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+@inject OpControl.Parental.Server.Services.BuildInfo AuthBuild
 
 @{
     var authLight = Context.Request.Cookies["ocp.theme"] == "light";
@@ -38,6 +39,7 @@
             @RenderBody()
         </div>
         <a class="auth-foot" href="/about"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></a>
+        <div class="site-foot-meta"><span>@L["Layout.VersionLabel"] @OpControl.Parental.Server.Services.VersionDisplay.VersionLabel(AuthBuild.Version)</span><span class="beta-badge">@L["Layout.Beta"]</span></div>
         <div class="legal-line auth-legal">@L["Legal.CopyrightLine"] · <a href="/license">@L["Legal.LicenseName"]</a></div>
     </div>
     <script>

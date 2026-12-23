@@ -162,6 +162,7 @@ builder.Services.AddScoped<ServerAdminService>();
 builder.Services.AddScoped<TeamService>();
 builder.Services.AddScoped<SiteReviewService>();
 builder.Services.AddScoped<ParentPreferenceService>();
+builder.Services.AddSingleton<ChildSelectionStore>();
 builder.Services.AddScoped<RemoteSessionService>();
 builder.Services.AddSingleton<RemoteSessionRegistry>();
 builder.Services.AddHostedService<RemoteSessionSweeper>();
@@ -459,6 +460,18 @@ app.Use(async (context, next) =>
     }
     await next();
 });
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true
+        && context.User.FindFirstValue("device_id") is null
+        && Guid.TryParse(context.User.FindFirstValue("family_id"), out var familyId)
+        && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parentId)
+        && Guid.TryParse(context.Request.Cookies[ChildSelection.CookieName], out var childId))
+    {
+        context.RequestServices.GetRequiredService<ChildSelectionStore>().Set(familyId, parentId, childId);
+    }
+    await next();
+});
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {
@@ -512,6 +525,8 @@ app.MapGet("/child", async (string? child, string? returnUrl, HttpContext contex
     if (Guid.TryParse(child, out var childId)
         && await db.Children.AnyAsync(c => c.Id == childId && c.FamilyId == familyId))
     {
+        if (Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parentId))
+            context.RequestServices.GetRequiredService<ChildSelectionStore>().Set(familyId, parentId, childId);
         context.Response.Cookies.Append(ChildSelection.CookieName, childId.ToString(), new CookieOptions
         {
             HttpOnly = false,

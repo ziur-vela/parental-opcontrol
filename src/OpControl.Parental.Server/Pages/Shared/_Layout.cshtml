@@ -3,6 +3,7 @@
 
 @using Microsoft.EntityFrameworkCore
 @using OpControl.Parental.Server.Data
+@using OpControl.Parental.Contracts
 @using OpControl.Parental.Server.Services
 @inject OpControl.Parental.Server.Services.BuildInfo Build
 @inject IServiceScopeFactory LayoutScopes
@@ -40,6 +41,21 @@
         }
     }
     var layoutSelectedName = layoutChildren.FirstOrDefault(c => c.Id == layoutSelected).Name ?? "";
+    var layoutAlerts = 0;
+    var layoutMessages = 0;
+    var layoutLuna = 0;
+    if (layoutFamilyId != Guid.Empty)
+    {
+        using var badgeScope = LayoutScopes.CreateScope();
+        var badgeDb = badgeScope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+        layoutAlerts = await badgeDb.Alerts.AsNoTracking().CountAsync(a => a.FamilyId == layoutFamilyId && a.ReadUtc == null);
+        layoutMessages = await badgeDb.ChildMessages.AsNoTracking().CountAsync(m => m.FamilyId == layoutFamilyId
+            && m.Direction == MessageDirection.ChildToParent && m.ParentReadUtc == null && m.DeletedUtc == null);
+        layoutLuna = await badgeDb.LunaMessages.AsNoTracking().CountAsync(m => m.FamilyId == layoutFamilyId
+                && m.Flag != LunaMessageFlag.None && m.ReviewedUtc == null)
+            + await badgeDb.LunaMoreRequests.AsNoTracking().CountAsync(r => r.FamilyId == layoutFamilyId
+                && r.Status == LunaMoreRequestStatus.Pending);
+    }
     var layoutOnlineText = L[layoutOnline == 1 ? "Home.DevicesOnOne" : "Home.DevicesOnMany", layoutOnline].Value;
     var layoutReturn = Context.Request.Path + Context.Request.QueryString;
 }
@@ -103,8 +119,8 @@
                 </form>
             </div>
         </header>
-        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
-        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
+        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" param-Alerts="layoutAlerts" param-Messages="layoutMessages" param-Luna="layoutLuna" />
+        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" param-Alerts="layoutAlerts" param-Messages="layoutMessages" param-Luna="layoutLuna" />
         <main class="content">
             @RenderBody()
         </main>

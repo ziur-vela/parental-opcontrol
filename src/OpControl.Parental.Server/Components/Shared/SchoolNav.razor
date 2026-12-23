@@ -85,7 +85,9 @@ else if (_active is not null && _active.Items.Count > 1)
         }
 
         var tabs = new List<Group>();
-        tabs.Add(new Group(L["Nav.Home"], [Make("/", "Nav.Home")], "/"));
+        var homeGroup = new Group(L["Nav.Home"], [Make("/", "Nav.Home")], "/");
+        all.Add(homeGroup);
+        tabs.Add(homeGroup);
 
         var schedule = new List<Item>();
         if (Can(ParentPermissions.SchedulesLimits)) schedule.Add(Make("/schedules", "Nav.Schedules"));
@@ -109,14 +111,15 @@ else if (_active is not null && _active.Items.Count > 1)
         var activityGroup = Add("Nav.Activity", activityItems);
         if (activityGroup is not null) tabs.Add(activityGroup);
 
+        void AddTab(Group group) { all.Add(group); tabs.Add(group); }
         if (Can(ParentPermissions.RemoteView))
-            tabs.Add(new Group(L["Nav.LiveView"], [Make("/remote", "Nav.Remote")], "/remote"));
+            AddTab(new Group(L["Nav.LiveView"], [Make("/remote", "Nav.Remote")], "/remote"));
         if (Can(ParentPermissions.Location))
-            tabs.Add(new Group(L["Nav.Location"], [Make("/location", "Nav.Location")], "/location"));
+            AddTab(new Group(L["Nav.Location"], [Make("/location", "Nav.Location")], "/location"));
         if (Can(ParentPermissions.Messaging))
-            tabs.Add(new Group(L["Nav.Messages"], [Make("/messages", "Nav.Messages", Messages)], "/messages"));
+            AddTab(new Group(L["Nav.Messages"], [Make("/messages", "Nav.Messages", Messages)], "/messages"));
         if (Can(ParentPermissions.Luna))
-            tabs.Add(new Group(L["Nav.Luna"], [Make("/luna", "Nav.Luna", Luna)], "/luna"));
+            AddTab(new Group(L["Nav.Luna"], [Make("/luna", "Nav.Luna", Luna)], "/luna"));
         var familyItems = new List<Item>();
         if (Can(ParentPermissions.Luna)) familyItems.Add(Make("/children", "Nav.Children"));
         if (Can(ParentPermissions.ManageDevices))

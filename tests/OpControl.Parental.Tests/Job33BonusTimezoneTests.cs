@@ -432,8 +432,9 @@ public sealed class Job33BonusTimezoneTests
 
         var home = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Pages", "Home.razor"));
         Assert.Contains("LockService.ScheduleStatus", home, StringComparison.Ordinal);
-        Assert.Contains("Home.LockBadgeSchedule", home, StringComparison.Ordinal);
-        Assert.Contains("ScheduleBadgeTitle", home, StringComparison.Ordinal);
+        Assert.Contains("schedule.Locked", home, StringComparison.Ordinal);
+        Assert.Contains("Home.StateLocked", home, StringComparison.Ordinal);
+        Assert.Contains("Home.StatusLockedScheduleUntil", File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Services", "DashboardHomeText.cs")), StringComparison.Ordinal);
 
         var windows = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Client.Windows", "LockRuntime.cs"));
         Assert.Contains("DeviceLockSuspendedUntilUtc", windows, StringComparison.Ordinal);
