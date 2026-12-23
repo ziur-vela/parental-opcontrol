@@ -12,6 +12,8 @@ import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockEngineTimeKind
 import net.opcontrol.parental.core.LockOverrideKind
 import net.opcontrol.parental.core.LunaThemes
+import net.opcontrol.parental.core.TimerLeftLabel
+import net.opcontrol.parental.core.TimerPresentationRules
 import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.TimerPrefs
 import java.time.Instant
@@ -53,34 +55,24 @@ object TimerPresentationBuilder {
             )
         }
         val locked = result?.isLocked == true
-        val daily = state?.dailyLimit
-        val dailyEnabled = daily?.enabled == true
-        val limitSeconds = (daily?.todayMinutes ?: result?.limitMinutes ?: 0) * 60
-        val usedSeconds = daily?.usedTodaySeconds ?: 0
-        val leftSeconds = when {
-            locked -> 0
-            dailyEnabled -> result?.limitRemainingSeconds
-                ?: (limitSeconds - usedSeconds).coerceAtLeast(0)
-            result?.hasPill == true && result.timeUntilLockSeconds != null -> result.timeUntilLockSeconds.coerceAtLeast(0)
-            else -> null
-        }
-        val leftText = leftSeconds?.let { DurationText.format(it) }
+        val rules = TimerPresentationRules.compute(state, result, Instant.ofEpochMilli(nowMs))
+        val leftText = rules.leftSeconds?.let { DurationText.format(it) }
             ?: context.getString(R.string.kid_no_limit)
-        val progress = if (dailyEnabled && limitSeconds > 0) {
-            ((usedSeconds.toFloat() / limitSeconds) * 100f).toInt().coerceIn(0, 100)
-        } else {
-            null
-        }
         val nextLock = nextLockText(context, state, result, nowMs)
-        val title = context.getString(R.string.kid_tray_time, leftText)
+        val bonusActive = rules.label == TimerLeftLabel.BONUS_TIME_LEFT
+        val title = if (bonusActive) {
+            context.getString(R.string.kid_tray_bonus_time, leftText)
+        } else {
+            context.getString(R.string.kid_tray_time, leftText)
+        }
         return TimerUiContent(
             hasData = true,
             theme = theme,
             locked = locked,
             title = title,
-            timeLeftLabel = context.getString(R.string.widget_label),
+            timeLeftLabel = context.getString(if (bonusActive) R.string.widget_label_bonus else R.string.widget_label),
             timeLeftText = leftText,
-            progressPercent = progress,
+            progressPercent = rules.progressPercent,
             nextLockText = nextLock,
             notificationText = nextLock.ifBlank { title }
         )

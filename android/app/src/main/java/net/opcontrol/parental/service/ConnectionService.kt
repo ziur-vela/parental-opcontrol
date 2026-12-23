@@ -92,6 +92,9 @@ class ConnectionService : Service() {
         }
     }
     private var lastNotificationMinute: Long = -1L
+    private var lastInteractive: Boolean = true
+    private var lastWidgetSignature: String? = null
+    private var lastWidgetMinute: Long = -1L
     private var speaker: MessageSpeaker? = null
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -124,6 +127,7 @@ class ConnectionService : Service() {
             MessageRepository.thread.collect {
                 try {
                     updateNotification()
+                    MyOpControlWidgetProvider.updateAll(applicationContext)
                 } catch (_: Exception) {
                 }
             }
@@ -265,11 +269,38 @@ class ConnectionService : Service() {
             val minute = now.epochSecond / 60
             val state = AppRepository.deviceState.value
             val result = AppRepository.lockResult.value
-            val signature = "${state?.serverUtc}|${state?.language}|${state?.theme}|${result?.isLocked}|${result?.timeUntilLockSeconds}|${result?.limitRemainingSeconds}|${result?.nextLockAtUtc}|${result?.activeOverride}|${result?.activeOverrideEndUtc}|${MessageRepository.unreadCount()}"
-            if (signature != lastNotificationSignature || minute != lastNotificationMinute) {
+            val power = getSystemService(PowerManager::class.java)
+            val interactive = power?.isInteractive ?: true
+            val thread = MessageRepository.thread.value
+            val latest = thread.lastOrNull { it.deleted != true }
+            val baseParts = listOf(
+                state?.serverUtc, state?.language, state?.theme, state?.parentDisplayName,
+                state?.dailyLimit?.enabled, state?.dailyLimit?.todayMinutes, state?.dailyLimit?.usedTodaySeconds,
+                state?.dailyLimit?.dayStartUtc, state?.dailyLimit?.dayEndUtc,
+                state?.bonusUntilUtc, state?.bonusMinutes, state?.bonusStartUtc,
+                state?.devicePinBonusUntilUtc, state?.devicePinBonusMinutes, state?.devicePinBonusStartUtc,
+                state?.deviceLockUntilUtc, state?.deviceLockKind, state?.lunaEnabled,
+                result?.isLocked, result?.reason, result?.scheduleName, result?.endsUtc,
+                result?.timeUntilLockKind,
+                result?.limitMinutes, result?.nextLockAtUtc,
+                result?.nextScheduleLockUtc, result?.nextScheduleName,
+                result?.activeOverride, result?.activeOverrideStartUtc, result?.activeOverrideEndUtc,
+                result?.hasPill,
+                AppRepository.connection.value.state,
+                MessageRepository.unreadCount(),
+                latest?.id, latest?.text, latest?.senderName, latest?.createdUtc
+            ).joinToString("|")
+            val signature = "$baseParts|${result?.timeUntilLockSeconds}|${result?.limitRemainingSeconds}"
+            val interactiveChanged = interactive != lastInteractive
+            if (signature != lastNotificationSignature || minute != lastNotificationMinute || interactiveChanged) {
                 lastNotificationSignature = signature
                 lastNotificationMinute = minute
+                lastInteractive = interactive
                 updateNotification()
+            }
+            if (interactive && (baseParts != lastWidgetSignature || minute != lastWidgetMinute || interactiveChanged)) {
+                lastWidgetSignature = baseParts
+                lastWidgetMinute = minute
                 MyOpControlWidgetProvider.updateAll(applicationContext)
             }
         } catch (_: Exception) {
@@ -426,6 +457,7 @@ class ConnectionService : Service() {
         hub.on(DeviceHubMethods.DeviceStateChanged, { state: DeviceStateDto ->
             AppRepository.updateDeviceState(state)
             updateNotification()
+            MyOpControlWidgetProvider.updateAll(applicationContext)
         }, DeviceStateDto::class.java)
         hub.on(DeviceHubMethods.MessageReceived, { message: ChildMessageDto ->
             scope.launch {
