@@ -463,7 +463,7 @@ else
     private string DayHeading => _day.ToString("ddd d MMM", CultureInfo.CurrentCulture).ToUpper(CultureInfo.CurrentCulture);
     private double SelectedPercent => Math.Clamp(_selectedMinute / 14.4, 0, 100);
 
-    private string SelectedTimeText => _selectedMinute.ToString("HH:mm", CultureInfo.InvariantCulture);
+    private string SelectedTimeText => TimeOnly.MinValue.AddMinutes(Math.Clamp(_selectedMinute, 0, 1439)).ToString("t", CultureInfo.CurrentCulture);
 
     private string TimelineInfoText
     {
@@ -618,8 +618,9 @@ else
             _childId = _children[0].Id;
         if (_phones.Count > 0 && _phones.All(p => p.Id != _deviceId))
         {
-            _deviceId = _phones[0].Id;
-            _childId = _phones[0].ChildId;
+            var phone = _phones.OrderByDescending(p => p.LastSeenUtc ?? DateTime.MinValue).First();
+            _deviceId = phone.Id;
+            _childId = phone.ChildId;
             _fitRequested = true;
         }
         _device = _phones.FirstOrDefault(p => p.Id == _deviceId);

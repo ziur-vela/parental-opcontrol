@@ -25,3 +25,23 @@ public class RazorStringParameterTests
         Assert.Empty(bad);
     }
 }
+
+public class DashboardScriptTests
+{
+    // The Location map never loaded because its script was not added to the page.
+    [Fact]
+    public void Every_dashboard_script_is_referenced_by_the_app()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "OpControl.Parental.Server")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var server = Path.Combine(dir!.FullName, "src", "OpControl.Parental.Server");
+        var pages = string.Concat(Directory.EnumerateFiles(Path.Combine(server, "Components"), "*.razor", SearchOption.AllDirectories).Select(File.ReadAllText));
+        var missing = Directory.EnumerateFiles(Path.Combine(server, "wwwroot", "js"), "*.js")
+            .Select(f => Path.GetFileName(f)!)
+            .Where(name => !pages.Contains("/js/" + name))
+            .ToList();
+        Assert.Empty(missing);
+    }
+}
