@@ -233,7 +233,7 @@ public class Job19BAiCategoryTests
         Assert.Contains("href=\"/websites#category-ai\"", child, StringComparison.Ordinal);
 
         var websites = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server",
-            "Components", "Pages", "Websites.razor"));
+            "Components", "Pages", "Permissions.razor"));
         Assert.Contains("Websites.Ai.WhatTitle", websites, StringComparison.Ordinal);
         Assert.Contains("ai-category-help", websites, StringComparison.Ordinal);
         Assert.Contains("href=\"@_reportMailto\"", websites, StringComparison.Ordinal);
