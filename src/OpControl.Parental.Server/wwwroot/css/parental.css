@@ -1369,6 +1369,7 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 .fm-row:hover { text-decoration: none; }
 .fm-row-ico { width: 46px; height: 46px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--paper); color: var(--ink); border: 2px solid var(--line-2); }
 .fm-row-name { flex: 1; min-width: 0; padding: 9px 10px; border-left: 2px solid var(--line-2); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-row-metrics { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-row:hover .fm-row-name { background: var(--accent-soft); }
 .fm-row.dim .fm-row-ico { opacity: .55; }
 .fm-row.dim .fm-row-name { color: var(--muted); }

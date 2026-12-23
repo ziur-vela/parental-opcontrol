@@ -11,7 +11,12 @@ public enum BatteryPowerState
     PluggedInFull = 3
 }
 
-/// <summary>One lightweight system-resource sample reported by a device.</summary>
+/// <summary>
+/// One lightweight system-resource sample reported by a device. CpuAvailable is
+/// false on Android (normal apps cannot read total CPU); CpuPercent is then sent
+/// as 0 so older servers that do not know the flag keep working. ConnectionType
+/// is "wifi", "mobile", "none" or null (older Windows clients).
+/// </summary>
 public sealed record DeviceMetricsDto(
     int CpuPercent,
     long RamUsedBytes,
@@ -21,7 +26,9 @@ public sealed record DeviceMetricsDto(
     int? BatteryPercent,
     BatteryPowerState BatteryState,
     long UptimeSeconds,
-    DateTime CollectedUtc);
+    DateTime CollectedUtc,
+    bool CpuAvailable = true,
+    string? ConnectionType = null);
 
 public enum DeviceWarningKind
 {
@@ -162,7 +169,8 @@ public sealed class DeviceWarningEvaluator
                 && metrics.BatteryPercent is { } battery
                 && battery <= DeviceMetricsLimits.BatteryPercent;
 
-            EvaluateOne(deviceId, DeviceWarningKind.Cpu, metrics.CpuPercent >= DeviceMetricsLimits.CpuPercent,
+            EvaluateOne(deviceId, DeviceWarningKind.Cpu,
+                metrics.CpuAvailable && metrics.CpuPercent >= DeviceMetricsLimits.CpuPercent,
                 metrics.CpuPercent, DeviceMetricsLimits.CpuPercent, higherIsWorse: true, sustained: true, nowUtc, events);
             EvaluateOne(deviceId, DeviceWarningKind.Ram, ramPercent >= DeviceMetricsLimits.RamPercent,
                 ramPercent, DeviceMetricsLimits.RamPercent, higherIsWorse: true, sustained: true, nowUtc, events);

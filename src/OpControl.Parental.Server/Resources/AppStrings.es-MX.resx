@@ -2037,4 +2037,8 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="ServerAdmin.CategoryLastSuccess" xml:space="preserve"><value>Última actualización correcta: {0}</value></data>
   <data name="ServerAdmin.CategoryLastAttempt" xml:space="preserve"><value>Último intento: {0}</value></data>
   <data name="ServerAdmin.CategoryLastFailure" xml:space="preserve"><value>Último fallo ({0}): {1}</value></data>
+  <data name="Devices.ConnectionWifi" xml:space="preserve"><value>Wi-Fi</value></data>
+  <data name="Devices.ConnectionMobile" xml:space="preserve"><value>Datos móviles</value></data>
+  <data name="Devices.ConnectionNone" xml:space="preserve"><value>Sin conexión</value></data>
+  <data name="Home.DeviceMetrics" xml:space="preserve"><value>RAM {0}% · Libre {1}% · Batería {2}</value></data>
 </root>

@@ -304,3 +304,17 @@ data class LocationCommandResultDto(
     val detail: String? = null,
     val completedUtc: String
 )
+
+data class DeviceMetricsDto(
+    val cpuPercent: Int = 0,
+    val ramUsedBytes: Long = 0,
+    val ramTotalBytes: Long = 0,
+    val diskFreeBytes: Long = 0,
+    val diskTotalBytes: Long = 0,
+    val batteryPercent: Int? = null,
+    val batteryState: Int = 0,
+    val uptimeSeconds: Long = 0,
+    val collectedUtc: String? = null,
+    val cpuAvailable: Boolean = false,
+    val connectionType: String? = null
+)

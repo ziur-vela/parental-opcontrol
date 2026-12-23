@@ -200,8 +200,11 @@ else
                     var diskUsed = DeviceMetricsMath.DiskUsedPercent(metrics.DiskFreeBytes, metrics.DiskTotalBytes);
                     var diskFree = DeviceMetricsMath.DiskFreePercent(metrics.DiskFreeBytes, metrics.DiskTotalBytes);
                     <div class="device-gauges">
-                        <DeviceGauge Label="@L["Devices.Cpu"]" Percent="@metrics.CpuPercent" Caption="@($"{metrics.CpuPercent}%")"
-                                     Amber="@(metrics.CpuPercent >= DeviceMetricsLimits.CpuPercent)" />
+                        @if (metrics.CpuPercent is { } cpuPercent)
+                        {
+                            <DeviceGauge Label="@L["Devices.Cpu"]" Percent="@cpuPercent" Caption="@($"{cpuPercent}%")"
+                                         Amber="@(cpuPercent >= DeviceMetricsLimits.CpuPercent)" />
+                        }
                         <DeviceGauge Label="@L["Devices.Ram"]" Percent="@ramPercent" Caption="@Capacity(metrics.RamUsedBytes, metrics.RamTotalBytes)"
                                      Amber="@(ramPercent >= DeviceMetricsLimits.RamPercent)" />
                         <DeviceGauge Label="@L["Devices.Storage"]" Percent="@diskUsed" Caption="@Capacity(metrics.DiskTotalBytes - metrics.DiskFreeBytes, metrics.DiskTotalBytes)"
@@ -215,7 +218,7 @@ else
                             <div class="device-gauge-label">@L["Devices.Uptime"]</div>
                         </div>
                     </div>
-                    <div class="metrics-updated">@UpdatedText(metrics.UpdatedUtc)</div>
+                    <div class="metrics-updated">@UpdatedText(metrics.UpdatedUtc)@(metrics.ConnectionType is null ? "" : " · " + ConnectionText(metrics.ConnectionType))</div>
                 }
                 @if (_warnings.TryGetValue(device.DeviceId, out var deviceWarnings) && deviceWarnings.Count > 0)
                 {
@@ -424,7 +427,7 @@ else
     private sealed record PowerDialog(DeviceStatusDto Device, DevicePowerAction Action, int DelaySeconds);
 
     private sealed record MetricsView(
-        int CpuPercent,
+        int? CpuPercent,
         long RamUsedBytes,
         long RamTotalBytes,
         long DiskFreeBytes,
@@ -432,7 +435,8 @@ else
         int? BatteryPercent,
         BatteryPowerState BatteryState,
         long UptimeSeconds,
-        DateTime UpdatedUtc);
+        DateTime UpdatedUtc,
+        string? ConnectionType);
 
     private string FamilyLanguageLabel => _familyLanguage == AppCulture.Spanish ? L["Language.Spanish"] : L["Language.English"];
 
@@ -641,7 +645,7 @@ else
         _metrics = devices
             .Where(d => d.MetricsUpdatedUtc is not null)
             .ToDictionary(d => d.Id, d => new MetricsView(
-                d.MetricsCpuPercent ?? 0,
+                d.MetricsCpuPercent,
                 d.MetricsRamUsedBytes ?? 0,
                 d.MetricsRamTotalBytes ?? 0,
                 d.MetricsDiskFreeBytes ?? 0,
@@ -649,7 +653,8 @@ else
                 d.MetricsBatteryPercent,
                 d.MetricsBatteryState ?? BatteryPowerState.NoBattery,
                 d.MetricsUptimeSeconds ?? 0,
-                d.MetricsUpdatedUtc!.Value));
+                d.MetricsUpdatedUtc!.Value,
+                d.MetricsConnectionType));
         var cutoff = DeviceWarningRetention.Cutoff(DateTime.UtcNow);
         var warnings = await db.DeviceWarnings.AsNoTracking()
             .Where(w => w.FamilyId == _familyId && w.StartedUtc >= cutoff)
@@ -797,6 +802,13 @@ else
         BatteryPowerState.Charging => L["Devices.BatteryCharging"].Value,
         BatteryPowerState.PluggedInFull => L["Devices.BatteryPluggedIn"].Value,
         _ => L["Devices.BatteryNoBattery"].Value
+    };
+
+    private string ConnectionText(string connection) => connection switch
+    {
+        "wifi" => L["Devices.ConnectionWifi"].Value,
+        "mobile" => L["Devices.ConnectionMobile"].Value,
+        _ => L["Devices.ConnectionNone"].Value
     };
 
     private string UptimeText(long seconds)

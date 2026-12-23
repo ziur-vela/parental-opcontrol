@@ -54,9 +54,14 @@ else
             @foreach (var device in _devices)
             {
                 var phone = device.Platform.ToString().Contains("Android", StringComparison.OrdinalIgnoreCase);
+                var homeMetrics = _deviceMetrics.GetValueOrDefault(device.DeviceId);
                 <a class="fm-row @(device.Online ? "" : "dim")" href="/devices" title="@PlatformName(device.Platform) · @LastSeen(device.LastSeenUtc)">
                     <span class="fm-row-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="@(phone ? "M7 2h10v20H7zM11 18h2" : "M5 5h14v10H5zM2 19h20")" /></svg></span>
                     <span class="fm-row-name">@device.Name</span>
+                    @if (homeMetrics is not null)
+                    {
+                        <span class="fm-row-metrics muted tiny">@HomeMetricsText(homeMetrics)</span>
+                    }
                     @if (IsDeviceLockActive(device))
                     {
                         <span class="lock-badge @(IsFocusLock(device) ? "focus" : "")" title="@DeviceLockBadgeTitle(device)">@DeviceLockBadge(device)</span>
@@ -258,6 +263,7 @@ else
 @code {
     private sealed record AppRow(string DisplayName, int Seconds);
     private sealed record Segment(double Left, double Width, string Label);
+    private sealed record HomeMetricsView(int RamPercent, int DiskFreePercent, int? BatteryPercent, string? ConnectionType);
 
     private Guid _familyId;
     private Guid _childId;
@@ -266,6 +272,7 @@ else
     private string? _parentName;
     private LockStateDto? _state;
     private List<DeviceStatusDto> _devices = [];
+    private Dictionary<Guid, HomeMetricsView> _deviceMetrics = [];
     private List<Alert> _alerts = [];
     private List<AppRow> _topApps = [];
     private List<ScheduleDto> _schedules = [];
@@ -463,6 +470,13 @@ else
                 d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
                 d.DeviceLockSuspendedUntilUtc, schedule.Locked, schedule.Name, schedule.EndsUtc);
         }).ToList();
+        _deviceMetrics = devices
+            .Where(d => d.MetricsUpdatedUtc is not null)
+            .ToDictionary(d => d.Id, d => new HomeMetricsView(
+                DeviceMetricsMath.RamPercent(d.MetricsRamUsedBytes ?? 0, d.MetricsRamTotalBytes ?? 0),
+                DeviceMetricsMath.DiskFreePercent(d.MetricsDiskFreeBytes ?? 0, d.MetricsDiskTotalBytes ?? 0),
+                d.MetricsBatteryPercent,
+                d.MetricsConnectionType));
 
         _locationText = await BuildLocationSummaryAsync(db, devices, tz, now);
     }
@@ -759,6 +773,15 @@ else
         $"{L[_sitesBlockedCount == 1 ? "Common.SiteCount" : "Common.SiteCountPlural", _sitesBlockedCount]} · " +
         $"{L[_appsBlockedCount == 1 ? "Common.AppCount" : "Common.AppCountPlural", _appsBlockedCount]} · " +
         $"{L[_categoriesEnabled == 1 ? "Common.CategoryCount" : "Common.CategoryCountPlural", _categoriesEnabled]}";
+
+    private string HomeMetricsText(HomeMetricsView metrics)
+    {
+        var battery = metrics.BatteryPercent is { } percent ? $"{percent}%" : "—";
+        var text = L["Home.DeviceMetrics", metrics.RamPercent, metrics.DiskFreePercent, battery].Value;
+        if (metrics.ConnectionType is "wifi") text += " · " + L["Devices.ConnectionWifi"].Value;
+        else if (metrics.ConnectionType is "mobile") text += " · " + L["Devices.ConnectionMobile"].Value;
+        return text;
+    }
 
     private static string PlatformName(DevicePlatform platform) => platform switch
     {

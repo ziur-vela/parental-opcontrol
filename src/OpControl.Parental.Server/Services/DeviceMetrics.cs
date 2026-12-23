@@ -32,7 +32,7 @@ public sealed class DeviceMetricsService
         var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && !d.IsRevoked, ct);
         if (device is null) return;
 
-        device.MetricsCpuPercent = Math.Clamp(metrics.CpuPercent, 0, 100);
+        device.MetricsCpuPercent = metrics.CpuAvailable ? Math.Clamp(metrics.CpuPercent, 0, 100) : null;
         device.MetricsRamUsedBytes = Math.Max(0, metrics.RamUsedBytes);
         device.MetricsRamTotalBytes = Math.Max(0, metrics.RamTotalBytes);
         device.MetricsDiskFreeBytes = Math.Max(0, metrics.DiskFreeBytes);
@@ -40,6 +40,7 @@ public sealed class DeviceMetricsService
         device.MetricsBatteryPercent = metrics.BatteryPercent is { } percent ? Math.Clamp(percent, 0, 100) : null;
         device.MetricsBatteryState = metrics.BatteryState;
         device.MetricsUptimeSeconds = Math.Max(0, metrics.UptimeSeconds);
+        device.MetricsConnectionType = NormalizeConnectionType(metrics.ConnectionType);
         device.MetricsUpdatedUtc = now;
 
         var active = await _db.DeviceWarnings
@@ -99,6 +100,10 @@ public sealed class DeviceMetricsService
             var settings = await _db.FamilySettings.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.FamilyId == device.FamilyId, ct);
             if (settings is null || !settings.AlertOnDeviceWarnings) return;
+            // Job 42 already alerts on low battery with the place name when location is on
+            // for an Android phone. One alert only: the location one wins there.
+            if (warning.Kind == DeviceWarningKind.Battery && device.Platform == DevicePlatform.Android
+                && await IsLocationOnAsync(device.Id, ct)) return;
             var value = Math.Round(warning.ExtremeValue).ToString(System.Globalization.CultureInfo.InvariantCulture);
             await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "device-warning",
                 new AlertContent("Alert.DeviceWarning.Title", "Alert.DeviceWarning.Detail",
@@ -109,6 +114,26 @@ public sealed class DeviceMetricsService
         {
             _logger.LogWarning(ex, "Device-warning alert failed for {DeviceId}", device.Id);
         }
+    }
+
+    private async Task<bool> IsLocationOnAsync(Guid deviceId, CancellationToken ct)
+    {
+        var setting = await _db.DeviceLocationSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.DeviceId == deviceId, ct);
+        if (setting is null || !setting.Enabled) return false;
+        return setting.PermissionState is not ("denied" or "unknown");
+    }
+
+    public static string? NormalizeConnectionType(string? value)
+    {
+        var normalized = value?.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "wifi" or "wi-fi" => "wifi",
+            "mobile" => "mobile",
+            "none" => "none",
+            _ => null
+        };
     }
 
     /// <summary>Peak means the worst sample: highest for CPU/RAM/disk use, lowest for battery/disk free.</summary>

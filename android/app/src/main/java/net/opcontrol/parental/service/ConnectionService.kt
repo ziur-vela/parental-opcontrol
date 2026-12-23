@@ -44,6 +44,7 @@ import net.opcontrol.parental.core.LocationSamplingPolicy
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockEngineTimeKind
 import net.opcontrol.parental.core.LockTimerPolicy
+import net.opcontrol.parental.core.MetricsPolicy
 import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.core.WatchdogAction
 import net.opcontrol.parental.storage.AppRepository
@@ -64,6 +65,7 @@ import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.sync.LocationReporter
 import net.opcontrol.parental.sync.LocationTracker
+import net.opcontrol.parental.sync.MetricsReporter
 import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
 import net.opcontrol.parental.ui.MessageTexts
@@ -90,6 +92,8 @@ class ConnectionService : Service() {
     private var lastLocationServiceAttempt: Instant = Instant.EPOCH
     private var locationTracker: LocationTracker? = null
     private var lastUpdateCheck: Instant = Instant.EPOCH
+    @Volatile private var metricsFastMode: Boolean = false
+    @Volatile private var lastMetricsSentMs: Long = 0L
     private var packageReceiverRegistered = false
     private var networkCallbackRegistered = false
     private var lastNotificationSignature: String? = null
@@ -572,6 +576,9 @@ class ConnectionService : Service() {
                 }
             }
         }, UpdateInfoDto::class.java)
+        hub.on(DeviceHubMethods.MetricsModeChanged, { fast: java.lang.Boolean? ->
+            metricsFastMode = fast == true
+        }, java.lang.Boolean::class.java)
         hub.onClosed { Log.i(TAG, "Hub connection closed") }
         activeHub = hub
 
@@ -586,6 +593,11 @@ class ConnectionService : Service() {
             AppRepository.setConnection(ConnectionState.ONLINE, now)
             Log.i(TAG, "Connected to hub as device ${enrollment.deviceId}")
             DeviceSyncManager.kick()
+            try {
+                maybeReportMetrics(hub)
+            } catch (ex: Exception) {
+                Log.w(TAG, "Initial metrics report failed", ex)
+            }
             try {
                 UpdateManager.onConnected(applicationContext)
             } catch (ex: Exception) {
@@ -617,6 +629,12 @@ class ConnectionService : Service() {
                         val beat = Instant.now()
                         watchdog.onHeartbeatSuccess(beat)
                         AppRepository.setConnection(ConnectionState.ONLINE, beat)
+                        try {
+                            maybeReportMetrics(hub)
+                        } catch (ex: Exception) {
+                            if (ex is CancellationException) throw ex
+                            Log.w(TAG, "Metrics report failed", ex)
+                        }
                     } catch (ex: Exception) {
                         if (ex is CancellationException) throw ex
                         Log.w(TAG, "Heartbeat failed or timed out", ex)
@@ -654,6 +672,23 @@ class ConnectionService : Service() {
             hub.close()
         } catch (_: Exception) {
         }
+    }
+
+    private suspend fun maybeReportMetrics(hub: HubConnection) {
+        if (hub.connectionState != HubConnectionState.CONNECTED) return
+        val nowMs = System.currentTimeMillis()
+        val interactive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        if (!MetricsPolicy.isDue(nowMs, lastMetricsSentMs, metricsFastMode, interactive)) return
+        val metrics = try {
+            MetricsReporter.collect(applicationContext)
+        } catch (ex: Exception) {
+            Log.w(TAG, "Metrics collector failed", ex)
+            return
+        }
+        hub.invoke(DeviceHubMethods.ReportMetrics, metrics)
+            .timeout(10, TimeUnit.SECONDS)
+            .blockingAwait()
+        lastMetricsSentMs = nowMs
     }
 
     private suspend fun handleLocationCommand(command: LocationCommandDto) {

@@ -912,6 +912,10 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("MetricsConnectionType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<int?>("MetricsCpuPercent")
                         .HasColumnType("integer");
 

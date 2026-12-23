@@ -2037,4 +2037,8 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="ServerAdmin.CategoryLastSuccess" xml:space="preserve"><value>Last successful refresh: {0}</value></data>
   <data name="ServerAdmin.CategoryLastAttempt" xml:space="preserve"><value>Last attempt: {0}</value></data>
   <data name="ServerAdmin.CategoryLastFailure" xml:space="preserve"><value>Last failure ({0}): {1}</value></data>
+  <data name="Devices.ConnectionWifi" xml:space="preserve"><value>Wi-Fi</value></data>
+  <data name="Devices.ConnectionMobile" xml:space="preserve"><value>Mobile data</value></data>
+  <data name="Devices.ConnectionNone" xml:space="preserve"><value>No connection</value></data>
+  <data name="Home.DeviceMetrics" xml:space="preserve"><value>RAM {0}% · Free {1}% · Battery {2}</value></data>
 </root>
