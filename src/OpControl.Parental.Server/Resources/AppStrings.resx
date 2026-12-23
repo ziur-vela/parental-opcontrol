@@ -1864,4 +1864,17 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Luna.Staging.Profile" xml:space="preserve"><value>[staging] Simulated learner profile.</value></data>
   <data name="Luna.Error.StagingUnavailable" xml:space="preserve"><value>The staging provider is not enabled on this server.</value></data>
   <data name="Luna.Setup.TestPassedSimulated" xml:space="preserve"><value>Test passed. This is the simulated staging provider; no external AI calls are made.</value></data>
+  <data name="QuickChat.Subtitle" xml:space="preserve"><value>Quick chat</value></data>
+  <data name="QuickChat.OpenFullPage" xml:space="preserve"><value>Open full page</value></data>
+  <data name="QuickChat.Close" xml:space="preserve"><value>Close chat</value></data>
+  <data name="QuickChat.Children" xml:space="preserve"><value>Children</value></data>
+  <data name="QuickChat.MoreTime.Card" xml:space="preserve"><value>{0} asked for more time</value></data>
+  <data name="QuickChat.MoreTime.Device" xml:space="preserve"><value>from {0}</value></data>
+  <data name="QuickChat.MoreTime.AllDevices" xml:space="preserve"><value>all devices</value></data>
+  <data name="QuickChat.MoreTime.NotNow" xml:space="preserve"><value>Not now</value></data>
+  <data name="QuickChat.MoreTime.Gave" xml:space="preserve"><value>Gave +{0} min on {1}</value></data>
+  <data name="QuickChat.Message.MoreTime" xml:space="preserve"><value>I gave you {0} more minutes.</value></data>
+  <data name="QuickChat.Message.NotNow" xml:space="preserve"><value>Not right now.</value></data>
+  <data name="Error.MoreTimeAlreadyAnswered" xml:space="preserve"><value>This request was already answered or has expired.</value></data>
+  <data name="Activity.Option.DashboardBonusDevice" xml:space="preserve"><value>More time from chat</value></data>
 </root>

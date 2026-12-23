@@ -209,3 +209,75 @@ window.ocpVisitsScrollSet = function (value) {
     setInterval(tick, 15000);
     document.addEventListener('DOMContentLoaded', tick);
 })();
+
+// Job 41: dashboard quick chat panel bridge, drafts and focus return.
+(function () {
+    var state = { ref: null, key: null, openHandler: null, visibilityHandler: null, focusReturn: null };
+
+    function rememberFocus() {
+        if (state.focusReturn) return;
+        var active = document.activeElement;
+        state.focusReturn = active && active !== document.body ? active : null;
+    }
+
+    window.ocpQuickChatOpen = function (childId) {
+        document.dispatchEvent(new CustomEvent('ocp-quickchat-open', { detail: { childId: childId || null } }));
+    };
+
+    window.ocpQuickChatRememberFocus = rememberFocus;
+
+    window.ocpQuickChatRestoreFocus = function () {
+        var target = state.focusReturn;
+        state.focusReturn = null;
+        if (target && typeof target.focus === 'function' && document.contains(target)) target.focus();
+    };
+
+    window.ocpQuickChatIsVisible = function () {
+        return document.visibilityState !== 'hidden';
+    };
+
+    window.ocpQuickChatGetLastChild = function (familyId) {
+        try { return localStorage.getItem('ocp-quickchat-last-' + familyId) || ''; } catch (e) { return ''; }
+    };
+
+    window.ocpQuickChatSetLastChild = function (familyId, childId) {
+        try { localStorage.setItem('ocp-quickchat-last-' + familyId, childId || ''); } catch (e) { }
+    };
+
+    window.ocpQuickChatSubscribe = function (dotNetRef, key) {
+        window.ocpQuickChatUnsubscribe();
+        state.ref = dotNetRef;
+        state.key = key;
+        state.openHandler = function (event) {
+            rememberFocus();
+            var childId = event && event.detail ? event.detail.childId : null;
+            try { dotNetRef.invokeMethodAsync('OpenForChild', childId); } catch (e) { }
+        };
+        state.visibilityHandler = function () {
+            try { dotNetRef.invokeMethodAsync('OnVisibilityChanged', document.visibilityState !== 'hidden'); } catch (e) { }
+        };
+        document.addEventListener('ocp-quickchat-open', state.openHandler);
+        document.addEventListener('visibilitychange', state.visibilityHandler);
+    };
+
+    window.ocpQuickChatUnsubscribe = function (key) {
+        if (!state.key) return;
+        if (key !== undefined && key !== null && key !== state.key) return;
+        if (state.openHandler) document.removeEventListener('ocp-quickchat-open', state.openHandler);
+        if (state.visibilityHandler) document.removeEventListener('visibilitychange', state.visibilityHandler);
+        state.ref = null;
+        state.key = null;
+        state.openHandler = null;
+        state.visibilityHandler = null;
+    };
+
+    window.ocpDraftGet = function (key) {
+        try { return sessionStorage.getItem('ocp-draft-' + key) || ''; } catch (e) { return ''; }
+    };
+    window.ocpDraftSet = function (key, value) {
+        try { sessionStorage.setItem('ocp-draft-' + key, value || ''); } catch (e) { }
+    };
+    window.ocpDraftClear = function (key) {
+        try { sessionStorage.removeItem('ocp-draft-' + key); } catch (e) { }
+    };
+})();

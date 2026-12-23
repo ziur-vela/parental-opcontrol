@@ -408,6 +408,64 @@ public sealed class LockService
         return dto;
     }
 
+    public async Task<LockStateDto> ApplyDashboardDeviceBonusAsync(Device device, Guid? parentId, int minutes, CancellationToken ct = default)
+    {
+        var bonusMinutes = Math.Clamp(minutes, 1, 1440);
+        var state = await EnsureLockStateAsync(device.FamilyId, device.ChildId, ct);
+        var now = DateTime.UtcNow;
+        var schedules = await LoadScheduleDtosAsync(device.FamilyId, device.ChildId, ct);
+        var zone = await DeviceZoneAsync(device, ct);
+        var daily = await _usage.BuildDailyLimitAsync(device.FamilyId, device.ChildId, zone, now, ct);
+        var lockActive = IsDeviceLockActive(device, now);
+
+        if (lockActive)
+        {
+            var from = device.DeviceLockSuspendedUntilUtc is { } suspendedUntil && suspendedUntil > now
+                ? suspendedUntil
+                : now;
+            device.DeviceLockSuspendedUntilUtc = from.AddMinutes(bonusMinutes);
+        }
+        else
+        {
+            var baseStart = device.PinBonusStartUtc;
+            var baseEnd = device.PinBonusUntilUtc;
+            if (state.BonusUntilUtc is { } childEnd && (baseEnd is null || childEnd > baseEnd))
+            {
+                baseStart = null;
+                baseEnd = childEnd;
+            }
+            var (bonusStart, bonusEnd) = LockEngine.ExtendBonus(baseStart, baseEnd, now, bonusMinutes);
+            device.PinUnlockStartUtc = null;
+            device.PinUnlockUntilUtc = null;
+            device.PinBonusStartUtc = bonusStart;
+            device.PinBonusUntilUtc = bonusEnd;
+            device.PinBonusMinutes = bonusMinutes;
+        }
+
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = device.FamilyId,
+            ChildId = device.ChildId,
+            DeviceId = device.Id,
+            CreatedByParentId = parentId,
+            Option = "dashboard-bonus-device",
+            Minutes = bonusMinutes,
+            CreatedUtc = now,
+            Detail = lockActive
+                ? $"device-lock-suspended|{device.Name}|{bonusMinutes}"
+                : $"device-bonus|{device.Name}|{bonusMinutes}"
+        });
+        await _db.SaveChangesAsync(ct);
+
+        var dto = BuildDto(state, schedules, zone, now, daily);
+        _events.PublishLockState(dto);
+        await PublishDeviceStateAsync(device.FamilyId, device.ChildId, ct);
+        if (lockActive) _events.PublishDeviceLockChanged(device.ChildId);
+        _logger.LogInformation("Dashboard bonus {Minutes} min applied only to device {DeviceId} for child {ChildId}",
+            bonusMinutes, device.Id, device.ChildId);
+        return dto;
+    }
+
     public async Task<DeviceStateDto> LockDeviceAsync(Guid familyId, Guid deviceId, Guid? parentId, int? minutes, DateTime? untilUtc, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;

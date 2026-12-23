@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\ai-category.json" LogicalName="ai-category.json" />
+    <EmbeddedResource Include="..\OpControl.Parental.Localization\en.json" LogicalName="OpControl.Parental.Server.QuickReply.en.json" />
+    <EmbeddedResource Include="..\OpControl.Parental.Localization\es-MX.json" LogicalName="OpControl.Parental.Server.QuickReply.es-MX.json" />
   </ItemGroup>
 
   <!-- The dashboard About credits are generated from the real dependency graph:

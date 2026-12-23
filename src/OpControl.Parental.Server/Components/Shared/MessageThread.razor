@@ -1,0 +1,151 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Services
+@inject IStringLocalizer<AppStrings> L
+@inject IJSRuntime JS
+
+@if (Messages.Count == 0)
+{
+    <p class="muted">@L["Messages.Empty"]</p>
+}
+else
+{
+    var days = DayGroups;
+    <div class="message-thread-wrap">
+        <div id="@ThreadId" class="message-thread" role="log" aria-live="polite" data-token="@ScrollToken">
+            @foreach (var day in days)
+            {
+                <div id="@(DayIdPrefix + day.Id)" class="msg-day-group">
+                    <div class="msg-day-label"><span>@day.Label</span></div>
+                    @foreach (var message in day.Messages)
+                    {
+                        var fromChild = message.Direction == MessageDirection.ChildToParent;
+                        <div class="msg-row @(fromChild ? "from-child" : "from-parent")">
+                            <div class="msg-bubble">
+                                <div class="msg-head">
+                                    <span class="msg-sender">@message.SenderName</span>
+                                    <span class="msg-time">@FormatTime(message.CreatedUtc)</span>
+                                    <details class="msg-status-details">
+                                        <summary class="msg-status @StatusClass(MessageStatusRules.ForDisplay(message))"
+                                                 title="@string.Join(" · ", StatusDetails(message))"
+                                                 aria-label="@StatusLabel(MessageStatusRules.ForDisplay(message))">
+                                            @MessageStatusRules.Icon(MessageStatusRules.ForDisplay(message))
+                                        </summary>
+                                        <div class="msg-status-pop">
+                                            @foreach (var line in StatusDetails(message))
+                                            {
+                                                <div>@line</div>
+                                            }
+                                        </div>
+                                    </details>
+                                    @if (message.Direction == MessageDirection.ParentToChild && message.AcknowledgedUtc is not null)
+                                    {
+                                        <span class="state-pill ack-pill">@L["Messages.Status.Ack"]</span>
+                                    }
+                                    @if (OnDelete.HasDelegate)
+                                    {
+                                        <button type="button" class="msg-delete" title="@L["Messages.Delete"]"
+                                                aria-label="@L["Messages.Delete"]" @onclick="() => OnDelete.InvokeAsync(message)">
+                                            ×
+                                        </button>
+                                    }
+                                </div>
+                                <div class="msg-text">@((MarkupString)MathText.ToHtml(message.Text))</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        <button type="button" id="@NewMessageButtonId" class="msg-new-message" @onclick="ScrollToNewestAsync">
+            @L["Messages.NewMessage"] <span aria-hidden="true">↓</span>
+        </button>
+    </div>
+}
+
+@code {
+    private sealed record MessageDay(DateOnly Date, string Id, string Label, List<ChildMessageDto> Messages);
+
+    [Parameter, EditorRequired] public IReadOnlyList<ChildMessageDto> Messages { get; set; } = [];
+    [Parameter] public string TimeZoneId { get; set; } = "UTC";
+    [Parameter] public string ThreadId { get; set; } = "message-thread";
+    [Parameter] public string DayIdPrefix { get; set; } = "";
+    [Parameter] public string NewMessageButtonId { get; set; } = "msg-new-message";
+    [Parameter] public EventCallback<ChildMessageDto> OnDelete { get; set; }
+
+    private List<MessageDay> DayGroups
+    {
+        get
+        {
+            var tz = TimeZoneResolver.Resolve(TimeZoneId);
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz));
+            return MessageDayGrouping.Group(Messages, message => message.CreatedUtc, tz, today, DayLabel)
+                .Select(group => new MessageDay(group.Date, group.Id, group.Label, group.Items.ToList()))
+                .ToList();
+        }
+    }
+
+    private string DayLabel(DateOnly date, DateOnly today) =>
+        MessageDayGrouping.Label(date, today, L["Messages.Today"], L["Messages.Yesterday"],
+            System.Globalization.CultureInfo.CurrentCulture);
+
+    private string ScrollToken => Messages.Count == 0
+        ? "0"
+        : Messages.Count + ":" + Messages[^1].Id;
+
+    private async Task ScrollToNewestAsync()
+    {
+        try { await JS.InvokeVoidAsync("ocpMessages.scrollToBottom", ThreadId, NewMessageButtonId); }
+        catch { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Messages.Count == 0) return;
+        try { await JS.InvokeVoidAsync("ocpMessages.afterRender", ThreadId, NewMessageButtonId, ScrollToken); }
+        catch { }
+    }
+
+    private string FormatTime(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneResolver.Resolve(TimeZoneId))
+            .ToString("d MMM, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+
+    private string StatusLabel(MessageUiStatus status) => L[MessageStatusRules.LabelKey(status)];
+
+    private static string StatusClass(MessageUiStatus status) => status switch
+    {
+        MessageUiStatus.Pending => "pending",
+        MessageUiStatus.Failed => "failed",
+        MessageUiStatus.Delivered => "delivered",
+        MessageUiStatus.Read => "read",
+        _ => "sent"
+    };
+
+    private IEnumerable<string> StatusDetails(ChildMessageDto message)
+    {
+        yield return L["Messages.StatusAt", L["Messages.Status.Sent"], FormatTime(message.CreatedUtc)];
+        if (message.Direction == MessageDirection.ParentToChild)
+        {
+            if (message.DeliveredUtc is { } delivered)
+                yield return L["Messages.StatusAt", L["Messages.Status.Delivered"], FormatTime(delivered)]
+                    + (string.IsNullOrWhiteSpace(message.DeliveredBy) ? "" : L["Messages.By", message.DeliveredBy]);
+            if (message.SeenUtc is { } seen)
+                yield return L["Messages.StatusAt", L["Messages.Status.Read"], FormatTime(seen)]
+                    + (string.IsNullOrWhiteSpace(message.SeenBy) ? "" : L["Messages.By", message.SeenBy]);
+            if (message.AcknowledgedUtc is { } ack)
+                yield return L["Messages.StatusAt", L["Messages.Status.Ack"], FormatTime(ack)]
+                    + (string.IsNullOrWhiteSpace(message.AcknowledgedBy) ? "" : L["Messages.By", message.AcknowledgedBy]);
+        }
+        else
+        {
+            if (message.DeliveredUtc is { } delivered)
+                yield return L["Messages.StatusAt", L["Messages.Status.Delivered"], FormatTime(delivered)]
+                    + (string.IsNullOrWhiteSpace(message.ParentDeliveredBy) ? "" : L["Messages.By", message.ParentDeliveredBy]);
+            if (message.ParentReadUtc is { } read)
+                yield return L["Messages.StatusAt", L["Messages.Status.Read"], FormatTime(read)]
+                    + (string.IsNullOrWhiteSpace(message.ParentReadBy) ? "" : L["Messages.By", message.ParentReadBy]);
+        }
+    }
+}

@@ -70,61 +70,9 @@ else
                         <button type="button" class="btn btn-danger" @onclick="ClearThreadAsync">@L["Messages.ClearThread"]</button>
                     }
                 </div>
-                @if (_messages.Count == 0)
-                {
-                    <p class="muted">@L["Messages.Empty"]</p>
-                }
-                else
-                {
-                    var days = DayGroups;
-                    <div class="message-thread-wrap">
-                        <div id="message-thread" class="message-thread" aria-live="polite" data-token="@ScrollToken">
-                            @foreach (var day in days)
-                            {
-                                <div id="@day.Id" class="msg-day-group">
-                                    <div class="msg-day-label"><span>@day.Label</span></div>
-                                    @foreach (var message in day.Messages)
-                                    {
-                                        var fromChild = message.Direction == MessageDirection.ChildToParent;
-                                        <div class="msg-row @(fromChild ? "from-child" : "from-parent")">
-                                            <div class="msg-bubble">
-                                                <div class="msg-head">
-                                                    <span class="msg-sender">@message.SenderName</span>
-                                                    <span class="msg-time">@FormatTime(message.CreatedUtc)</span>
-                                                    <details class="msg-status-details">
-                                                        <summary class="msg-status @StatusClass(MessageStatusRules.ForDisplay(message))"
-                                                                 title="@string.Join(" · ", StatusDetails(message))"
-                                                                 aria-label="@StatusLabel(MessageStatusRules.ForDisplay(message))">
-                                                            @MessageStatusRules.Icon(MessageStatusRules.ForDisplay(message))
-                                                        </summary>
-                                                        <div class="msg-status-pop">
-                                                            @foreach (var line in StatusDetails(message))
-                                                            {
-                                                                <div>@line</div>
-                                                            }
-                                                        </div>
-                                                    </details>
-                                                    @if (message.Direction == MessageDirection.ParentToChild && message.AcknowledgedUtc is not null)
-                                                    {
-                                                        <span class="state-pill ack-pill">@L["Messages.Status.Ack"]</span>
-                                                    }
-                                                    <button type="button" class="msg-delete" title="@L["Messages.Delete"]"
-                                                            aria-label="@L["Messages.Delete"]" @onclick="() => DeleteAsync(message)">
-                                                        ×
-                                                    </button>
-                                                </div>
-                                                <div class="msg-text">@((MarkupString)MathText.ToHtml(message.Text))</div>
-                                            </div>
-                                        </div>
-                                    }
-                                </div>
-                            }
-                        </div>
-                        <button type="button" id="msg-new-message" class="msg-new-message" @onclick="ScrollToNewestAsync">
-                            @L["Messages.NewMessage"] <span aria-hidden="true">↓</span>
-                        </button>
-                    </div>
-                }
+                <MessageThread Messages="_messages" TimeZoneId="_timeZoneId"
+                               ThreadId="message-thread" NewMessageButtonId="msg-new-message"
+                               OnDelete="DeleteAsync" />
                 @* Composer docked under the thread, always in view *@
                 <div class="mx-dock">
                     @if (_devices.Count > 0)
@@ -199,23 +147,10 @@ else
         MessageDayGrouping.Label(date, today, L["Messages.Today"], L["Messages.Yesterday"],
             System.Globalization.CultureInfo.CurrentCulture);
 
-    private string ScrollToken => _messages.Count == 0
-        ? "0"
-        : _messages.Count + ":" + _messages[^1].Id;
-
     private async Task ScrollToSelectedDayAsync()
     {
         if (!string.IsNullOrWhiteSpace(_selectedDay))
             await JS.InvokeVoidAsync("ocpMessages.scrollToDay", _selectedDay);
-    }
-
-    private async Task ScrollToNewestAsync() =>
-        await JS.InvokeVoidAsync("ocpMessages.scrollToBottom", "message-thread", "msg-new-message");
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_childId == Guid.Empty || _messages.Count == 0) return;
-        await JS.InvokeVoidAsync("ocpMessages.afterRender", "message-thread", "msg-new-message", ScrollToken);
     }
 
     private Guid? TargetDevice => Guid.TryParse(_targetDeviceId, out var id) ? id : null;
@@ -298,48 +233,7 @@ else
         }
     }
 
-    private string FormatTime(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneResolver.Resolve(_timeZoneId))
-            .ToString("d MMM, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
-
     private bool _suppressMessageEvents;
-
-    private string StatusLabel(MessageUiStatus status) => L[MessageStatusRules.LabelKey(status)];
-
-    private static string StatusClass(MessageUiStatus status) => status switch
-    {
-        MessageUiStatus.Pending => "pending",
-        MessageUiStatus.Failed => "failed",
-        MessageUiStatus.Delivered => "delivered",
-        MessageUiStatus.Read => "read",
-        _ => "sent"
-    };
-
-    private IEnumerable<string> StatusDetails(ChildMessageDto message)
-    {
-        yield return L["Messages.StatusAt", L["Messages.Status.Sent"], FormatTime(message.CreatedUtc)];
-        if (message.Direction == MessageDirection.ParentToChild)
-        {
-            if (message.DeliveredUtc is { } delivered)
-                yield return L["Messages.StatusAt", L["Messages.Status.Delivered"], FormatTime(delivered)]
-                    + (string.IsNullOrWhiteSpace(message.DeliveredBy) ? "" : L["Messages.By", message.DeliveredBy]);
-            if (message.SeenUtc is { } seen)
-                yield return L["Messages.StatusAt", L["Messages.Status.Read"], FormatTime(seen)]
-                    + (string.IsNullOrWhiteSpace(message.SeenBy) ? "" : L["Messages.By", message.SeenBy]);
-            if (message.AcknowledgedUtc is { } ack)
-                yield return L["Messages.StatusAt", L["Messages.Status.Ack"], FormatTime(ack)]
-                    + (string.IsNullOrWhiteSpace(message.AcknowledgedBy) ? "" : L["Messages.By", message.AcknowledgedBy]);
-        }
-        else
-        {
-            if (message.DeliveredUtc is { } delivered)
-                yield return L["Messages.StatusAt", L["Messages.Status.Delivered"], FormatTime(delivered)]
-                    + (string.IsNullOrWhiteSpace(message.ParentDeliveredBy) ? "" : L["Messages.By", message.ParentDeliveredBy]);
-            if (message.ParentReadUtc is { } read)
-                yield return L["Messages.StatusAt", L["Messages.Status.Read"], FormatTime(read)]
-                    + (string.IsNullOrWhiteSpace(message.ParentReadBy) ? "" : L["Messages.By", message.ParentReadBy]);
-        }
-    }
 
     private async Task DeleteAsync(ChildMessageDto message)
     {
