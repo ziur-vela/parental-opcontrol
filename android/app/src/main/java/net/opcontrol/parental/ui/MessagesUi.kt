@@ -17,11 +17,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -41,7 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -106,7 +112,8 @@ fun MessageThreadList(
     outbox: List<MessageOutboxItem>,
     onRetry: (String) -> Unit,
     onAck: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lockedStyle: Boolean = false
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -118,7 +125,7 @@ fun MessageThreadList(
         if (rows.isEmpty()) {
             Text(
                 text = stringResourceCompat(R.string.kid_no_messages),
-                color = palette.muted.lunaColor(),
+                color = if (lockedStyle) Color(0xFFA9D8C9) else palette.muted.lunaColor(),
                 fontFamily = LunaBodyFont,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(vertical = 8.dp)
@@ -132,10 +139,10 @@ fun MessageThreadList(
             if (day != null && day != lastDay) {
                 Text(
                     text = dayLabel(context, locale, day),
-                    color = palette.muted.lunaColor(),
+                    color = if (lockedStyle) Color(0xFFA9D8C9) else palette.muted.lunaColor(),
                     fontFamily = LunaBodyFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.5.sp,
+                    fontSize = if (lockedStyle) 12.sp else 10.5.sp,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -146,7 +153,8 @@ fun MessageThreadList(
                 row = row,
                 timeFormat = timeFormat,
                 onRetry = onRetry,
-                onAck = onAck
+                onAck = onAck,
+                lockedStyle = lockedStyle
             )
         }
     }
@@ -158,78 +166,113 @@ private fun MessageBubbleRow(
     row: MessageTimelineRow,
     timeFormat: java.text.DateFormat,
     onRetry: (String) -> Unit,
-    onAck: (String) -> Unit
+    onAck: (String) -> Unit,
+    lockedStyle: Boolean = false
 ) {
     val context = LocalContext.current
     val own = row.own
+    val muted = if (lockedStyle) Color(0xFFA9D8C9) else palette.muted.lunaColor()
+    val ink = if (lockedStyle) Color(0xFF0C2527) else palette.text.lunaColor()
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .align(if (own) Alignment.CenterEnd else Alignment.CenterStart)
-                .fillMaxWidth(0.88f),
+                .fillMaxWidth(if (lockedStyle) 0.82f else 0.88f),
             horizontalAlignment = if (own) Alignment.End else Alignment.Start
         ) {
-            Text(
-                text = if (own) stringResourceCompat(R.string.msg_sent_by_you)
-                else row.senderName?.takeIf { it.isNotBlank() }
-                    ?: stringResourceCompat(R.string.msg_your_parents),
-                color = palette.muted.lunaColor(),
-                fontFamily = LunaBodyFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.5.sp
-            )
-            Spacer(Modifier.height(2.dp))
-            val bubbleBg = if (own) palette.childBubble else palette.surface2
-            val bubbleBorder = if (own) palette.childBubbleBorder else palette.surface2
+            if (!lockedStyle) {
+                Text(
+                    text = if (own) stringResourceCompat(R.string.msg_sent_by_you)
+                    else row.senderName?.takeIf { it.isNotBlank() }
+                        ?: stringResourceCompat(R.string.msg_your_parents),
+                    color = muted,
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+            val bubbleBg = if (lockedStyle) {
+                if (own) Color(0xFF7EE8C4) else Color(0xFFF4EAD6)
+            } else {
+                (if (own) palette.childBubble else palette.surface2).lunaColor()
+            }
+            val bubbleBorder = if (lockedStyle) bubbleBg
+            else (if (own) palette.childBubbleBorder else palette.surface2).lunaColor()
+            val shape = if (lockedStyle) {
+                RoundedCornerShape(
+                    topStart = 18.dp, topEnd = 18.dp,
+                    bottomEnd = if (own) 4.dp else 18.dp,
+                    bottomStart = if (own) 18.dp else 4.dp
+                )
+            } else {
+                RoundedCornerShape(14.dp, 14.dp, if (own) 4.dp else 14.dp, 14.dp)
+            }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp, 14.dp, if (own) 4.dp else 14.dp, 14.dp))
-                    .background(bubbleBg.lunaColor())
-                    .border(1.dp, bubbleBorder.lunaColor(), RoundedCornerShape(14.dp, 14.dp, if (own) 4.dp else 14.dp, 14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(shape)
+                    .background(bubbleBg)
+                    .border(1.dp, bubbleBorder, shape)
+                    .padding(horizontal = if (lockedStyle) 13.dp else 12.dp, vertical = if (lockedStyle) 9.dp else 8.dp)
             ) {
                 val text = if (row.message != null) MessageTexts.body(context, row.message)
                 else MessageTexts.bodyText(context, row.text, row.preset)
                 Text(
                     text = text,
-                    color = palette.text.lunaColor(),
+                    color = ink,
                     fontFamily = LunaBodyFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontSize = if (lockedStyle) 15.sp else 13.sp
                 )
             }
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(if (lockedStyle) 4.dp else 3.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 val instant = TimeUtils.parseServerInstant(row.createdUtc)
-                if (instant != null) {
+                val timeText = instant?.let { timeFormat.format(Date.from(it)) } ?: ""
+                if (lockedStyle && !own) {
+                    val sender = row.senderName?.takeIf { it.isNotBlank() }
+                        ?: stringResourceCompat(R.string.msg_your_parents)
                     Text(
-                        text = timeFormat.format(Date.from(instant)),
-                        color = palette.muted.lunaColor(),
+                        text = if (timeText.isNotEmpty()) "$sender · $timeText" else sender,
+                        color = muted,
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                } else if (!lockedStyle && timeText.isNotEmpty()) {
+                    Text(
+                        text = timeText,
+                        color = muted,
                         fontFamily = LunaBodyFont,
                         fontSize = 9.5.sp
                     )
                 }
                 if (own) {
-                    val statusColor = when (row.status) {
-                        MessageUiStatus.FAILED -> palette.danger
-                        MessageUiStatus.PENDING -> palette.muted
-                        else -> palette.success
+                    val statusColor = when {
+                        row.status == MessageUiStatus.FAILED -> if (lockedStyle) Color(0xFFFF8A8A) else palette.danger.lunaColor()
+                        row.status == MessageUiStatus.PENDING -> muted
+                        lockedStyle -> muted
+                        else -> palette.success.lunaColor()
                     }
+                    val statusText = "${MessageRules.icon(row.status)} ${stringResourceCompat(MessageTexts.statusLabelRes(row.status))}"
+                    val ownMeta = if (lockedStyle) {
+                        if (timeText.isNotEmpty()) "$timeText · $statusText" else statusText
+                    } else statusText
                     Text(
-                        text = "${MessageRules.icon(row.status)} ${stringResourceCompat(MessageTexts.statusLabelRes(row.status))}",
-                        color = statusColor.lunaColor(),
+                        text = ownMeta,
+                        color = statusColor,
                         fontFamily = LunaBodyFont,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp
+                        fontSize = if (lockedStyle) 12.sp else 9.5.sp
                     )
                     if (row.status == MessageUiStatus.FAILED && row.outbox != null) {
                         TextButton(onClick = { onRetry(row.outbox.clientMessageId) }) {
                             Text(
                                 text = stringResourceCompat(R.string.msg_retry),
-                                color = palette.accent.lunaColor(),
+                                color = if (lockedStyle) Color(0xFF7EE8C4) else palette.accent.lunaColor(),
                                 fontFamily = LunaBodyFont,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp
@@ -241,11 +284,11 @@ private fun MessageBubbleRow(
                         onClick = { onAck(row.message.id) },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.accent.lunaColor(),
-                            contentColor = palette.accentInk.lunaColor()
+                            containerColor = if (lockedStyle) Color(0xFF0D2326) else palette.accent.lunaColor(),
+                            contentColor = if (lockedStyle) Color(0xFFE6F7EF) else palette.accentInk.lunaColor()
                         ),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(26.dp)
+                        modifier = Modifier.height(30.dp)
                     ) {
                         Text(
                             text = stringResourceCompat(R.string.msg_got_it),
@@ -265,12 +308,14 @@ private fun MessageBubbleRow(
 fun MessageComposer(
     palette: LunaPalette,
     modifier: Modifier = Modifier,
-    onFeedbackChanged: ((String?) -> Unit)? = null
+    onFeedbackChanged: ((String?) -> Unit)? = null,
+    initialText: String? = null,
+    lockedStyle: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val outbox by MessageRepository.outbox.collectAsState()
     val thread by MessageRepository.thread.collectAsState()
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable(initialText) { mutableStateOf(initialText.orEmpty()) }
     var sending by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<SendFeedback?>(null) }
     var queuedClientMessageId by remember { mutableStateOf<String?>(null) }
@@ -307,18 +352,23 @@ fun MessageComposer(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(palette.surface.lunaColor())
-                        .border(1.dp, palette.surface2.lunaColor(), RoundedCornerShape(50))
+                        .background(if (lockedStyle) Color.Transparent else palette.surface.lunaColor())
+                        .border(
+                            if (lockedStyle) 2.dp else 1.dp,
+                            if (lockedStyle) Color(0xFF7EE8C4) else palette.surface2.lunaColor(),
+                            RoundedCornerShape(50)
+                        )
                         .clickable(enabled = !sending) { input = text }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = if (lockedStyle) 13.dp else 12.dp, vertical = if (lockedStyle) 9.dp else 7.dp)
                 ) {
                     Text(
                         text = text,
-                        color = palette.text.lunaColor(),
+                        color = if (lockedStyle) Color(0xFFE6F7EF) else palette.text.lunaColor(),
                         fontFamily = LunaBodyFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.5.sp,
-                        maxLines = 1
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (lockedStyle) 13.sp else 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -334,71 +384,123 @@ fun MessageComposer(
                 placeholder = {
                     Text(
                         text = stringResourceCompat(R.string.msg_placeholder),
-                        color = palette.muted.lunaColor(),
+                        color = if (lockedStyle) Color(0xFFA9D8C9) else palette.muted.lunaColor(),
                         fontFamily = LunaBodyFont,
-                        fontSize = 12.sp
+                        fontSize = if (lockedStyle) 15.sp else 12.sp
                     )
                 },
                 textStyle = androidx.compose.ui.text.TextStyle(
-                    color = palette.text.lunaColor(),
+                    color = if (lockedStyle) Color(0xFFE6F7EF) else palette.text.lunaColor(),
                     fontFamily = LunaBodyFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
+                    fontWeight = if (lockedStyle) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = if (lockedStyle) 15.sp else 13.sp
                 ),
                 maxLines = 4,
                 enabled = !sending,
+                shape = if (lockedStyle) RoundedCornerShape(50) else RoundedCornerShape(4.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = palette.accent.lunaColor(),
-                    unfocusedBorderColor = palette.surface2.lunaColor(),
-                    cursorColor = palette.accent.lunaColor()
+                    focusedBorderColor = if (lockedStyle) Color(0xFF7EE8C4) else palette.accent.lunaColor(),
+                    unfocusedBorderColor = if (lockedStyle) Color(0xFF2F6B63) else palette.surface2.lunaColor(),
+                    focusedContainerColor = if (lockedStyle) Color(0xFF16403F) else Color.Transparent,
+                    unfocusedContainerColor = if (lockedStyle) Color(0xFF16403F) else Color.Transparent,
+                    cursorColor = if (lockedStyle) Color(0xFF7EE8C4) else palette.accent.lunaColor()
                 ),
                 modifier = Modifier.weight(1f)
             )
-            Button(
-                onClick = {
-                    if (sending) return@Button
-                    val text = input.trim()
-                    val validation = MessageRules.validateText(text)
-                    if (validation == MessageSendError.EMPTY_INPUT) {
-                        feedback = SendFeedback.EmptyInput
-                        return@Button
-                    }
-                    if (validation == MessageSendError.TOO_LONG) {
-                        feedback = SendFeedback.TooLong
-                        return@Button
-                    }
-                    sending = true
-                    feedback = null
-                    queuedClientMessageId = null
-                    scope.launch {
-                        val result: MessageSendResult = try {
-                            MessageRepository.send(text)
-                        } catch (_: Exception) {
-                            MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
+            if (lockedStyle) {
+                Button(
+                    onClick = {
+                        if (sending) return@Button
+                        val text = input.trim()
+                        val validation = MessageRules.validateText(text)
+                        if (validation == MessageSendError.EMPTY_INPUT) {
+                            feedback = SendFeedback.EmptyInput
+                            return@Button
                         }
-                        val next = feedbackFor(result)
-                        feedback = next
-                        queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
-                        if (result.ok || result.queued) input = ""
-                        sending = false
-                    }
-                },
-                enabled = !sending,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.success.lunaColor(),
-                    contentColor = Color.White,
-                    disabledContainerColor = palette.surface2.lunaColor(),
-                    disabledContentColor = palette.muted.lunaColor()
-                ),
-                modifier = Modifier.height(54.dp)
-            ) {
-                Text(
-                    text = stringResourceCompat(if (sending) R.string.msg_sending else R.string.msg_send),
-                    fontFamily = LunaDisplayFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+                        if (validation == MessageSendError.TOO_LONG) {
+                            feedback = SendFeedback.TooLong
+                            return@Button
+                        }
+                        sending = true
+                        feedback = null
+                        queuedClientMessageId = null
+                        scope.launch {
+                            val result: MessageSendResult = try {
+                                MessageRepository.send(text)
+                            } catch (_: Exception) {
+                                MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
+                            }
+                            val next = feedbackFor(result)
+                            feedback = next
+                            queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
+                            if (result.ok || result.queued) input = ""
+                            sending = false
+                        }
+                    },
+                    enabled = !sending,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF15803D),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF2F6B63),
+                        disabledContentColor = Color(0xFFA9D8C9)
+                    ),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    androidx.compose.foundation.Image(
+                        painter = painterResource(R.drawable.ic_lock_send),
+                        contentDescription = stringResourceCompat(R.string.msg_send),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (sending) return@Button
+                        val text = input.trim()
+                        val validation = MessageRules.validateText(text)
+                        if (validation == MessageSendError.EMPTY_INPUT) {
+                            feedback = SendFeedback.EmptyInput
+                            return@Button
+                        }
+                        if (validation == MessageSendError.TOO_LONG) {
+                            feedback = SendFeedback.TooLong
+                            return@Button
+                        }
+                        sending = true
+                        feedback = null
+                        queuedClientMessageId = null
+                        scope.launch {
+                            val result: MessageSendResult = try {
+                                MessageRepository.send(text)
+                            } catch (_: Exception) {
+                                MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
+                            }
+                            val next = feedbackFor(result)
+                            feedback = next
+                            queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
+                            if (result.ok || result.queued) input = ""
+                            sending = false
+                        }
+                    },
+                    enabled = !sending,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.success.lunaColor(),
+                        contentColor = Color.White,
+                        disabledContainerColor = palette.surface2.lunaColor(),
+                        disabledContentColor = palette.muted.lunaColor()
+                    ),
+                    modifier = Modifier.height(54.dp)
+                ) {
+                    Text(
+                        text = stringResourceCompat(if (sending) R.string.msg_sending else R.string.msg_send),
+                        fontFamily = LunaDisplayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
         Row(
@@ -418,8 +520,8 @@ fun MessageComposer(
             Text(
                 text = feedbackText,
                 color = if (feedback is SendFeedback.RateLimited || feedback is SendFeedback.Rejected || feedback is SendFeedback.Failed) {
-                    palette.danger.lunaColor()
-                } else palette.muted.lunaColor(),
+                    if (lockedStyle) Color(0xFFFF8A8A) else palette.danger.lunaColor()
+                } else if (lockedStyle) Color(0xFFA9D8C9) else palette.muted.lunaColor(),
                 fontFamily = LunaBodyFont,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 10.5.sp,

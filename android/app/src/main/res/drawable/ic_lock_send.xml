@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Ziur / OpControl IT Solutions -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3,11l18,-8 -8,18 -2,-8z"
+        android:fillColor="#FFFFFF" />
+</vector>

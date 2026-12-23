@@ -13,16 +13,18 @@ import net.opcontrol.parental.ui.LockedChatActivity
 
 object LockedChatLauncher {
     const val PENDING_REQUEST_CODE = 44
+    const val EXTRA_PREFILL = "net.opcontrol.parental.extra.CHAT_PREFILL"
 
-    fun intent(context: Context): Intent =
+    fun intent(context: Context, prefill: String? = null): Intent =
         Intent(context, LockedChatActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             flags = PillLaunch.launchIntentFlags()
+            if (!prefill.isNullOrBlank()) putExtra(EXTRA_PREFILL, prefill)
         }
 
     /** Starts the chat from the accessibility lock overlay (background activity start). */
-    fun openFromOverlay(context: Context) {
-        val launchIntent = intent(context)
+    fun openFromOverlay(context: Context, prefill: String? = null) {
+        val launchIntent = intent(context, prefill)
         try {
             val pending = PendingIntent.getActivity(
                 context,

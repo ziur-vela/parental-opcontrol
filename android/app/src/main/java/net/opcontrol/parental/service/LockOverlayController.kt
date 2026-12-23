@@ -5,6 +5,7 @@ package net.opcontrol.parental.service
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -16,6 +17,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
@@ -23,20 +25,28 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.DurationText
 import net.opcontrol.parental.core.LockEngineReason
 import net.opcontrol.parental.core.LockEngineResult
+import net.opcontrol.parental.core.LockScene
+import net.opcontrol.parental.core.LockSceneResolver
 import net.opcontrol.parental.core.PinHasher
+import net.opcontrol.parental.core.TimeUtils
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.ChildMessageDto
 import net.opcontrol.parental.storage.PinLockoutStore
 import net.opcontrol.parental.ui.AppLanguage
 import net.opcontrol.parental.ui.MessageTexts
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 
 class LockOverlayController(
     private val service: Context,
-    private val onOpenMessages: () -> Unit = {},
+    private val onOpenMessages: (String?) -> Unit = {},
     private val onPreviewShown: (String) -> Unit = {},
     private val onPreviewAck: (String) -> Unit = {},
     private val onPreviewReply: (String) -> Unit = {}
@@ -50,20 +60,35 @@ class LockOverlayController(
     private var error: String? = null
     private var lastPackage: String? = null
     private var lastLanguage: String? = null
+    private var lastConfigKey: String? = null
     private var lockedViews: LockedViews? = null
-    private var unreadMessages = 0
+    private var sceneView: LockSceneView? = null
     private var previewMessage: ChildMessageDto? = null
     private var lastPreviewShownId: String? = null
+    private var unreadMessages = 0
+    private var applyInsetsAction: (() -> Unit)? = null
+    private var insets = Insets(0, 0, 0, 0)
+    private var currentResult: LockEngineResult? = null
 
     private enum class Mode { LOCKED, MESSAGE_PREVIEW, PIN, MENU, BONUS, BONUS_CUSTOM }
 
+    private data class Insets(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
     private data class LockedViews(
-        val title: TextView,
-        val reason: TextView,
-        val hint: TextView,
         val clock: TextView,
-        val messageButton: Button
+        val date: TextView,
+        val title: TextView,
+        val line1: TextView,
+        val line2: TextView,
+        val panel: LinearLayout,
+        val callButton: Button,
+        val secondButton: Button,
+        val secondBadge: TextView,
+        val overrideButton: Button,
+        val scene: LockScene
     )
+
+    private enum class ButtonStyle { PRIMARY, YELLOW, OUTLINE, LIGHT_OUTLINE, LIGHT_FILL }
 
     fun render(
         result: LockEngineResult?,
@@ -78,9 +103,13 @@ class LockOverlayController(
             return
         }
         ensureRoot()
+        currentResult = result
         val language = AppRepository.deviceState.value?.language ?: ""
         val languageChanged = language != lastLanguage
         lastLanguage = language
+        val configKey = configKey()
+        val configChanged = configKey != lastConfigKey
+        lastConfigKey = configKey
         val previousPreviewId = this.previewMessage?.id
         this.previewMessage = previewMessage
         this.unreadMessages = unreadMessages
@@ -93,15 +122,23 @@ class LockOverlayController(
             rebuild(result)
         } else {
             var rebuilt = false
+            if (configChanged) {
+                lockedViews = null
+                sceneView = null
+                rebuild(result)
+                rebuilt = true
+            }
             if (foregroundPackage != lastPackage || forceReattach) {
                 reattach()
                 if (languageChanged) {
                     lockedViews = null
+                    sceneView = null
                     rebuild(result)
                     rebuilt = true
                 }
             } else if (languageChanged) {
                 lockedViews = null
+                sceneView = null
                 rebuild(result)
                 rebuilt = true
             }
@@ -111,13 +148,16 @@ class LockOverlayController(
                 if (mode != target || (target == Mode.MESSAGE_PREVIEW && previewChanged) || (!rebuilt && languageChanged)) {
                     mode = target
                     lockedViews = null
+                    sceneView = null
                     rebuild(result)
                 }
             }
         }
         lastPackage = foregroundPackage
-        if (mode == Mode.LOCKED) {
-            updateLocked(result)
+        when (mode) {
+            Mode.LOCKED -> updateLocked(result)
+            Mode.MESSAGE_PREVIEW -> Unit
+            else -> Unit
         }
     }
 
@@ -135,8 +175,16 @@ class LockOverlayController(
         lastPackage = null
         lastLanguage = null
         lockedViews = null
+        sceneView = null
         previewMessage = null
         lastPreviewShownId = null
+        applyInsetsAction = null
+    }
+
+    private fun configKey(): String {
+        val cfg = service.resources.configuration
+        val locale = if (cfg.locales.size() > 0) cfg.locales.get(0).toString() else ""
+        return "${cfg.orientation}|${cfg.screenWidthDp}|${cfg.screenHeightDp}|${cfg.fontScale}|$locale"
     }
 
     private fun ensureRoot() {
@@ -144,6 +192,35 @@ class LockOverlayController(
         root = FrameLayout(service).apply {
             setBackgroundColor(BG)
             isClickable = true
+            setOnApplyWindowInsetsListener { _, windowInsets ->
+                val next = readInsets(windowInsets)
+                if (next != insets) {
+                    insets = next
+                    applyInsetsAction?.invoke()
+                }
+                windowInsets
+            }
+        }
+    }
+
+    private fun readInsets(windowInsets: WindowInsets): Insets {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val i = windowInsets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                Insets(i.left, i.top, i.right, i.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                Insets(
+                    windowInsets.systemWindowInsetLeft,
+                    windowInsets.systemWindowInsetTop,
+                    windowInsets.systemWindowInsetRight,
+                    windowInsets.systemWindowInsetBottom
+                )
+            }
+        } catch (_: Exception) {
+            Insets(0, 0, 0, 0)
         }
     }
 
@@ -175,6 +252,7 @@ class LockOverlayController(
         try {
             windowManager.addView(view, layoutParams())
             attached = true
+            view.requestApplyInsets()
         } catch (ex: Exception) {
             attached = false
             Log.w(TAG, "Could not add lock overlay", ex)
@@ -190,6 +268,7 @@ class LockOverlayController(
         try {
             windowManager.addView(view, layoutParams())
             attached = true
+            view.requestApplyInsets()
         } catch (ex: Exception) {
             attached = false
             Log.w(TAG, "Could not reassert lock overlay", ex)
@@ -201,6 +280,7 @@ class LockOverlayController(
 
     private fun rebuild(result: LockEngineResult) {
         if (!attached) return
+        currentResult = result
         if (mode == Mode.LOCKED && previewMessage != null) mode = Mode.MESSAGE_PREVIEW
         when (mode) {
             Mode.LOCKED -> buildLocked(result)
@@ -212,60 +292,159 @@ class LockOverlayController(
         }
     }
 
-    private fun newColumn(): LinearLayout {
+    private fun currentScene(result: LockEngineResult): LockScene =
+        LockSceneResolver.resolve(result, AppRepository.deviceState.value)
+
+    private fun prepareScene(result: LockEngineResult): LockSceneView {
         val ctx = localized()
-        val column = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(26), dp(34), dp(26), dp(34))
-        }
-        val scroll = ScrollView(ctx).apply {
-            isFillViewport = true
-            setBackgroundColor(BG)
-        }
-        scroll.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
-        val container = root ?: return column
+        val container = root ?: FrameLayout(ctx)
         container.removeAllViews()
-        container.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
-        return column
+        applyInsetsAction = null
+        val scene = LockSceneView(ctx).apply {
+            scene = currentScene(result)
+            focusTime = LocalTime.now()
+        }
+        container.addView(scene, FrameLayout.LayoutParams(MATCH, MATCH))
+        sceneView = scene
+        // Dark gradient behind content so text and buttons always keep contrast over the art.
+        val scrim = View(ctx).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.TRANSPARENT, 0x7A0D2326, 0xE60D2326.toInt(), 0xFF0D2326.toInt())
+            )
+        }
+        container.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+        scene.resumeAnimation()
+        return scene
     }
 
     private fun buildLocked(result: LockEngineResult) {
         val ctx = localized()
-        val column = newColumn()
-        val title = textView(ctx.getString(R.string.status_locked), 54f, TEXT, true)
-        val reason = textView("", 24f, MINT, true)
-        val hint = textView("", 19f, PALE, false)
-        val clock = textView("", 22f, GOLD, true)
-        column.addView(clock, marginParams(bottom = 18))
-        column.addView(title)
-        column.addView(reason, marginParams(top = 14))
-        column.addView(hint, marginParams(top = 12))
-        column.addView(space(34))
-        val messageButton = actionButton(messagesButtonLabel(ctx, unreadMessages), primary = true) {
-            onOpenMessages()
+        val scene = prepareScene(result)
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
         }
-        column.addView(messageButton, widthParams())
-        column.addView(space(12))
-        val overrideButton = actionButton(ctx.getString(R.string.lock_override_button), primary = false) {
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(20), dp(20), dp(16))
+        }
+        scroll.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val clockBlock = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val clock = styledText(ctx, formatTime(ctx, Instant.now()), 62f, TEXT, displayFont(ctx), true, Gravity.CENTER)
+        clock.setAutoSizeTextTypeUniformWithConfiguration(
+            sp(34f), sp(62f), 2, TypedValue.COMPLEX_UNIT_PX
+        )
+        clock.maxLines = 1
+        val date = styledText(ctx, formatDate(ctx, Instant.now()), 14f, PALE, bodyFont(ctx), true, Gravity.CENTER)
+        clockBlock.addView(clock)
+        clockBlock.addView(date, marginParams(top = 2))
+        column.addView(clockBlock)
+
+        column.addView(View(ctx), LinearLayout.LayoutParams(1, 1, 1f))
+
+        val panel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(22).toFloat()
+                setColor(PANEL)
+            }
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val title = styledText(ctx, "", 28f, MINT, displayFont(ctx), true, Gravity.CENTER).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val line1 = styledText(ctx, "", 15f, TEXT, bodyFont(ctx), true, Gravity.CENTER).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val line2 = styledText(ctx, "", 15f, TEXT, bodyFont(ctx), true, Gravity.CENTER).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        panel.addView(title)
+        panel.addView(line1, marginParams(top = 4))
+        panel.addView(line2, marginParams(top = 2))
+        column.addView(panel, makeParams(MATCH, WRAP, top = 0, bottom = 10))
+
+        val callButton = pillButton(
+            ctx.getString(R.string.lock_call_short),
+            ButtonStyle.PRIMARY,
+            R.drawable.ic_lock_call
+        ) { openDialer() }
+        val secondButton = pillButton(
+            ctx.getString(R.string.lock_message_parents),
+            ButtonStyle.OUTLINE,
+            null
+        ) { onOpenMessages(null) }
+        val secondBadge = badgeView(ctx, 0)
+        val secondHolder = FrameLayout(ctx).apply {
+            addView(secondButton, FrameLayout.LayoutParams(MATCH, WRAP))
+            addView(
+                secondBadge,
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(-4)
+                    marginEnd = dp(2)
+                }
+            )
+        }
+        val buttonRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val leftLp = LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(5) }
+        val rightLp = LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(5) }
+        buttonRow.addView(callButton, leftLp)
+        buttonRow.addView(secondHolder, rightLp)
+        column.addView(buttonRow, makeParams(MATCH, WRAP, bottom = 4))
+
+        val overrideButton = textButton(ctx.getString(R.string.lock_override_button)) {
             mode = Mode.PIN
             input = ""
             error = null
-            rebuild(result)
+            rebuild(currentResult ?: result)
         }
-        column.addView(overrideButton, widthParams())
-        column.addView(space(12))
-        val callButton = actionButton(ctx.getString(R.string.lock_call_button), primary = false) {
-            openDialer()
-        }
-        column.addView(callButton, widthParams())
-        lockedViews = LockedViews(title, reason, hint, clock, messageButton)
+        column.addView(overrideButton, makeParams(MATCH, WRAP, top = 2, bottom = 2))
+
+        root?.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        val baselineInsets = { applyContentInsets(scroll, column) }
+        applyInsetsAction = baselineInsets
+        applyContentInsets(scroll, column)
+        root?.requestApplyInsets()
+
+        lockedViews = LockedViews(
+            clock = clock,
+            date = date,
+            title = title,
+            line1 = line1,
+            line2 = line2,
+            panel = panel,
+            callButton = callButton,
+            secondButton = secondButton,
+            secondBadge = secondBadge,
+            overrideButton = overrideButton,
+            scene = scene.scene
+        )
         updateLocked(result)
     }
 
-    private fun messagesButtonLabel(ctx: Context, unread: Int): String =
-        if (unread > 0) ctx.getString(R.string.kid_tray_messages_unread, unread.toString())
-        else ctx.getString(R.string.kid_message_parents)
+    private fun applyContentInsets(scroll: ScrollView, column: LinearLayout) {
+        scroll.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+        val side = if (service.resources.configuration.screenWidthDp > 520) {
+            dp(((service.resources.configuration.screenWidthDp - 420) / 2).coerceAtLeast(0))
+        } else 0
+        scroll.setPadding(insets.left + side, insets.top, insets.right + side, insets.bottom)
+    }
 
     private fun updateLocked(result: LockEngineResult) {
         val ctx = localized()
@@ -273,11 +452,97 @@ class LockOverlayController(
             buildLocked(result)
             return
         }
-        views.title.text = ctx.getString(R.string.status_locked)
-        views.reason.text = reasonText(ctx, result)
-        views.hint.text = hintText(ctx, result)
-        views.clock.text = formatTime(ctx, Instant.now())
-        views.messageButton.text = messagesButtonLabel(ctx, unreadMessages)
+        val targetScene = currentScene(result)
+        if (views.scene != targetScene) {
+            lockedViews = null
+            sceneView = null
+            rebuild(result)
+            return
+        }
+        val now = Instant.now()
+        views.clock.text = formatTime(ctx, now)
+        views.date.text = formatDate(ctx, now)
+        sceneView?.focusTime = LocalTime.now()
+        sceneView?.resumeAnimation()
+        val content = lockedContent(ctx, result, targetScene)
+        views.title.text = content.title
+        views.line1.text = content.line1.orEmpty()
+        views.line1.visibility = if (content.line1.isNullOrBlank()) View.GONE else View.VISIBLE
+        views.line2.text = content.line2.orEmpty()
+        views.line2.visibility = if (content.line2.isNullOrBlank()) View.GONE else View.VISIBLE
+        if (content.askForMoreTime) {
+            views.secondButton.text = ctx.getString(R.string.lock_scene_ask_more_time)
+            views.secondButton.setBackgroundDrawable(pillBackground(ButtonStyle.YELLOW))
+            views.secondButton.setTextColor(DEEP_INK)
+            views.secondButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
+            views.secondButton.contentDescription = ctx.getString(R.string.lock_scene_ask_more_time)
+            views.secondButton.setOnClickListener {
+                onOpenMessages(ctx.getString(R.string.msg_quick_more_time))
+            }
+        } else {
+            views.secondButton.text = ctx.getString(R.string.lock_message_parents)
+            views.secondButton.setBackgroundDrawable(pillBackground(ButtonStyle.OUTLINE))
+            views.secondButton.setTextColor(TEXT)
+            views.secondButton.contentDescription = ctx.getString(R.string.lock_message_parents)
+            views.secondButton.setOnClickListener { onOpenMessages(null) }
+        }
+        val unread = if (content.askForMoreTime) 0 else unreadMessages
+        views.secondBadge.visibility = if (unread > 0) View.VISIBLE else View.GONE
+        views.secondBadge.text = if (unread > 99) "99+" else unread.toString()
+        if (unread > 0) {
+            views.secondButton.contentDescription = ctx.getString(R.string.lock_message_parents) + ", " +
+                ctx.getString(R.string.msg_unread, unread)
+        }
+    }
+
+    private data class SceneText(val title: String, val line1: String?, val line2: String?, val askForMoreTime: Boolean)
+
+    private fun lockedContent(ctx: Context, result: LockEngineResult, scene: LockScene): SceneText {
+        val state = AppRepository.deviceState.value
+        val parent = state?.parentDisplayName?.trim().orEmpty()
+        val timeFmt = DateFormat.getTimeFormat(ctx)
+        fun timeOf(instant: Instant?): String? =
+            instant?.let { timeFmt.format(Date.from(it)) }
+        return when (scene) {
+            LockScene.BEDTIME -> {
+                val schedule = result.scheduleName?.trim().orEmpty()
+                val lockLine = if (schedule.isNotEmpty()) ctx.getString(R.string.lock_reason_schedule, schedule) else null
+                val wake = timeOf(result.endsUtc)?.let { ctx.getString(R.string.lock_scene_wakes_up, it) }
+                SceneText(ctx.getString(R.string.lock_scene_sleep_title), lockLine, wake, false)
+            }
+            LockScene.DAILY_LIMIT -> {
+                val daily = state?.dailyLimit
+                val limitMinutes = daily?.todayMinutes ?: result.limitMinutes ?: 0
+                val usedSeconds = daily?.usedTodaySeconds ?: 0
+                val usedLine = if (limitMinutes > 0) {
+                    ctx.getString(
+                        R.string.lock_scene_daily_used,
+                        DurationText.format(usedSeconds),
+                        DurationText.format(limitMinutes * 60)
+                    )
+                } else null
+                val resetInstant = TimeUtils.parseServerInstant(daily?.dayEndUtc) ?: result.endsUtc
+                val resetLine = timeOf(resetInstant)?.let { ctx.getString(R.string.lock_scene_resets_at, it) }
+                SceneText(ctx.getString(R.string.lock_scene_daily_title), usedLine, resetLine, true)
+            }
+            LockScene.FOCUS -> {
+                val unlock = result.endsUtc ?: TimeUtils.parseServerInstant(state?.deviceLockUntilUtc)
+                val unlockLine = timeOf(unlock)?.let { ctx.getString(R.string.lock_unlocks, it) }
+                SceneText(
+                    ctx.getString(R.string.lock_scene_focus_title),
+                    ctx.getString(R.string.lock_scene_focus_only),
+                    unlockLine,
+                    false
+                )
+            }
+            LockScene.PARENT -> {
+                val lockLine = if (parent.isNotEmpty()) ctx.getString(R.string.lock_reason_manual, parent) else null
+                val unlock = result.endsUtc ?: TimeUtils.parseServerInstant(state?.deviceLockUntilUtc)
+                val secondLine = timeOf(unlock)?.let { ctx.getString(R.string.lock_unlocks, it) }
+                    ?: ctx.getString(R.string.lock_scene_ask_parent)
+                SceneText(ctx.getString(R.string.lock_scene_parent_title), lockLine, secondLine, false)
+            }
+        }
     }
 
     private fun buildPreview(result: LockEngineResult) {
@@ -292,80 +557,292 @@ class LockOverlayController(
             lastPreviewShownId = messageId
             onPreviewShown(messageId)
         }
-        val column = newColumn()
-        column.addView(textView(ctx.getString(R.string.msg_popup_title).uppercase(), 16f, MINT, true))
-        column.addView(textView(MessageTexts.sender(ctx, message), 28f, TEXT, true), marginParams(top = 8))
-        val time = DateFormat.getTimeFormat(ctx).format(Date.from(Instant.now()))
-        column.addView(textView(time, 14f, GOLD, true), marginParams(top = 4, bottom = 14))
-        val body = textView(MessageTexts.body(ctx, message), 20f, PALE, false).apply {
-            gravity = Gravity.START
-            maxLines = 8
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+        val scene = prepareScene(result)
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+        }
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(20), dp(20), dp(16))
+        }
+        scroll.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val clockBlock = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val clock = styledText(ctx, formatTime(ctx, Instant.now()), 62f, TEXT, displayFont(ctx), true, Gravity.CENTER)
+        clock.setAutoSizeTextTypeUniformWithConfiguration(sp(34f), sp(62f), 2, TypedValue.COMPLEX_UNIT_PX)
+        clock.maxLines = 1
+        val date = styledText(ctx, formatDate(ctx, Instant.now()), 14f, PALE, bodyFont(ctx), true, Gravity.CENTER)
+        clockBlock.addView(clock)
+        clockBlock.addView(date, marginParams(top = 2))
+        column.addView(clockBlock)
+        column.addView(View(ctx), LinearLayout.LayoutParams(1, 1, 1f))
+
+        val sender = MessageTexts.sender(ctx, message).ifBlank { ctx.getString(R.string.msg_sender_fallback) }
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setColor(SURFACE_VARIANT)
-                setStroke(dp(1).coerceAtLeast(1), OUTLINE)
+                cornerRadius = dp(22).toFloat()
+                setColor(CARD_CREAM)
+            }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            elevation = dp(4).toFloat()
+        }
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val avatar = styledText(
+            ctx,
+            sender.take(1).uppercase(),
+            14f,
+            Color.WHITE,
+            bodyFont(ctx),
+            true,
+            Gravity.CENTER
+        ).apply {
+            setBackgroundDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(AVATAR)
+            })
+        }
+        header.addView(avatar, LinearLayout.LayoutParams(dp(28), dp(28)))
+        val senderView = styledText(
+            ctx,
+            ctx.getString(R.string.msg_from_parent, sender),
+            14f,
+            CARD_INK,
+            bodyFont(ctx),
+            true,
+            Gravity.START
+        ).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        header.addView(senderView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(8) })
+        val time = styledText(
+            ctx,
+            timeFmt(ctx).format(Date.from(Instant.now())),
+            12f,
+            SUB_INK,
+            bodyFont(ctx),
+            true,
+            Gravity.END
+        )
+        header.addView(time)
+        card.addView(header, makeParams(MATCH, WRAP))
+        val body = styledText(
+            ctx,
+            MessageTexts.body(ctx, message),
+            16f,
+            CARD_INK,
+            bodyFont(ctx),
+            true,
+            Gravity.START
+        ).apply {
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        card.addView(body, makeParams(MATCH, WRAP, top = 6))
+        val cardButtons = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val gotIt = pillButton(ctx.getString(R.string.lock_got_it), ButtonStyle.LIGHT_OUTLINE, null) {
+            if (!messageId.isNullOrBlank()) onPreviewAck(messageId)
+        }
+        val reply = pillButton(ctx.getString(R.string.lock_reply), ButtonStyle.LIGHT_FILL, null) {
+            if (!messageId.isNullOrBlank()) onPreviewReply(messageId)
+        }
+        gotIt.contentDescription = ctx.getString(R.string.lock_got_it)
+        reply.contentDescription = ctx.getString(R.string.lock_reply)
+        cardButtons.addView(gotIt, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        cardButtons.addView(reply, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
+        card.addView(cardButtons, makeParams(MATCH, WRAP, top = 10))
+        column.addView(card, makeParams(MATCH, WRAP, bottom = 10))
+
+        val callButton = pillButton(ctx.getString(R.string.lock_call_short), ButtonStyle.PRIMARY, R.drawable.ic_lock_call) {
+            openDialer()
+        }
+        val messageButton = pillButton(ctx.getString(R.string.lock_message_parents), ButtonStyle.OUTLINE, null) {
+            onOpenMessages(null)
+        }
+        val previewUnread = maxOf(
+            unreadMessages,
+            if (message.seenUtc == null && message.deleted != true) 1 else 0
+        )
+        val badge = badgeView(ctx, previewUnread)
+        val messageHolder = FrameLayout(ctx).apply {
+            addView(messageButton, FrameLayout.LayoutParams(MATCH, WRAP))
+            addView(
+                badge,
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(-4)
+                    marginEnd = dp(2)
+                }
+            )
+        }
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(callButton, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(5) })
+        row.addView(messageHolder, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(5) })
+        column.addView(row, makeParams(MATCH, WRAP, bottom = 4))
+        val override = textButton(ctx.getString(R.string.lock_override_button)) {
+            mode = Mode.PIN
+            input = ""
+            error = null
+            rebuild(currentResult ?: result)
+        }
+        column.addView(override, makeParams(MATCH, WRAP, top = 2, bottom = 2))
+
+        root?.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        applyInsetsAction = { applyContentInsets(scroll, column) }
+        applyContentInsets(scroll, column)
+        root?.requestApplyInsets()
+        // Keep the scene reference alive for the render loop.
+        if (scene.scene == LockScene.FOCUS) scene.resumeAnimation()
+    }
+
+    private fun buildSheetLayer(result: LockEngineResult, titleText: String, subtitleText: String?, buildBody: (LinearLayout) -> Unit) {
+        val ctx = localized()
+        prepareScene(result)
+        val dim = View(ctx).apply { setBackgroundColor(0x66081618) }
+        root?.addView(dim, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+        }
+        val host = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            minimumHeight = service.resources.displayMetrics.heightPixels
+        }
+        scroll.addView(host, FrameLayout.LayoutParams(MATCH, WRAP))
+
+        val sheet = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(
+                    dp(28).toFloat(), dp(28).toFloat(),
+                    dp(28).toFloat(), dp(28).toFloat(),
+                    0f, 0f, 0f, 0f
+                )
+                setColor(SHEET_BG)
+                setStroke(dp(2).coerceAtLeast(1), SHEET_BORDER)
+            }
+            setPadding(dp(20), dp(10), dp(20), dp(14))
+        }
+        val handle = View(ctx).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(3).toFloat()
+                setColor(SHEET_BORDER)
             }
         }
-        column.addView(body, widthParams())
-        column.addView(space(22))
-        column.addView(actionButton(ctx.getString(R.string.msg_got_it), primary = true) {
-            if (!messageId.isNullOrBlank()) onPreviewAck(messageId)
-        }, widthParams())
-        column.addView(space(12))
-        column.addView(actionButton(ctx.getString(R.string.msg_reply), primary = false) {
-            if (!messageId.isNullOrBlank()) onPreviewReply(messageId)
-        }, widthParams())
-    }
-
-    private fun reasonText(ctx: Context, result: LockEngineResult): String {
-        val state = AppRepository.deviceState.value
-        val parent = state?.parentDisplayName?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(R.string.lock_a_parent)
-        val schedule = result.scheduleName?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(R.string.lock_a_schedule)
-        return when (result.reason) {
-            LockEngineReason.SCHEDULE -> ctx.getString(R.string.lock_reason_schedule, schedule)
-            LockEngineReason.DAILY_LIMIT -> ctx.getString(R.string.lock_reason_daily_limit)
-            LockEngineReason.LOCK_NOW -> ctx.getString(R.string.lock_reason_manual, parent)
-            LockEngineReason.NONE -> ctx.getString(R.string.lock_reason_locked)
+        sheet.addView(handle, LinearLayout.LayoutParams(dp(44), dp(5)))
+        val title = styledText(ctx, titleText, 26f, MINT, displayFont(ctx), true, Gravity.CENTER).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         }
-    }
-
-    private fun hintText(ctx: Context, result: LockEngineResult): String {
-        if (result.reason == LockEngineReason.DAILY_LIMIT) {
-            return ctx.getString(R.string.lock_resets_midnight)
+        sheet.addView(title, marginParams(top = 12))
+        if (!subtitleText.isNullOrBlank()) {
+            val subtitle = styledText(ctx, subtitleText, 14f, TEXT, bodyFont(ctx), true, Gravity.CENTER)
+            sheet.addView(subtitle, marginParams(top = 2))
         }
-        val ends = result.endsUtc
-        return if (ends != null) {
-            ctx.getString(R.string.lock_unlocks, formatTime(ctx, ends))
-        } else {
-            ctx.getString(R.string.lock_ask_parent)
+        buildBody(sheet)
+        val sideMargin = if (service.resources.configuration.screenWidthDp > 520) {
+            dp(((service.resources.configuration.screenWidthDp - 420) / 2).coerceAtLeast(0))
+        } else 0
+        val hostLp = LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            marginStart = sideMargin
+            marginEnd = sideMargin
         }
+        host.addView(sheet, hostLp)
+        root?.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        applyInsetsAction = {
+            scroll.setPadding(insets.left, 0, insets.right, 0)
+            host.setPadding(0, insets.top, 0, 0)
+            sheet.setPadding(dp(20), dp(10), dp(20), dp(14) + insets.bottom)
+        }
+        applyInsetsAction?.invoke()
+        root?.requestApplyInsets()
     }
 
     private fun buildPin(result: LockEngineResult) {
         val ctx = localized()
-        val column = newColumn()
-        column.addView(textView(ctx.getString(R.string.lock_override_button), 34f, TEXT, true))
-        column.addView(textView(ctx.getString(R.string.lock_pin_prompt), 18f, PALE, false), marginParams(top = 12, bottom = 18))
-        val display = textView(pinDisplay(), 30f, GOLD, true)
-        column.addView(display, marginParams(bottom = 10))
-        val errorView = textView(error.orEmpty(), 16f, RED, true)
-        errorView.visibility = if (error.isNullOrBlank()) View.GONE else View.VISIBLE
-        column.addView(errorView, marginParams(bottom = 10))
-        addKeypad(column, display, errorView) {
-            verifyPin(result)
+        val state = AppRepository.deviceState.value
+        buildSheetLayer(
+            result,
+            ctx.getString(R.string.lock_override_button),
+            ctx.getString(R.string.lock_pin_sheet_subtitle)
+        ) { sheet ->
+            val dots = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            val dotHolder = FrameLayout(ctx).apply {
+                addView(dots, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+            }
+            sheet.addView(dotHolder, makeParams(MATCH, WRAP, top = 12, bottom = 4))
+            val errorView = styledText(ctx, error.orEmpty(), 14f, RED, bodyFont(ctx), true, Gravity.CENTER)
+            errorView.visibility = if (error.isNullOrBlank()) View.GONE else View.VISIBLE
+            sheet.addView(errorView, marginParams(top = 4, bottom = 2))
+
+            fun refresh() {
+                dots.removeAllViews()
+                for (index in 0 until input.length) {
+                    val dot = View(ctx).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(MINT)
+                        }
+                    }
+                    dots.addView(dot, LinearLayout.LayoutParams(dp(15), dp(15)).apply {
+                        if (index > 0) marginStart = dp(12)
+                    })
+                }
+            }
+            refresh()
+
+            val pad = keypad(ctx) { key ->
+                when (key) {
+                    KEY_DELETE -> {
+                        if (input.isNotEmpty()) input = input.dropLast(1)
+                        error = null
+                        errorView.visibility = View.GONE
+                        refresh()
+                    }
+                    else -> {
+                        if (input.length < 12) input += key
+                        error = null
+                        errorView.visibility = View.GONE
+                        refresh()
+                    }
+                }
+            }
+            sheet.addView(pad, marginParams(top = 8, bottom = 6))
+            val buttons = bottomButtons(
+                ctx.getString(R.string.cancel),
+                ctx.getString(R.string.pin_verify),
+                onCancel = {
+                    mode = Mode.LOCKED
+                    input = ""
+                    error = null
+                    rebuild(currentResult ?: result)
+                },
+                onConfirm = { verifyPin(result) }
+            )
+            sheet.addView(buttons, makeParams(MATCH, WRAP, top = 6))
+            // Keep the state used by verifyPin.
+            if (state == null) Unit
         }
-        column.addView(space(14))
-        column.addView(actionButton(ctx.getString(R.string.cancel), primary = false) {
-            mode = Mode.LOCKED
-            input = ""
-            error = null
-            rebuild(result)
-        }, widthParams())
     }
 
     private fun pinDisplay(): String = if (input.isEmpty()) " " else "\u2022".repeat(input.length)
@@ -376,13 +853,13 @@ class LockOverlayController(
         val check = lockout.check()
         if (check.lockedOut) {
             error = ctx.getString(R.string.pin_too_many, check.remainingSeconds)
-            rebuild(result)
+            rebuild(currentResult ?: result)
             return
         }
         val pinHash = AppRepository.deviceState.value?.overridePinHash
         if (pinHash.isNullOrBlank()) {
             error = ctx.getString(R.string.pin_no_pin)
-            rebuild(result)
+            rebuild(currentResult ?: result)
             return
         }
         if (PinHasher.verify(pinHash, input)) {
@@ -390,7 +867,7 @@ class LockOverlayController(
             input = ""
             error = null
             mode = Mode.MENU
-            rebuild(result)
+            rebuild(currentResult ?: result)
         } else {
             val failure = lockout.registerFailure()
             error = when {
@@ -400,104 +877,134 @@ class LockOverlayController(
                 else -> ctx.getString(R.string.pin_incorrect)
             }
             input = ""
-            rebuild(result)
+            rebuild(currentResult ?: result)
         }
     }
 
     private fun buildMenu(result: LockEngineResult) {
         val ctx = localized()
-        val column = newColumn()
-        column.addView(textView(ctx.getString(R.string.lock_override_button), 34f, TEXT, true))
-        column.addView(textView(ctx.getString(R.string.lock_override_subtitle), 18f, PALE, false), marginParams(top = 10, bottom = 22))
-        column.addView(actionButton(ctx.getString(R.string.lock_override_unlock_next), primary = true) {
-            applyOverride("unlock-until-next", null)
-        }, widthParams())
-        column.addView(space(12))
-        column.addView(actionButton(ctx.getString(R.string.lock_override_bonus), primary = false) {
-            mode = Mode.BONUS
-            input = ""
-            error = null
-            rebuild(result)
-        }, widthParams())
-        column.addView(space(12))
-        column.addView(actionButton(ctx.getString(R.string.cancel), primary = false) {
-            mode = Mode.LOCKED
-            rebuild(result)
-        }, widthParams())
+        buildSheetLayer(
+            result,
+            ctx.getString(R.string.lock_override_button),
+            ctx.getString(R.string.lock_override_subtitle)
+        ) { sheet ->
+            val unlock = pillButton(ctx.getString(R.string.lock_override_unlock_next), ButtonStyle.PRIMARY, null) {
+                applyOverride("unlock-until-next", null)
+            }
+            sheet.addView(unlock, makeParams(MATCH, WRAP, top = 14, bottom = 4))
+            val bonus = pillButton(ctx.getString(R.string.lock_override_bonus), ButtonStyle.OUTLINE, null) {
+                mode = Mode.BONUS
+                input = ""
+                error = null
+                rebuild(currentResult ?: result)
+            }
+            sheet.addView(bonus, makeParams(MATCH, WRAP, top = 4, bottom = 4))
+            val cancel = pillButton(ctx.getString(R.string.cancel), ButtonStyle.OUTLINE, null) {
+                mode = Mode.LOCKED
+                rebuild(currentResult ?: result)
+            }
+            sheet.addView(cancel, makeParams(MATCH, WRAP, top = 4, bottom = 2))
+        }
     }
 
     private fun buildBonus(result: LockEngineResult) {
         val ctx = localized()
-        val column = newColumn()
-        column.addView(textView(ctx.getString(R.string.lock_bonus_title), 32f, TEXT, true))
-        column.addView(space(20))
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        for (minutes in listOf(15, 30, 60)) {
-            val button = actionButton(ctx.getString(R.string.lock_bonus_minutes, minutes), primary = true) {
-                applyOverride("bonus", minutes)
+        buildSheetLayer(
+            result,
+            ctx.getString(R.string.lock_bonus_title),
+            ctx.getString(R.string.lock_override_subtitle)
+        ) { sheet ->
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
             }
-            val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
-            lp.setMargins(dp(4), 0, dp(4), 0)
-            row.addView(button, lp)
+            for (minutes in listOf(15, 30, 60)) {
+                val button = pillButton(ctx.getString(R.string.lock_bonus_minutes, minutes), ButtonStyle.PRIMARY, null) {
+                    applyOverride("bonus", minutes)
+                }
+                val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
+                lp.setMargins(dp(4), 0, dp(4), 0)
+                row.addView(button, lp)
+            }
+            sheet.addView(row, makeParams(MATCH, WRAP, top = 14))
+            val custom = pillButton(ctx.getString(R.string.lock_bonus_custom), ButtonStyle.OUTLINE, null) {
+                mode = Mode.BONUS_CUSTOM
+                input = ""
+                error = null
+                rebuild(currentResult ?: result)
+            }
+            sheet.addView(custom, makeParams(MATCH, WRAP, top = 8, bottom = 4))
+            val cancel = pillButton(ctx.getString(R.string.cancel), ButtonStyle.OUTLINE, null) {
+                mode = Mode.MENU
+                rebuild(currentResult ?: result)
+            }
+            sheet.addView(cancel, makeParams(MATCH, WRAP, top = 4, bottom = 2))
         }
-        column.addView(row, widthParams())
-        column.addView(space(14))
-        column.addView(actionButton(ctx.getString(R.string.lock_bonus_custom), primary = false) {
-            mode = Mode.BONUS_CUSTOM
-            input = ""
-            error = null
-            rebuild(result)
-        }, widthParams())
-        column.addView(space(12))
-        column.addView(actionButton(ctx.getString(R.string.cancel), primary = false) {
-            mode = Mode.MENU
-            rebuild(result)
-        }, widthParams())
     }
 
     private fun buildBonusCustom(result: LockEngineResult) {
         val ctx = localized()
-        val column = newColumn()
-        column.addView(textView(ctx.getString(R.string.lock_bonus_custom), 32f, TEXT, true))
-        column.addView(textView(ctx.getString(R.string.lock_bonus_custom_prompt), 17f, PALE, false), marginParams(top = 10, bottom = 16))
-        val display = textView(if (input.isEmpty()) " " else input, 32f, GOLD, true)
-        column.addView(display, marginParams(bottom = 10))
-        val errorView = textView(error.orEmpty(), 16f, RED, true)
-        errorView.visibility = if (error.isNullOrBlank()) View.GONE else View.VISIBLE
-        column.addView(errorView, marginParams(bottom = 10))
-        addKeypad(column, display, errorView) {
-            val minutes = input.toIntOrNull()
-            if (minutes == null || minutes !in 1..1440) {
-                error = localized().getString(R.string.lock_bonus_invalid)
-                rebuild(result)
-            } else {
-                applyOverride("bonus", minutes)
+        buildSheetLayer(
+            result,
+            ctx.getString(R.string.lock_bonus_custom),
+            ctx.getString(R.string.lock_bonus_custom_prompt)
+        ) { sheet ->
+            val display = styledText(ctx, if (input.isEmpty()) " " else input, 30f, GOLD, displayFont(ctx), true, Gravity.CENTER)
+            sheet.addView(display, marginParams(top = 12, bottom = 4))
+            val errorView = styledText(ctx, error.orEmpty(), 14f, RED, bodyFont(ctx), true, Gravity.CENTER)
+            errorView.visibility = if (error.isNullOrBlank()) View.GONE else View.VISIBLE
+            sheet.addView(errorView, marginParams(top = 2, bottom = 2))
+            val pad = keypad(ctx) { key ->
+                when (key) {
+                    KEY_DELETE -> {
+                        if (input.isNotEmpty()) input = input.dropLast(1)
+                        error = null
+                        errorView.visibility = View.GONE
+                        display.text = if (input.isEmpty()) " " else input
+                    }
+                    else -> {
+                        if (input.length < 4) input += key
+                        error = null
+                        errorView.visibility = View.GONE
+                        display.text = if (input.isEmpty()) " " else input
+                    }
+                }
             }
+            sheet.addView(pad, marginParams(top = 8, bottom = 6))
+            val buttons = bottomButtons(
+                ctx.getString(R.string.cancel),
+                ctx.getString(R.string.pin_verify),
+                onCancel = {
+                    mode = Mode.BONUS
+                    input = ""
+                    error = null
+                    rebuild(currentResult ?: result)
+                },
+                onConfirm = {
+                    val minutes = input.toIntOrNull()
+                    if (minutes == null || minutes !in 1..1440) {
+                        error = localized().getString(R.string.lock_bonus_invalid)
+                        rebuild(currentResult ?: result)
+                    } else {
+                        applyOverride("bonus", minutes)
+                    }
+                }
+            )
+            sheet.addView(buttons, makeParams(MATCH, WRAP, top = 6))
         }
-        column.addView(space(14))
-        column.addView(actionButton(ctx.getString(R.string.cancel), primary = false) {
-            mode = Mode.BONUS
-            input = ""
-            error = null
-            rebuild(result)
-        }, widthParams())
     }
 
-    private fun addKeypad(
-        column: LinearLayout,
-        display: TextView,
-        errorView: TextView,
-        onConfirm: () -> Unit
-    ) {
-        val ctx = localized()
+    private fun keypad(ctx: Context, onKey: (String) -> Unit): LinearLayout {
+        val pad = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        val deleteLabel = ctx.getString(R.string.pin_delete)
         val rows = listOf(
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
             listOf("7", "8", "9"),
-            listOf(ctx.getString(R.string.pin_delete), "0", ctx.getString(R.string.pin_verify_short))
+            listOf(KEY_BLANK, "0", KEY_DELETE)
         )
         for (keys in rows) {
             val row = LinearLayout(ctx).apply {
@@ -505,40 +1012,70 @@ class LockOverlayController(
                 gravity = Gravity.CENTER
             }
             for (key in keys) {
-                val isDelete = key == ctx.getString(R.string.pin_delete)
-                val isConfirm = key == ctx.getString(R.string.pin_verify_short)
-                val label = if (isDelete) "\u232B" else key
-                val button = actionButton(label, primary = isConfirm) {
-                    when {
-                        isDelete -> {
-                            if (input.isNotEmpty()) input = input.dropLast(1)
-                            error = null
-                            display.text = currentDisplayText(errorView, display)
-                            errorView.visibility = View.GONE
+                val lp = LinearLayout.LayoutParams(dp(64), dp(56)).apply {
+                    setMargins(dp(6), dp(4), dp(6), dp(4))
+                }
+                when (key) {
+                    KEY_BLANK -> row.addView(View(ctx), lp)
+                    KEY_DELETE -> {
+                        val delete = Button(ctx).apply {
+                            text = deleteLabel
+                            isAllCaps = false
+                            setTextColor(PALE)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                            typeface = bodyFont(ctx)
+                            background = null
+                            minHeight = dp(48)
+                            minimumHeight = dp(48)
+                            stateListAnimator = null
+                            contentDescription = deleteLabel
+                            setOnClickListener { onKey(KEY_DELETE) }
                         }
-                        isConfirm -> onConfirm()
-                        else -> {
-                            if (input.length < 12) input += key
-                            error = null
-                            display.text = currentDisplayText(errorView, display)
-                            errorView.visibility = View.GONE
+                        row.addView(delete, lp)
+                    }
+                    else -> {
+                        val keyButton = Button(ctx).apply {
+                            text = key
+                            isAllCaps = false
+                            setTextColor(TEXT)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f)
+                            typeface = displayFont(ctx)
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(KEY_BG)
+                                setStroke(dp(2).coerceAtLeast(1), SHEET_BORDER)
+                            }
+                            minHeight = dp(48)
+                            minimumHeight = dp(48)
+                            stateListAnimator = null
+                            contentDescription = key
+                            setOnClickListener { onKey(key) }
                         }
+                        row.addView(keyButton, lp)
                     }
                 }
-                val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
-                lp.setMargins(dp(4), dp(4), dp(4), dp(4))
-                row.addView(button, lp)
             }
-            column.addView(row, widthParams())
+            pad.addView(row)
         }
+        return pad
     }
 
-    private fun currentDisplayText(errorView: TextView, display: TextView): String {
-        return if (mode == Mode.BONUS_CUSTOM) {
-            if (input.isEmpty()) " " else input
-        } else {
-            pinDisplay()
+    private fun bottomButtons(
+        cancelLabel: String,
+        confirmLabel: String,
+        onCancel: () -> Unit,
+        onConfirm: () -> Unit
+    ): LinearLayout {
+        val ctx = localized()
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        val cancel = pillButton(cancelLabel, ButtonStyle.OUTLINE, null) { onCancel() }
+        val confirm = pillButton(confirmLabel, ButtonStyle.PRIMARY, null) { onConfirm() }
+        row.addView(cancel, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(5) })
+        row.addView(confirm, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(5) })
+        return row
     }
 
     private fun applyOverride(option: String, minutes: Int?) {
@@ -554,39 +1091,138 @@ class LockOverlayController(
 
     private fun lastResultOrNull(): LockEngineResult? = AppRepository.lockResult.value
 
-    private fun textView(text: String, sizeSp: Float, color: Int, bold: Boolean): TextView {
-        return TextView(localized()).apply {
+    private fun styledText(
+        ctx: Context,
+        text: String,
+        sizeSp: Float,
+        color: Int,
+        typeface: Typeface,
+        bold: Boolean,
+        gravity: Int
+    ): TextView {
+        return TextView(ctx).apply {
             this.text = text
             setTextColor(color)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-            gravity = Gravity.CENTER
-            if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            this.gravity = gravity
+            this.typeface = if (bold) Typeface.create(typeface, Typeface.BOLD) else typeface
+            includeFontPadding = false
         }
     }
 
-    private fun actionButton(label: String, primary: Boolean, onClick: () -> Unit): Button {
+    private fun pillButton(label: String, style: ButtonStyle, iconRes: Int?, onClick: () -> Unit): Button {
         val ctx = localized()
+        val textColor = when (style) {
+            ButtonStyle.PRIMARY, ButtonStyle.LIGHT_FILL -> Color.WHITE
+            ButtonStyle.YELLOW -> DEEP_INK
+            ButtonStyle.OUTLINE, ButtonStyle.LIGHT_OUTLINE -> TEXT
+        }
         return Button(ctx).apply {
             text = label
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (primary) 19f else 17f)
-            setTextColor(if (primary) BG else TEXT)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(if (primary) PRIMARY else SURFACE_VARIANT)
-                if (!primary) setStroke(dp(1).coerceAtLeast(1), OUTLINE)
-            }
-            minHeight = dp(54)
-            minimumHeight = dp(54)
-            setPadding(dp(22), dp(10), dp(22), dp(10))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(textColor)
+            typeface = bodyFont(ctx)
+            maxLines = 2
+            gravity = Gravity.CENTER
+            background = pillBackground(style)
+            minHeight = dp(52)
+            minimumHeight = dp(52)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             stateListAnimator = null
+            contentDescription = label
+            if (iconRes != null) {
+                val icon = service.resources.getDrawable(iconRes, service.theme)
+                icon.setBounds(0, 0, dp(18), dp(18))
+                val tint = when (style) {
+                    ButtonStyle.YELLOW -> DEEP_INK
+                    else -> Color.WHITE
+                }
+                icon.setTint(tint)
+                setCompoundDrawables(icon, null, null, null)
+                compoundDrawablePadding = dp(8)
+            }
             setOnClickListener { onClick() }
         }
     }
 
-    private fun space(dpValue: Int): View = View(service).apply {
-        layoutParams = LinearLayout.LayoutParams(1, dp(dpValue))
+    private fun pillBackground(style: ButtonStyle): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(26).toFloat()
+            when (style) {
+                ButtonStyle.PRIMARY -> {
+                    setColor(GREEN)
+                    setStroke(dp(1).coerceAtLeast(1), GREEN_SHADOW)
+                }
+                ButtonStyle.YELLOW -> setColor(GOLD)
+                ButtonStyle.OUTLINE -> {
+                    setColor(0xCC0B1D20.toInt())
+                    setStroke(dp(2).coerceAtLeast(1), MINT)
+                }
+                ButtonStyle.LIGHT_OUTLINE -> {
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(2).coerceAtLeast(1), CARD_INK)
+                }
+                ButtonStyle.LIGHT_FILL -> setColor(CARD_INK)
+            }
+        }
+    }
+
+    private fun textButton(label: String, onClick: () -> Unit): Button {
+        val ctx = localized()
+        return Button(ctx).apply {
+            text = label
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(PALE)
+            typeface = bodyFont(ctx)
+            background = null
+            stateListAnimator = null
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            contentDescription = label
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun badgeView(ctx: Context, count: Int): TextView {
+        return TextView(ctx).apply {
+            minWidth = dp(24)
+            minimumWidth = dp(24)
+            minHeight = dp(24)
+            minimumHeight = dp(24)
+            gravity = Gravity.CENTER
+            setTextColor(DEEP_INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create(bodyFont(ctx), Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(GOLD)
+            }
+            setPadding(dp(6), 0, dp(6), 0)
+            text = if (count > 99) "99+" else count.toString()
+            visibility = if (count > 0) View.VISIBLE else View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
+    private fun displayFont(ctx: Context): Typeface {
+        return try {
+            service.resources.getFont(R.font.fredoka)
+        } catch (_: Exception) {
+            Typeface.DEFAULT_BOLD
+        }
+    }
+
+    private fun bodyFont(ctx: Context): Typeface {
+        return try {
+            service.resources.getFont(R.font.nunito)
+        } catch (_: Exception) {
+            Typeface.DEFAULT
+        }
     }
 
     private fun marginParams(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams {
@@ -595,8 +1231,11 @@ class LockOverlayController(
         }
     }
 
-    private fun widthParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(2), 0, dp(2)) }
+    private fun makeParams(width: Int, height: Int, top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(width, height).apply {
+            setMargins(0, dp(top), 0, dp(bottom))
+        }
+    }
 
     private fun openDialer() {
         try {
@@ -611,20 +1250,44 @@ class LockOverlayController(
     private fun formatTime(ctx: Context, instant: Instant): String =
         DateFormat.getTimeFormat(ctx).format(Date.from(instant))
 
+    private fun timeFmt(ctx: Context): java.text.DateFormat = DateFormat.getTimeFormat(ctx)
+
+    private fun formatDate(ctx: Context, instant: Instant): String {
+        val zone = ZoneId.systemDefault()
+        val local = LocalDateTime.ofInstant(instant, zone)
+        val locale = ctx.resources.configuration.locales.takeIf { it.size() > 0 }?.get(0)
+            ?: java.util.Locale.getDefault()
+        return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(local)
+    }
+
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+
+    private fun sp(value: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, service.resources.displayMetrics).toInt()
 
     companion object {
         private const val TAG = "OpControlOverlay"
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-        private const val BG = 0xFF0B1026.toInt()
-        private const val SURFACE_VARIANT = 0xFF1E2952.toInt()
-        private const val OUTLINE = 0xFF334170.toInt()
-        private const val PRIMARY = 0xFF8FB4FF.toInt()
-        private const val TEXT = 0xFFEDF2FF.toInt()
-        private const val PALE = 0xFFC8EADF.toInt()
+        private const val KEY_DELETE = "__delete__"
+        private const val KEY_BLANK = "__blank__"
+        private const val BG = 0xFF17393D.toInt()
+        private const val SHEET_BG = 0xFF0D2326.toInt()
+        private const val SHEET_BORDER = 0xFF2F6B63.toInt()
+        private const val KEY_BG = 0xFF16403F.toInt()
+        private const val PANEL = 0xD90D2F2B.toInt()
         private const val MINT = 0xFF7EE8C4.toInt()
-        private const val GOLD = 0xFFFFD27D.toInt()
+        private const val PALE = 0xFFC8EADF.toInt()
+        private const val TEXT = 0xFFE6F7EF.toInt()
+        private const val MUTED = 0xFFA9D8C9.toInt()
+        private const val GOLD = 0xFFF6DC7E.toInt()
+        private const val DEEP_INK = 0xFF23241C.toInt()
+        private const val CARD_INK = 0xFF17393D.toInt()
+        private const val SUB_INK = 0xFF4A6361.toInt()
+        private const val GREEN = 0xFF15803D.toInt()
+        private const val GREEN_SHADOW = 0xFF0C5A2A.toInt()
         private const val RED = 0xFFFF8A8A.toInt()
+        private const val CARD_CREAM = 0xFFF4EAD6.toInt()
+        private const val AVATAR = 0xFFC25E4A.toInt()
     }
 }

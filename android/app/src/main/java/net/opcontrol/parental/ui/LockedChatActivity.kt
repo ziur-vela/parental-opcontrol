@@ -4,20 +4,20 @@
 package net.opcontrol.parental.ui
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,29 +40,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.LockSceneResolver
 import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.core.MessageRules
 import net.opcontrol.parental.service.ConnectionService
+import net.opcontrol.parental.service.LockSceneView
+import net.opcontrol.parental.service.LockedChatLauncher
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.ui.theme.LunaBodyFont
 import net.opcontrol.parental.ui.theme.LunaDisplayFont
 import net.opcontrol.parental.ui.theme.LunaTheme
-import net.opcontrol.parental.ui.theme.lunaColor
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
 
 class LockedChatActivity : ComponentActivity() {
+    private val prefillState = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)
         if (AppRepository.isEnrolled()) ConnectionService.start(applicationContext)
+        prefillState.value = intent?.getStringExtra(LockedChatLauncher.EXTRA_PREFILL)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         try {
             window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -77,7 +96,18 @@ class LockedChatActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
-        setContent { LockedChatScreen(onClose = { finish() }) }
+        setContent {
+            LockedChatScreen(
+                onClose = { finish() },
+                prefill = prefillState.value
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        prefillState.value = intent.getStringExtra(LockedChatLauncher.EXTRA_PREFILL)
     }
 
     override fun onStart() {
@@ -92,16 +122,27 @@ class LockedChatActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LockedChatScreen(onClose: () -> Unit) {
+private fun LockedChatScreen(
+    onClose: () -> Unit,
+    prefill: String?
+) {
     val baseContext = LocalContext.current
     val deviceState by AppRepository.deviceState.collectAsState()
+    val lockResult by AppRepository.lockResult.collectAsState()
     val thread by MessageRepository.thread.collectAsState()
     val outbox by MessageRepository.outbox.collectAsState()
     val scope = rememberCoroutineScope()
     val prefs = remember(baseContext) { TimerPrefs(baseContext) }
     val settings = remember(baseContext) { prefs.readSettings() }
     var kidTheme by remember { mutableStateOf(prefs.kidTheme()) }
+    var now by remember { mutableStateOf(Instant.now()) }
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now = Instant.now()
+        }
+    }
     LaunchedEffect(deviceState?.theme) {
         if (!prefs.hasLocalTheme() && !deviceState?.theme.isNullOrBlank()) {
             kidTheme = LunaThemes.normalize(deviceState?.theme)
@@ -118,80 +159,169 @@ private fun LockedChatScreen(onClose: () -> Unit) {
         AppLanguage.localizedContext(baseContext, deviceState?.language)
     }
     BackHandler(onBack = onClose)
+    val currentResult = remember(lockResult, now) {
+        lockResult ?: AppRepository.currentLockResult(now)
+    }
+    val scene = remember(currentResult, deviceState?.deviceLockKind) {
+        LockSceneResolver.resolve(currentResult, deviceState)
+    }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(thread.size, outbox.size) {
+        try {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        } catch (_: Exception) {
+        }
+    }
 
     CompositionLocalProvider(LocalContext provides localized) {
         LunaTheme(theme) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.bg.lunaColor())
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .background(Color(0xFF17393D))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                AndroidView(
+                    factory = { ctx ->
+                        LockSceneView(ctx).apply {
+                            this.scene = scene
+                            focusTime = LocalTime.now()
+                            resumeAnimation()
+                        }
+                    },
+                    update = { view ->
+                        view.scene = scene
+                        view.focusTime = LocalTime.now()
+                        view.resumeAnimation()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResourceCompat(R.string.msg_child_window_title),
-                            color = palette.text.lunaColor(),
-                            fontFamily = LunaDisplayFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                        Text(
-                            text = stringResourceCompat(R.string.kid_messages_only),
-                            color = palette.muted.lunaColor(),
-                            fontFamily = LunaBodyFont,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.5.sp
-                        )
-                    }
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(palette.surface2.lunaColor())
-                            .clickable(onClick = onClose),
-                        contentAlignment = Alignment.Center
+                            .weight(0.27f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        Text(
-                            text = "×",
-                            color = palette.text.lunaColor(),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column(
+                            modifier = Modifier
+                                .statusBarsPadding()
+                                .padding(top = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = clockText(localized, now),
+                                color = Color(0xFFE6F7EF),
+                                fontFamily = LunaDisplayFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 46.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = dateText(localized, now),
+                                color = Color(0xFFC8EADF),
+                                fontFamily = LunaBodyFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                        .background(palette.surface.lunaColor())
-                        .padding(12.dp)
-                ) {
+                    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .weight(0.73f)
+                            .fillMaxWidth()
+                            .clip(sheetShape)
+                            .background(Color(0xFF0D2326))
+                            .border(2.dp, Color(0xFF2F6B63), sheetShape)
+                            .navigationBarsPadding()
                     ) {
-                        MessageThreadList(
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 10.dp)
+                                .size(44.dp, 5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF2F6B63))
+                                .align(Alignment.CenterHorizontally)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResourceCompat(R.string.msg_child_window_title),
+                                    color = Color(0xFF7EE8C4),
+                                    fontFamily = LunaDisplayFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 23.sp
+                                )
+                                Text(
+                                    text = stringResourceCompat(R.string.lock_chat_stays_locked),
+                                    color = Color(0xFFA9D8C9),
+                                    fontFamily = LunaBodyFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            val closeLabel = stringResourceCompat(R.string.cancel)
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, Color(0xFF2F6B63), CircleShape)
+                                    .clickable(onClick = onClose)
+                                    .semantics { contentDescription = closeLabel },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "×",
+                                    color = Color(0xFFE6F7EF),
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(scrollState)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            MessageThreadList(
+                                palette = palette,
+                                thread = thread,
+                                outbox = outbox,
+                                onRetry = { id -> scope.launch { MessageRepository.retry(id) } },
+                                onAck = { id -> scope.launch { MessageRepository.markAcknowledged(id) } },
+                                lockedStyle = true
+                            )
+                        }
+                        MessageComposer(
                             palette = palette,
-                            thread = thread,
-                            outbox = outbox,
-                            onRetry = { id -> scope.launch { MessageRepository.retry(id) } },
-                            onAck = { id -> scope.launch { MessageRepository.markAcknowledged(id) } }
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            initialText = prefill,
+                            lockedStyle = true
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                MessageComposer(palette = palette)
             }
         }
     }
+}
+
+private fun clockText(ctx: Context, now: Instant): String =
+    android.text.format.DateFormat.getTimeFormat(ctx).format(Date.from(now))
+
+private fun dateText(ctx: Context, now: Instant): String {
+    val local = LocalDateTime.ofInstant(now, ZoneId.systemDefault())
+    val locale = ctx.resources.configuration.locales.takeIf { it.size() > 0 }?.get(0)
+        ?: Locale.getDefault()
+    return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(local)
 }

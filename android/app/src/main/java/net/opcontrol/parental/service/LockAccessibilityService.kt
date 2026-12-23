@@ -115,7 +115,7 @@ class LockAccessibilityService : AccessibilityService() {
         AppRepository.init(applicationContext)
         overlay = LockOverlayController(
             this,
-            onOpenMessages = { LockedChatLauncher.openFromOverlay(applicationContext) },
+            onOpenMessages = { prefill -> LockedChatLauncher.openFromOverlay(applicationContext, prefill) },
             onPreviewShown = { id ->
                 scope.launch {
                     try {
@@ -142,7 +142,7 @@ class LockAccessibilityService : AccessibilityService() {
                     } catch (_: Exception) {
                     }
                 }
-                LockedChatLauncher.openFromOverlay(applicationContext)
+                LockedChatLauncher.openFromOverlay(applicationContext, null)
                 handler.post { updateOverlay(forceReattach = true) }
             }
         )
