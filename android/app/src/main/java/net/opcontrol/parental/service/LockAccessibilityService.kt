@@ -4,6 +4,7 @@
 package net.opcontrol.parental.service
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -22,6 +23,7 @@ import android.telecom.TelecomManager
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowInsets
+import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -74,6 +76,7 @@ class LockAccessibilityService : AccessibilityService() {
     private var overlay: LockOverlayController? = null
     private var blockOverlay: BlockOverlayController? = null
     private var timerPill: TimerPillController? = null
+    private var remoteNotice: RemoteNoticeController? = null
     private var callMonitor: CallStateMonitor? = null
     private var callTracker: CallStateTracker? = null
     private var audioFocus: AudioFocusSuppressor? = null
@@ -113,6 +116,7 @@ class LockAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         AppRepository.init(applicationContext)
+        instance = this
         overlay = LockOverlayController(
             this,
             onOpenMessages = { prefill -> LockedChatLauncher.openFromOverlay(applicationContext, prefill) },
@@ -150,6 +154,7 @@ class LockAccessibilityService : AccessibilityService() {
             performSafely(GLOBAL_ACTION_HOME)
         }
         timerPill = TimerPillController(this)
+        remoteNotice = RemoteNoticeController(this)
         audioFocus = AudioFocusSuppressor(this)
         deviceOwner = DeviceOwnerEnforcer(this)
         forceStop = ForceStopAutomation(this, automatedVisitGuard) { pkg, success ->
@@ -254,7 +259,53 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         checkAccessibilityTamperOnLeave()
+        if (instance === this) instance = null
+        try { remoteNotice?.hide() } catch (_: Exception) {
+        }
         return super.onUnbind(intent)
+    }
+
+    fun showRemoteNotice(text: String) {
+        handler.post { try { remoteNotice?.show(text) } catch (_: Exception) { } }
+    }
+
+    fun hideRemoteNotice() {
+        handler.post { try { remoteNotice?.hide() } catch (_: Exception) { } }
+    }
+
+    fun captureScreenForRemote(callback: (RemoteScreenshotOutcome) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            callback(RemoteScreenshotOutcome.Unsupported)
+            return
+        }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    var bitmap: Bitmap? = null
+                    try {
+                        val hardware = result.hardwareBuffer
+                        val colorSpace = result.colorSpace
+                        bitmap = Bitmap.wrapHardwareBuffer(hardware, colorSpace)
+                            ?.copy(Bitmap.Config.ARGB_8888, false)
+                        hardware.close()
+                    } catch (_: Exception) {
+                        bitmap = null
+                    }
+                    if (bitmap != null) callback(RemoteScreenshotOutcome.Captured(bitmap))
+                    else callback(RemoteScreenshotOutcome.Failed(-1))
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    if (errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                        callback(RemoteScreenshotOutcome.IntervalTooShort)
+                    } else {
+                        callback(RemoteScreenshotOutcome.Failed(errorCode))
+                    }
+                }
+            })
+        } catch (_: Exception) {
+            callback(RemoteScreenshotOutcome.Failed(-2))
+        }
     }
 
     override fun onDestroy() {
@@ -276,9 +327,13 @@ class LockAccessibilityService : AccessibilityService() {
         }
         try { timerPill?.destroy() } catch (_: Exception) {
         }
+        try { remoteNotice?.hide() } catch (_: Exception) {
+        }
+        if (instance === this) instance = null
         overlay = null
         blockOverlay = null
         timerPill = null
+        remoteNotice = null
         super.onDestroy()
     }
 
@@ -808,6 +863,9 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile
+        var instance: LockAccessibilityService? = null
+            private set
         private const val BLOCKED_CHANNEL_ID = "blocked_apps"
         private const val BLOCKED_NOTIFICATION_ID = 2001
         private const val BRIEF_OVERLAY_MS = 2_500L

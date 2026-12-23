@@ -10,4 +10,6 @@ object DeviceHubMethods {
     const val MessageStatusChanged = "MessageStatusChanged"
     const val LocationCommand = "LocationCommand"
     const val ReportLocationCommandResult = "ReportLocationCommandResult"
+    const val RemoteSessionRequested = "RemoteSessionRequested"
+    const val RemoteSessionStopped = "RemoteSessionStopped"
 }

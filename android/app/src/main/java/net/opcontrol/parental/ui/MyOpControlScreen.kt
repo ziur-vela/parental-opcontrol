@@ -589,6 +589,7 @@ private fun HomeTab(
         }
         MostUsedCard(palette, state, appName, formatDuration)
         LocationVisibleCard(palette, setupStatus)
+        RemoteVisibleCard(palette)
         RulesSummaryCard(palette, state)
         MessagesCard(palette, state, thread, unreadMessages, onLuna, onOpenMessages = { onOpenTab(KidTab.MESSAGES) })
         if (!setupOk) {
@@ -1290,6 +1291,28 @@ private fun LocationVisibleCard(palette: LunaPalette, status: DevicePermissions.
 }
 
 @Composable
+private fun RemoteVisibleCard(palette: LunaPalette) {
+    LunaCard(palette) {
+        Column {
+            Text(
+                text = stringResourceCompat(R.string.kid_remote_visible_title),
+                color = palette.text.lunaColor(),
+                fontFamily = LunaDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResourceCompat(R.string.kid_remote_visible_body),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 12.5.sp
+            )
+        }
+    }
+}
+
+@Composable
 private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?, setupStatus: DevicePermissions.SetupStatus) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenTitle(
@@ -1298,6 +1321,7 @@ private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?, setupStatus: 
             stringResourceCompat(R.string.kid_rules_title)
         )
         LocationVisibleCard(palette, setupStatus)
+        RemoteVisibleCard(palette)
         LunaCard(palette) {
             Column {
                 Text(

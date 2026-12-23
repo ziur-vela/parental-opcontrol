@@ -10,7 +10,7 @@ public sealed record CameraConsentStatusDto(bool Accepted, int Version, string T
 
 public sealed class CameraConsentService
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
     public static string Text => AppText.Get("Consent.Text");
 
 

@@ -78,6 +78,9 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
     val backgroundLocationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     LaunchedEffect(Unit) {
         while (true) {
             status = DevicePermissions.status(context)
@@ -219,6 +222,16 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             done = status.phoneState,
             buttonText = context.getString(R.string.setup_open_phone),
             onOpen = { phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE) }
+        )
+        SetupItem(
+            title = context.getString(R.string.setup_camera_title),
+            body = context.getString(R.string.setup_camera_body),
+            done = status.camera,
+            buttonText = context.getString(R.string.setup_open_camera),
+            onOpen = {
+                if (status.camera) DeviceSettings.openAppInfo(context)
+                else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
         )
         val locationBody = buildString {
             append(context.getString(R.string.setup_location_body))

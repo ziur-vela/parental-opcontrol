@@ -472,4 +472,24 @@
     <string name="setup_open_location_settings">Turn on location</string>
     <string name="tamper_location_body">Location on this phone is controlled by your parents.</string>
     <string name="tamper_location_title">Ask a parent to change Location</string>
+
+    <string name="remote_notice_default">Parent\'s watching you</string>
+    <string name="remote_status_asleep">Phone is asleep or locked</string>
+    <string name="remote_status_camera_locked">Camera view is not available while the phone is locked</string>
+    <string name="remote_status_camera_busy">Camera is in use on the phone</string>
+    <string name="remote_status_camera_unavailable">Camera is not available on the phone</string>
+    <string name="remote_status_camera_failed">Camera could not start</string>
+    <string name="remote_status_camera_permission">Camera permission is missing</string>
+    <string name="remote_status_accessibility_off">Accessibility service is off on the phone</string>
+    <string name="remote_status_old_android">Screen view needs Android 11 or newer</string>
+    <string name="remote_status_protected">Protected screen (black)</string>
+    <string name="remote_status_data_limit">Mobile data limit reached (25 MB)</string>
+    <string name="remote_status_session_limit">Session ended after 10 minutes</string>
+    <string name="remote_status_capture_failed">Screen capture failed</string>
+    <string name="remote_status_failed">Remote view failed</string>
+    <string name="kid_remote_visible_title">Your parents can view this screen or camera</string>
+    <string name="kid_remote_visible_body">On request, up to 10 minutes. Nothing is recorded. The green camera indicator means the camera is on. You cannot turn this off.</string>
+    <string name="setup_camera_title">Camera</string>
+    <string name="setup_camera_body">Lets your parents view the front or back camera when they ask. The green camera indicator always shows while the camera is on.</string>
+    <string name="setup_open_camera">Allow camera</string>
 </resources>

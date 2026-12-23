@@ -472,4 +472,24 @@
     <string name="setup_open_location_settings">Activar ubicación</string>
     <string name="tamper_location_body">La ubicación de este teléfono la controlan tus papás.</string>
     <string name="tamper_location_title">Pide a un papá o mamá que cambie la Ubicación</string>
+
+    <string name="remote_notice_default">Tus papás están viendo</string>
+    <string name="remote_status_asleep">El teléfono está bloqueado o inactivo</string>
+    <string name="remote_status_camera_locked">La vista de cámara no está disponible con el teléfono bloqueado</string>
+    <string name="remote_status_camera_busy">La cámara está en uso en el teléfono</string>
+    <string name="remote_status_camera_unavailable">La cámara no está disponible en el teléfono</string>
+    <string name="remote_status_camera_failed">No se pudo iniciar la cámara</string>
+    <string name="remote_status_camera_permission">Falta el permiso de cámara</string>
+    <string name="remote_status_accessibility_off">El servicio de accesibilidad está desactivado en el teléfono</string>
+    <string name="remote_status_old_android">La vista de pantalla requiere Android 11 o superior</string>
+    <string name="remote_status_protected">Pantalla protegida (negra)</string>
+    <string name="remote_status_data_limit">Se alcanzó el límite de datos móviles (25 MB)</string>
+    <string name="remote_status_session_limit">La sesión terminó después de 10 minutos</string>
+    <string name="remote_status_capture_failed">No se pudo capturar la pantalla</string>
+    <string name="remote_status_failed">La vista remota falló</string>
+    <string name="kid_remote_visible_title">Tus papás pueden ver esta pantalla o la cámara</string>
+    <string name="kid_remote_visible_body">Cuando lo pidan, hasta 10 minutos. No se graba nada. El indicador verde de cámara significa que la cámara está encendida. No puedes desactivar esto.</string>
+    <string name="setup_camera_title">Cámara</string>
+    <string name="setup_camera_body">Permite que tus papás vean la cámara frontal o trasera cuando lo pidan. El indicador verde de cámara siempre se muestra mientras la cámara está encendida.</string>
+    <string name="setup_open_camera">Permitir cámara</string>
 </resources>

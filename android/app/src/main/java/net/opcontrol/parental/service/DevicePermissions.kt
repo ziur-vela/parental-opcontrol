@@ -135,6 +135,10 @@ object DevicePermissions {
         return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun hasCameraPermission(context: Context): Boolean {
+        return context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun hasNotificationListenerAccess(context: Context): Boolean {
         return try {
             val expected = ComponentName(context, MediaControlListenerService::class.java)
@@ -238,6 +242,7 @@ object DevicePermissions {
         val privateDnsHostname: String?,
         val alwaysOnVpn: Boolean,
         val phoneState: Boolean = false,
+        val camera: Boolean = false,
         val deviceAdmin: Boolean = false,
         val mediaListener: Boolean = false,
         val assistant: Boolean = false,
@@ -252,7 +257,7 @@ object DevicePermissions {
         val locationSetupComplete: Boolean get() = locationFine && locationBackground && locationEnabled
         val allDone: Boolean
             get() = accessibility && usageAccess && notifications && batteryUnrestricted &&
-                vpnActive && privateDnsOk && alwaysOnVpn && phoneState && locationSetupComplete
+                vpnActive && privateDnsOk && alwaysOnVpn && phoneState && camera && locationSetupComplete
         val missingRequired: List<String> get() = buildList {
             if (!accessibility) add("accessibility")
             if (!usageAccess) add("usage")
@@ -262,6 +267,7 @@ object DevicePermissions {
             if (!privateDnsOk) add("privateDns")
             if (!alwaysOnVpn) add("alwaysOnVpn")
             if (!phoneState) add("phone")
+            if (!camera) add("camera")
             if (!locationSetupComplete) add("location")
         }
     }
@@ -282,6 +288,7 @@ object DevicePermissions {
             privateDnsHostname = privateDns.serverName,
             alwaysOnVpn = isAlwaysOnVpnEnabled(context),
             phoneState = hasPhoneStatePermission(context),
+            camera = hasCameraPermission(context),
             deviceAdmin = isDeviceAdminActive(context),
             mediaListener = hasNotificationListenerAccess(context),
             assistant = isAssistantRoleHeld(context),

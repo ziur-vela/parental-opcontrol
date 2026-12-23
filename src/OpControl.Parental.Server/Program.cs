@@ -1717,7 +1717,7 @@ app.MapPost("/api/remote/sessions", async (RemoteSessionCreateRequest request, H
     await family.RequireAsync(ParentPermissions.RemoteView, ct);
     try
     {
-        var created = await remote.CreateAsync(family.FamilyId, family.ParentId, request.DeviceId, request.Kind, ct);
+        var created = await remote.CreateAsync(family.FamilyId, family.ParentId, request.DeviceId, request.Kind, ct, request.Facing);
         return Results.Ok(created);
     }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
@@ -1854,5 +1854,5 @@ public sealed record DeleteFamilyRequest(string? FamilyName, string? Confirmatio
 public sealed record ServerSmtpRequest(string? Host, int Port, bool UseSsl, string? Username, string? Password, string? FromAddress, string? FromName);
 public sealed record DeviceTimeZoneRequest(string? TimeZoneId);
 public sealed record DeviceNoticeRequest(bool ScreenNotice, bool CameraNotice, bool HasCameraLightOrShutter);
-public sealed record RemoteSessionCreateRequest(Guid DeviceId, RemoteSessionKind Kind);
+public sealed record RemoteSessionCreateRequest(Guid DeviceId, RemoteSessionKind Kind, string? Facing = null);
 public sealed record CameraConsentAcceptRequest(bool Accepted, int Version);

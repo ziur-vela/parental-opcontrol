@@ -31,7 +31,7 @@ public sealed class RemoteSessionService
         _logger = logger;
     }
 
-    public async Task<RemoteSessionCreatedDto> CreateAsync(Guid familyId, Guid parentId, Guid deviceId, RemoteSessionKind kind, CancellationToken ct = default)
+    public async Task<RemoteSessionCreatedDto> CreateAsync(Guid familyId, Guid parentId, Guid deviceId, RemoteSessionKind kind, CancellationToken ct = default, string? facing = null)
     {
         var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId, ct)
             ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
@@ -63,8 +63,11 @@ public sealed class RemoteSessionService
         await _db.SaveChangesAsync(ct);
         _registry.Ensure(session.Id, now.AddMinutes(10));
 
+        var cameraFacing = kind == RemoteSessionKind.Camera && string.Equals(facing?.Trim(), "back", StringComparison.OrdinalIgnoreCase)
+            ? "back"
+            : "front";
         await _hub.Clients.Group(DeviceGroups.Device(deviceId)).SendAsync(DeviceHubMethods.RemoteSessionRequested,
-            new RemoteSessionRequest(session.Id, deviceId, device.ChildId, kind, showNotice, noticeText), ct);
+            new RemoteSessionRequest(session.Id, deviceId, device.ChildId, kind, showNotice, noticeText, cameraFacing), ct);
         _logger.LogInformation("Remote {Kind} session {SessionId} requested for device {DeviceId} by parent {ParentId}", kind, session.Id, deviceId, parentId);
         return new RemoteSessionCreatedDto(session.Id, deviceId, device.ChildId, kind, session.CreatedUtc, now.AddMinutes(10));
     }

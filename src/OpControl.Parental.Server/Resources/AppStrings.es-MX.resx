@@ -235,10 +235,11 @@
   <data name="Common.VisitCount" xml:space="preserve"><value>{0} visita</value></data>
   <data name="Common.VisitCountPlural" xml:space="preserve"><value>{0} visitas</value></data>
   <data name="Common.Yes" xml:space="preserve"><value>Sí</value></data>
-  <data name="Consent.Text" xml:space="preserve"><value>RECONOCIMIENTO DE SUPERVISIÓN CON CÁMARA (v1)
+  <data name="Consent.Text" xml:space="preserve"><value>RECONOCIMIENTO DE SUPERVISIÓN CON CÁMARA (v2)
 Confirmo que soy el padre, la madre o el tutor legal del menor asociado a este dispositivo, o que cuento con el permiso expreso del propietario de la familia para ver esta cámara.
 Usaré esta vista de cámara solo para la supervisión parental lícita de ese menor. No la usaré para vigilar a ninguna otra persona ni en lugares donde una persona tenga una expectativa razonable de privacidad, incluidos dormitorios, baños, vestidores o espacios privados similares. No grabaré, compartiré, publicaré ni usaré la transmisión para acoso, acecho, intimidación ni ningún fin ilícito.
 Entiendo que el acceso a la cámara queda registrado con mi cuenta, dispositivo y hora, y que el mal uso puede provocar la pérdida del acceso y acciones legales. Cumpliré todas las leyes de privacidad, consentimiento y monitoreo aplicables en mi jurisdicción. Este aviso no constituye asesoría legal; soy responsable de confirmar que mi uso sea lícito.
+En teléfonos Android: la vista de pantalla y cámara solo funciona mientras el teléfono está despierto y desbloqueado, y termina cuando el teléfono se bloquea o entra en reposo. Android muestra su propio indicador verde de cámara mientras la cámara está encendida; no se puede ocultar y no debe ocultarse. Las pantallas protegidas se ven negras y no se pueden ver. La vista de cámara se rechaza cuando la cámara está en uso por otra app o una llamada.
 Al seleccionar «Acepto», confirmo que he leído y acepto estas condiciones.</value></data>
   <data name="Day.Fri" xml:space="preserve"><value>vie</value></data>
   <data name="Day.Mon" xml:space="preserve"><value>lun</value></data>
@@ -560,7 +561,9 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Remote.Screen" xml:space="preserve"><value>Pantalla</value></data>
   <data name="Remote.SessionLimit" xml:space="preserve"><value>Iniciada por un padre o madre · máx. 10 min</value></data>
   <data name="Remote.Stop" xml:space="preserve"><value>Detener</value></data>
-  <data name="Remote.Subtitle" xml:space="preserve"><value>Ve la pantalla o la cámara del dispositivo cuando lo necesites. La vista de pantalla es silenciosa; el acceso a la cámara se indica con la luz física del dispositivo.</value></data>
+  <data name="Remote.Subtitle" xml:space="preserve"><value>Ve la pantalla o la cámara del dispositivo cuando lo necesites. La vista de pantalla es silenciosa salvo que el aviso en pantalla del dispositivo esté activado; el acceso a la cámara se indica con la luz física del dispositivo. En teléfonos Android, el indicador verde propio de Android siempre se muestra mientras la cámara está encendida, y las pantallas protegidas se ven negras.</value></data>
+  <data name="Remote.CameraFront" xml:space="preserve"><value>Cámara frontal</value></data>
+  <data name="Remote.CameraBack" xml:space="preserve"><value>Cámara trasera</value></data>
   <data name="Remote.ViewCamera" xml:space="preserve"><value>Ver cámara</value></data>
   <data name="Remote.ViewScreen" xml:space="preserve"><value>Ver pantalla</value></data>
   <data name="Schedules.Add" xml:space="preserve"><value>Agregar horario</value></data>

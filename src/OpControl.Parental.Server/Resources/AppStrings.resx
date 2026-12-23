@@ -235,10 +235,11 @@
   <data name="Common.VisitCount" xml:space="preserve"><value>{0} visit</value></data>
   <data name="Common.VisitCountPlural" xml:space="preserve"><value>{0} visits</value></data>
   <data name="Common.Yes" xml:space="preserve"><value>Yes</value></data>
-  <data name="Consent.Text" xml:space="preserve"><value>CAMERA SUPERVISION ACKNOWLEDGEMENT (v1)
+  <data name="Consent.Text" xml:space="preserve"><value>CAMERA SUPERVISION ACKNOWLEDGEMENT (v2)
 I confirm that I am the parent or legal guardian of the child associated with this device, or that I have the family owner's express permission to view this camera.
 I will use this camera view only for lawful parental supervision of that child. I will not use it to monitor any other person, and I will not use it in any place where a person has a reasonable expectation of privacy, including bedrooms, bathrooms, changing areas or similar private spaces. I will not record, share, publish or use the feed for harassment, stalking, intimidation or any unlawful purpose.
 I understand that camera access is logged with my account, device and time, and that misuse can result in loss of access and legal action. I will comply with all applicable privacy, consent and monitoring laws in my jurisdiction. This notice is not legal advice; I am responsible for confirming that my use is lawful.
+On Android phones: screen and camera view run only while the phone is awake and unlocked, and end when the phone is locked or asleep. Android shows its own green camera indicator while the camera is on; it cannot be hidden and must not be hidden. Protected screens appear black and cannot be viewed. Camera view is refused when the camera is in use by another app or a call.
 By selecting "I agree", I confirm that I have read and accept these conditions.</value></data>
   <data name="Day.Fri" xml:space="preserve"><value>Fri</value></data>
   <data name="Day.Mon" xml:space="preserve"><value>Mon</value></data>
@@ -560,7 +561,9 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Remote.Screen" xml:space="preserve"><value>Screen</value></data>
   <data name="Remote.SessionLimit" xml:space="preserve"><value>Parent-initiated · 10 min max</value></data>
   <data name="Remote.Stop" xml:space="preserve"><value>Stop</value></data>
-  <data name="Remote.Subtitle" xml:space="preserve"><value>View the device screen or camera on demand. Screen view is silent; camera access is indicated by the device's hardware light.</value></data>
+  <data name="Remote.Subtitle" xml:space="preserve"><value>View the device screen or camera on demand. Screen view is silent unless the device's on-screen notice is enabled; camera access is indicated by the device's hardware light. On Android phones, Android's own green camera indicator always shows while the camera is on, and protected screens appear black.</value></data>
+  <data name="Remote.CameraFront" xml:space="preserve"><value>Front camera</value></data>
+  <data name="Remote.CameraBack" xml:space="preserve"><value>Back camera</value></data>
   <data name="Remote.ViewCamera" xml:space="preserve"><value>View camera</value></data>
   <data name="Remote.ViewScreen" xml:space="preserve"><value>View screen</value></data>
   <data name="Schedules.Add" xml:space="preserve"><value>Add schedule</value></data>

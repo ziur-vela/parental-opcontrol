@@ -777,7 +777,8 @@ public sealed record RemoteSessionRequest(
     Guid ChildId,
     RemoteSessionKind Kind,
     bool ShowNotice = false,
-    string? NoticeText = null);
+    string? NoticeText = null,
+    string? CameraFacing = null);
 
 public sealed record RemoteSessionCreatedDto(
     Guid Id,

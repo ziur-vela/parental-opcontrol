@@ -53,6 +53,9 @@
             <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@(_selected is null || _selected.Online ? null : L["Remote.DeviceOffline"].Value)" @onclick="() => StartAsync(_selected!, RemoteSessionKind.Camera)">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" /></svg>@L["Remote.ViewCamera"]
             </button>
+            <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@L["Remote.ViewCamera"].Value" @onclick="ToggleCameraFacing">
+                @(_cameraFacing == "back" ? L["Remote.CameraBack"] : L["Remote.CameraFront"])
+            </button>
             <button class="lv-btn" disabled="@(!_active)" @onclick="FullscreenAsync">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>@L["Remote.Fullscreen"]
             </button>
@@ -125,6 +128,7 @@
     private string? _consentError;
     private string? _pendingDeviceId;
     private string _activeLabel = "";
+    private string _cameraFacing = "front";
     private string? _error;
 
     protected override async Task OnInitializedAsync()
@@ -172,7 +176,7 @@
                 await JS.InvokeAsync<bool>("ocpRemote.demo", kind == RemoteSessionKind.Camera ? "/demo/camera.svg" : "/demo/desktop.svg", "remote-canvas", "remote-status");
                 return;
             }
-            var started = await JS.InvokeAsync<bool>("ocpRemote.start", device.DeviceId.ToString(), (int)kind, "remote-canvas", "remote-status");
+            var started = await JS.InvokeAsync<bool>("ocpRemote.start", device.DeviceId.ToString(), (int)kind, "remote-canvas", "remote-status", _cameraFacing);
             if (!started) _active = false;
         }
         catch (Exception ex) { _error = ex.Message; }
@@ -204,6 +208,11 @@
         _showConsent = false;
         _pendingDeviceId = null;
         _consentError = null;
+    }
+
+    private void ToggleCameraFacing()
+    {
+        _cameraFacing = _cameraFacing == "front" ? "back" : "front";
     }
 
     private async Task StopAsync()

@@ -56,6 +56,8 @@ import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.LocationCommandDto
 import net.opcontrol.parental.storage.LocationCommandResultDto
 import net.opcontrol.parental.storage.LocationStore
+import net.opcontrol.parental.storage.RemoteSessionRequestDto
+import net.opcontrol.parental.storage.RemoteSessionStopRequestDto
 import net.opcontrol.parental.storage.TamperEventDto
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
@@ -249,6 +251,8 @@ class ConnectionService : Service() {
         locationTracker?.stop()
         locationTracker = null
         try { LocationForegroundService.stop(applicationContext) } catch (_: Exception) {
+        }
+        try { RemoteSessionManager.stopAll() } catch (_: Exception) {
         }
         tickerJob?.cancel()
         watchdogJob?.cancel()
@@ -532,6 +536,24 @@ class ConnectionService : Service() {
                 }
             }
         }, LocationCommandDto::class.java)
+        hub.on(DeviceHubMethods.RemoteSessionRequested, { request: RemoteSessionRequestDto ->
+            scope.launch {
+                try {
+                    RemoteSessionManager.handleRequested(applicationContext, request)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "RemoteSessionRequested handling failed", ex)
+                }
+            }
+        }, RemoteSessionRequestDto::class.java)
+        hub.on(DeviceHubMethods.RemoteSessionStopped, { request: RemoteSessionStopRequestDto ->
+            scope.launch {
+                try {
+                    RemoteSessionManager.stop(applicationContext, request.sessionId)
+                } catch (ex: Exception) {
+                    Log.w(TAG, "RemoteSessionStopped handling failed", ex)
+                }
+            }
+        }, RemoteSessionStopRequestDto::class.java)
         hub.onClosed { Log.i(TAG, "Hub connection closed") }
         activeHub = hub
 

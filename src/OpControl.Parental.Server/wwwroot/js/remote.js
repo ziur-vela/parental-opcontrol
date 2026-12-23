@@ -6,6 +6,7 @@
     let sessionId = null;
     let currentKind = null;
     let heartbeat = null;
+    let consentVersion = 2;
 
     function stopHeartbeat() {
         if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
@@ -37,9 +38,11 @@
         async getConsent() {
             try {
                 const response = await fetch('/api/remote/camera-consent', { credentials: 'same-origin' });
-                if (!response.ok) return { accepted: false, version: 1, text: '' };
-                return await response.json();
-            } catch { return { accepted: false, version: 1, text: '' }; }
+                if (!response.ok) return { accepted: false, version: consentVersion, text: '' };
+                const status = await response.json();
+                if (status && typeof status.version === 'number') consentVersion = status.version;
+                return status;
+            } catch { return { accepted: false, version: consentVersion, text: '' }; }
         },
         async acceptCameraConsent() {
             try {
@@ -47,7 +50,7 @@
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': window.ocpAntiforgeryToken() || '' },
-                    body: JSON.stringify({ accepted: true, version: 1 })
+                    body: JSON.stringify({ accepted: true, version: consentVersion })
                 });
                 if (!response.ok) return false;
                 const result = await response.json();
@@ -67,12 +70,12 @@
             img.src = url;
             return true;
         },
-        async start(deviceId, kind, canvasId, statusId) {
+        async start(deviceId, kind, canvasId, statusId, facing) {
             window.ocpRemote.stop(false);
             setStatus(statusId, (window.ocpStrings && window.ocpStrings.sessionCreating) || 'Creating session…');
             let created;
             try {
-                created = await window.ocpJsonPost('/api/remote/sessions', { deviceId: deviceId, kind: kind });
+                created = await window.ocpJsonPost('/api/remote/sessions', { deviceId: deviceId, kind: kind, facing: facing || 'front' });
             } catch (e) {
                 setStatus(statusId, (window.ocpStrings && window.ocpStrings.sessionStartFailed) || 'Could not start: ' + e.message);
                 return false;
