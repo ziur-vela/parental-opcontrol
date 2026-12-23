@@ -73,10 +73,12 @@ public class Job21bTests
         var root = FindRoot();
         var js = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "wwwroot", "js", "app.js"));
         var page = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Pages", "Messages.razor"));
+        var thread = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "MessageThread.razor"));
         Assert.Contains("afterRender", js, StringComparison.Ordinal);
         Assert.Contains("scrollToBottom", js, StringComparison.Ordinal);
-        Assert.Contains("msg-new-message", page, StringComparison.Ordinal);
-        Assert.Contains("data-token", page, StringComparison.Ordinal);
+        Assert.Contains("MessageThread", page, StringComparison.Ordinal);
+        Assert.Contains("msg-new-message", thread, StringComparison.Ordinal);
+        Assert.Contains("data-token", thread, StringComparison.Ordinal);
         Assert.Contains("MessageDayGrouping.Group", page, StringComparison.Ordinal);
     }
 

@@ -190,6 +190,8 @@ builder.Services.AddScoped<OpControl.Parental.Server.Services.Push.PushService>(
 builder.Services.AddHostedService<OpControl.Parental.Server.Services.Push.PushDispatcher>();
 builder.Services.AddHttpClient("webpush", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<MessageService>();
+builder.Services.AddScoped<QuickChatService>();
+builder.Services.AddSingleton<MoreTimeAnswerGate>();
 builder.Services.AddScoped<ChildSummaryService>();
 builder.Services.AddScoped<LunaTokenService>();
 var lunaStaging = LunaStagingOptions.FromConfiguration(builder.Configuration);

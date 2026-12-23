@@ -30,6 +30,7 @@
         </a>
         <FieldNav Part="tabs" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
         <div class="topbar-actions">
+            <QuickChatHost @rendermode="new InteractiveServerRenderMode(prerender: false)" />
             @if (!string.IsNullOrEmpty(_childName))
             {
                 <span class="fm-child"><span class="fm-child-label">@L["FieldNav.Child"]</span><span class="fm-child-name">@_childName</span></span>

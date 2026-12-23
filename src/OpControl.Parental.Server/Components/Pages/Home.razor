@@ -15,6 +15,7 @@
 @inject DevicePresenceService Presence
 @inject DashboardEventBus Events
 @inject IStringLocalizer<AppStrings> L
+@inject IJSRuntime JS
 
 <PageTitle>@L["Home.PageTitle"]</PageTitle>
 
@@ -87,6 +88,23 @@ else
                         <h2 class="fm-title">@_childName</h2>
                         <div class="fm-kind">@(_isOnline ? L["Common.Online"] : L["Common.Offline"]) · @(_state?.IsLocked == true ? L["Common.Locked"] : L["Common.Unlocked"])</div>
                         <p class="fm-ruled">@StateHeadline. @ReasonText @(_canView ? RemainingText : "")</p>
+                        @if (_canMessage)
+                        {
+                            <div class="qc-home-actions">
+                                <button type="button" class="btn btn-accent qc-home-msg" @onclick="OpenQuickChatAsync"
+                                        aria-haspopup="dialog">
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                         stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 5h16v11H10l-5 4v-4H4z" />
+                                    </svg>
+                                    <span>@L["Home.MessageChild"]</span>
+                                    @if (_childUnread > 0)
+                                    {
+                                        <span class="qc-badge">@_childUnread</span>
+                                    }
+                                </button>
+                            </div>
+                        }
                     </div>
                 </div>
                 @if (_canView)
@@ -155,13 +173,6 @@ else
                     else
                     {
                         <div class="muted tiny">@L["Home.NoLockPermission"]</div>
-                    }
-                    @if (_canMessage)
-                    {
-                        <details class="inline-message">
-                            <summary class="ghost-btn">@L["Home.MessageChild"]</summary>
-                            <MessageComposer ChildId="_childId" Compact="true" OnSent="RefreshAsync" />
-                        </details>
                     }
                 </section>
 
@@ -262,6 +273,7 @@ else
     private bool _busy;
     private string _focusTime = "";
     private bool _hasPin;
+    private int _childUnread;
     private int _usedTodaySeconds;
     private int _limitMinutes;
     private int _blockedAttempts;
@@ -296,6 +308,7 @@ else
         Events.DeviceStatusChanged += OnDeviceStatus;
         Events.LockStateChanged += OnLockState;
         Events.DeviceLockChanged += OnDeviceLockChanged;
+        Events.MessageChanged += OnMessageChanged;
         _timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
         await RefreshAsync();
         _loading = false;
@@ -309,6 +322,26 @@ else
 
     private void OnDeviceLockChanged(Guid childId) =>
         _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+
+    private void OnMessageChanged(ChildMessageDto message) =>
+        _ = InvokeAsync(async () => { await RefreshChildUnreadAsync(); StateHasChanged(); });
+
+    private async Task RefreshChildUnreadAsync()
+    {
+        if (!_canMessage || _childId == Guid.Empty) return;
+        using var scope = Scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+        _childUnread = await db.ChildMessages.AsNoTracking()
+            .CountAsync(m => m.FamilyId == _familyId && m.ChildId == _childId
+                && m.Direction == MessageDirection.ChildToParent
+                && m.ParentReadUtc == null && m.DeletedUtc == null);
+    }
+
+    private async Task OpenQuickChatAsync()
+    {
+        try { await JS.InvokeVoidAsync("ocpQuickChatOpen", _childId.ToString()); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
 
     private async Task TickAsync()
     {
@@ -339,6 +372,11 @@ else
         _childId = child.Id;
         _childName = child.Name;
         _familyName = family?.Name ?? "";
+        _childUnread = _canMessage
+            ? await db.ChildMessages.AsNoTracking().CountAsync(m => m.FamilyId == _familyId && m.ChildId == _childId
+                && m.Direction == MessageDirection.ChildToParent
+                && m.ParentReadUtc == null && m.DeletedUtc == null)
+            : 0;
         _parentName = await db.Users.AsNoTracking()
             .Where(u => u.FamilyId == _familyId)
             .OrderBy(u => u.RoleInFamily == FamilyRole.Owner ? 0 : 1)
@@ -713,6 +751,7 @@ else
         Events.DeviceStatusChanged -= OnDeviceStatus;
         Events.LockStateChanged -= OnLockState;
         Events.DeviceLockChanged -= OnDeviceLockChanged;
+        Events.MessageChanged -= OnMessageChanged;
         _timer?.Dispose();
         return ValueTask.CompletedTask;
     }

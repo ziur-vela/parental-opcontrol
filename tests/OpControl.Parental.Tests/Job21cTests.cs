@@ -106,7 +106,9 @@ public class Job21cTests
         var review = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server",
             "Components", "Pages", "LunaReview.razor"));
         var messages = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server",
-            "Components", "Pages", "Messages.razor"));
+            "Components", "Pages", "Messages.razor"))
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server",
+                "Components", "Shared", "MessageThread.razor"));
         Assert.Contains("MathText.ToHtml", review, StringComparison.Ordinal);
         Assert.Contains("MathText.ToHtml", messages, StringComparison.Ordinal);
     }

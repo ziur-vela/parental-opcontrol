@@ -260,6 +260,7 @@ else
         "dashboard-lock" => L["Activity.Option.DashboardLock"],
         "dashboard-unlock" => L["Activity.Option.DashboardUnlock"],
         "dashboard-bonus" => L["Activity.Option.DashboardBonus"],
+        "dashboard-bonus-device" => L["Activity.Option.DashboardBonusDevice"],
         "pin-unlock-until-next" => L["Activity.Option.PinUnlock"],
         "pin-bonus" => L["Activity.Option.PinBonus"],
         "schedule-start" => L["Activity.Option.ScheduleStarted"],
@@ -314,11 +315,17 @@ else
             var parts = suspended.Split('|');
             return L["Activity.PinSuspendedDeviceLockDetail", parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""];
         }
-        if (e.Option is "pin-unlock-until-next" or "pin-bonus" && e.Detail is { } deviceBonus
+        if (e.Option is "pin-unlock-until-next" or "pin-bonus" or "dashboard-bonus-device" && e.Detail is { } deviceBonus
             && deviceBonus.StartsWith("device-bonus|", StringComparison.Ordinal))
         {
             var parts = deviceBonus.Split('|');
             return L["Activity.PinBonusDeviceDetail", parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""];
+        }
+        if (e.Option == "dashboard-bonus-device" && e.Detail is { } suspendedBonus
+            && suspendedBonus.StartsWith("device-lock-suspended|", StringComparison.Ordinal))
+        {
+            var parts = suspendedBonus.Split('|');
+            return L["Activity.PinSuspendedDeviceLockDetail", parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""];
         }
         if (e.Option is "schedule-start" or "schedule-end" && e.Detail is { } scheduleDetail)
         {

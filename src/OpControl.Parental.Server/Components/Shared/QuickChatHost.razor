@@ -1,0 +1,514 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Auth
+@using OpControl.Parental.Server.Data
+@using OpControl.Parental.Server.Services
+@using OpControl.Parental.Server.Components.Shared
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory Scopes
+@inject DashboardEventBus Events
+@inject IStringLocalizer<AppStrings> L
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (_canMessage)
+{
+    <button type="button" class="qc-open-btn" @ref="_button" @onclick="OpenFromButtonAsync"
+            aria-haspopup="dialog" aria-controls="qc-panel" aria-expanded="@(_panelOpen ? "true" : "false")"
+            aria-label="@ButtonAria">
+        <svg class="qc-btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 5h16v11H10l-5 4v-4H4z" />
+        </svg>
+        <span class="qc-btn-label">@L["Messages.PageTitle"]</span>
+        @if (_unreadTotal > 0)
+        {
+            <span class="qc-badge" aria-hidden="true">@_unreadTotal</span>
+        }
+    </button>
+
+    @if (_panelOpen)
+    {
+        <div class="qc-backdrop" @onclick="CloseAsync" aria-hidden="true"></div>
+        <aside id="qc-panel" class="qc-panel" role="dialog" aria-modal="true" aria-labelledby="qc-dialog-title"
+               tabindex="-1" @ref="_panel" @onkeydown="OnKeyDownAsync">
+            <div class="qc-head">
+                <div class="qc-head-main">
+                    <span class="qc-title" id="qc-dialog-title">@(_childName.Length > 0 ? _childName : L["Messages.PageTitle"])</span>
+                    <span class="qc-sub">@L["QuickChat.Subtitle"]</span>
+                </div>
+                <a class="qc-open-full" href="@OpenFullPageHref">@L["QuickChat.OpenFullPage"]</a>
+                <button type="button" class="qc-close" @onclick="CloseAsync"
+                        aria-label="@L["QuickChat.Close"]" title="@L["QuickChat.Close"]">×</button>
+            </div>
+
+            @if (_children.Count > 1)
+            {
+                <div class="qc-tabs" role="tablist" aria-label="@L["QuickChat.Children"]">
+                    @foreach (var child in _children)
+                    {
+                        var selected = child.Id == _childId;
+                        <button type="button" role="tab" aria-selected="@(selected ? "true" : "false")"
+                                class="qc-tab @(selected ? "on" : "")" @onclick="() => SelectChildAsync(child.Id)">
+                            <span class="qc-tab-name">@child.Name</span>
+                            @if (child.Unread > 0)
+                            {
+                                <span class="qc-tab-count" aria-label="@L["Messages.Unread", child.Unread]">@child.Unread</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+
+            <div class="qc-body">
+                @if (_childId == Guid.Empty)
+                {
+                    <p class="muted qc-empty">@L["Messages.NoChild"]</p>
+                }
+                else if (_loading)
+                {
+                    <div class="qc-loading"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+                }
+                else
+                {
+                    <MessageThread Messages="_messages" TimeZoneId="_timeZoneId"
+                                   ThreadId="quickchat-thread" DayIdPrefix="quickchat-"
+                                   NewMessageButtonId="quickchat-new-message"
+                                   OnDelete="DeleteAsync" />
+                }
+            </div>
+
+            @if (_moreTime is not null && _canLockBonus && _childId != Guid.Empty)
+            {
+                <section class="qc-more" aria-label="@L["QuickChat.MoreTime.Card", _childName]">
+                    <div class="qc-more-head">
+                        <strong>@L["QuickChat.MoreTime.Card", _childName]</strong>
+                        <span class="qc-more-device">@L["QuickChat.MoreTime.Device", _moreTime.DeviceName ?? L["QuickChat.MoreTime.AllDevices"].Value]</span>
+                    </div>
+                    <div class="qc-more-actions">
+                        <button type="button" class="btn btn-primary" disabled="@_moreTimeBusy"
+                                @onclick="() => AnswerMoreTimeAsync(15)">@L["Home.Bonus15"]</button>
+                        <button type="button" class="btn btn-primary" disabled="@_moreTimeBusy"
+                                @onclick="() => AnswerMoreTimeAsync(30)">@L["Home.Bonus30"]</button>
+                        <button type="button" class="btn btn-ghost" disabled="@_moreTimeBusy"
+                                @onclick="() => AnswerMoreTimeAsync(null)">@L["QuickChat.MoreTime.NotNow"]</button>
+                    </div>
+                </section>
+            }
+
+            @if (_moreTimeConfirmation is not null)
+            {
+                <div class="qc-more qc-more-done" role="status">@_moreTimeConfirmation</div>
+            }
+
+            @if (_childId != Guid.Empty)
+            {
+                <div class="qc-composer">
+                    <MessageComposer @key="_childId" ChildId="_childId" Compact="true" ShowOptions="false"
+                                     DraftKey="@DraftKey" OnSent="OnMessageSentAsync" />
+                </div>
+            }
+
+            @if (_error is not null)
+            {
+                <div class="alert danger qc-error" role="alert">@_error</div>
+            }
+        </aside>
+    }
+}
+
+@code {
+    private Guid _familyId;
+    private Guid _parentId;
+    private string _displayName = "";
+    private FamilyRole _role = FamilyRole.Parent;
+    private ParentPermissions _permissions;
+    private bool _isServerAdmin;
+    private bool _canMessage;
+    private bool _canLockBonus;
+    private bool _panelOpen;
+    private bool _loading;
+    private bool _moreTimeBusy;
+    private bool _suppressEvents;
+    private bool _focusPanelPending;
+    private bool _restoreFocusPending;
+    private int _unreadTotal;
+    private List<ChildChatRow> _children = [];
+    private Guid _childId;
+    private string _childName = "";
+    private string _timeZoneId = "UTC";
+    private List<ChildMessageDto> _messages = [];
+    private MoreTimeCard? _moreTime;
+    private string? _moreTimeConfirmation;
+    private Guid _moreTimeConfirmationChild;
+    private string? _error;
+    private readonly string _jsKey = Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<QuickChatHost>? _dotNetRef;
+    private ElementReference _button;
+    private ElementReference _panel;
+    private bool _subscribed;
+
+    private string ButtonAria => _unreadTotal > 0
+        ? L["Messages.PageTitle"].Value + ", " + L["Messages.Unread", _unreadTotal].Value
+        : L["Messages.PageTitle"].Value;
+
+    private string OpenFullPageHref => _childId == Guid.Empty
+        ? "/messages"
+        : "/messages?child=" + _childId;
+
+    private string DraftKey => $"qc-{_familyId:N}-{_childId:N}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            var user = auth.User;
+            if (!Guid.TryParse(user.FindFirst("family_id")?.Value, out _familyId)) return;
+            Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
+            _displayName = user.FindFirst("display_name")?.Value ?? "";
+            _isServerAdmin = string.Equals(user.FindFirst("server_admin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+            var isOwner = string.Equals(user.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
+            _role = isOwner ? FamilyRole.Owner : FamilyRole.Parent;
+            _permissions = int.TryParse(user.FindFirst("permissions")?.Value, out var value)
+                ? (ParentPermissions)value
+                : ParentPermissions.None;
+            _canMessage = isOwner || (_permissions & ParentPermissions.Messaging) == ParentPermissions.Messaging;
+            _canLockBonus = isOwner || (_permissions & ParentPermissions.LockUnlockBonus) == ParentPermissions.LockUnlockBonus;
+            if (!_canMessage) return;
+            Events.MessageChanged += OnMessageChanged;
+            _unreadTotal = await CountUnreadAsync();
+        }
+        catch
+        {
+            _canMessage = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _canMessage)
+        {
+            try
+            {
+                _dotNetRef = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("ocpQuickChatSubscribe", _dotNetRef, _jsKey);
+                _subscribed = true;
+            }
+            catch { }
+        }
+        if (_focusPanelPending)
+        {
+            _focusPanelPending = false;
+            try { await _panel.FocusAsync(); }
+            catch { }
+        }
+        if (_restoreFocusPending)
+        {
+            _restoreFocusPending = false;
+            try { await JS.InvokeVoidAsync("ocpQuickChatRestoreFocus"); }
+            catch { }
+        }
+    }
+
+    private FamilyAccess Access() =>
+        new(_parentId, _familyId, _displayName, _role, _permissions, _isServerAdmin, FamilyStatus.Active);
+
+    private async Task<int> CountUnreadAsync()
+    {
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var messages = scope.ServiceProvider.GetRequiredService<MessageService>();
+            return await messages.UnreadCountAsync(_familyId);
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private async Task<bool> IsDocumentVisibleAsync()
+    {
+        try { return await JS.InvokeAsync<bool>("ocpQuickChatIsVisible"); }
+        catch { return false; }
+    }
+
+    private async Task OpenFromButtonAsync()
+    {
+        if (_panelOpen)
+        {
+            await CloseAsync();
+            return;
+        }
+        await OpenPanelAsync(null);
+    }
+
+    [JSInvokable]
+    public async Task OpenForChild(string? childId)
+    {
+        if (!_canMessage) return;
+        Guid? requested = Guid.TryParse(childId, out var id) ? id : null;
+        await InvokeAsync(async () =>
+        {
+            await OpenPanelAsync(requested);
+            StateHasChanged();
+        });
+    }
+
+    [JSInvokable]
+    public async Task OnVisibilityChanged(bool visible)
+    {
+        if (!_panelOpen || !visible || _childId == Guid.Empty) return;
+        await InvokeAsync(async () =>
+        {
+            await ReloadThreadAsync(markRead: true);
+            StateHasChanged();
+        });
+    }
+
+    private async Task OpenPanelAsync(Guid? requestedChild)
+    {
+        if (!_canMessage) return;
+        if (!_panelOpen)
+        {
+            try { await JS.InvokeVoidAsync("ocpQuickChatRememberFocus"); }
+            catch { }
+            _panelOpen = true;
+            _focusPanelPending = true;
+        }
+        _error = null;
+        _loading = true;
+        await RefreshChildrenAsync();
+        if (_children.Count == 0)
+        {
+            _childId = Guid.Empty;
+            _childName = "";
+            _messages = [];
+            _moreTime = null;
+            _loading = false;
+            return;
+        }
+
+        var selected = Guid.Empty;
+        if (requestedChild is { } requested && _children.Any(c => c.Id == requested))
+        {
+            selected = requested;
+        }
+        else
+        {
+            var unreadChild = _children.FirstOrDefault(c => c.Unread > 0);
+            if (unreadChild is not null)
+            {
+                selected = unreadChild.Id;
+            }
+            else
+            {
+                string? last = null;
+                try { last = await JS.InvokeAsync<string>("ocpQuickChatGetLastChild", _familyId.ToString("N")); }
+                catch { }
+                selected = Guid.TryParse(last, out var lastId) && _children.Any(c => c.Id == lastId)
+                    ? lastId
+                    : _children[0].Id;
+            }
+        }
+        await SelectChildInternalAsync(selected, markRead: true);
+    }
+
+    private async Task RefreshChildrenAsync()
+    {
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var quick = scope.ServiceProvider.GetRequiredService<QuickChatService>();
+            _children = await quick.GetChildrenAsync(_familyId);
+            _unreadTotal = _children.Sum(c => c.Unread);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SelectChildAsync(Guid childId)
+    {
+        if (!_panelOpen) return;
+        await SelectChildInternalAsync(childId, markRead: true);
+    }
+
+    private async Task SelectChildInternalAsync(Guid childId, bool markRead)
+    {
+        if (!_children.Any(c => c.Id == childId)) return;
+        _childId = childId;
+        if (_moreTimeConfirmationChild != childId)
+            _moreTimeConfirmation = null;
+        _loading = true;
+        try { await JS.InvokeVoidAsync("ocpQuickChatSetLastChild", _familyId.ToString("N"), childId.ToString()); }
+        catch { }
+        await ReloadThreadAsync(markRead);
+        _loading = false;
+    }
+
+    private async Task ReloadThreadAsync(bool markRead)
+    {
+        if (_childId == Guid.Empty) return;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var messages = scope.ServiceProvider.GetRequiredService<MessageService>();
+            var quick = scope.ServiceProvider.GetRequiredService<QuickChatService>();
+            _childName = await db.Children.AsNoTracking()
+                .Where(c => c.Id == _childId && c.FamilyId == _familyId)
+                .Select(c => c.Name)
+                .FirstOrDefaultAsync() ?? "";
+            _timeZoneId = (await DashboardTime.FamilyZoneInfoAsync(db, _familyId)).Zone.Id;
+
+            var visible = markRead && await IsDocumentVisibleAsync();
+            var shouldRead = QuickChatReadPolicy.CanMarkRead(_panelOpen, _childId, _childId, visible);
+            if (shouldRead)
+            {
+                _suppressEvents = true;
+                try
+                {
+                    await messages.MarkParentDeliveredAsync(_familyId, _childId, _parentId);
+                    await messages.MarkParentReadAsync(_familyId, _childId, _parentId);
+                }
+                finally
+                {
+                    _suppressEvents = false;
+                }
+            }
+
+            _messages = await messages.GetThreadAsync(_familyId, _childId, 300);
+            _moreTime = await quick.GetMoreTimeCardAsync(_familyId, _childId, _messages);
+            if (shouldRead)
+            {
+                for (var index = 0; index < _children.Count; index++)
+                    if (_children[index].Id == _childId && _children[index].Unread > 0)
+                        _children[index] = _children[index] with { Unread = 0 };
+                _unreadTotal = _children.Sum(c => c.Unread);
+            }
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task OnMessageSentAsync()
+    {
+        await RefreshChildrenAsync();
+        await ReloadThreadAsync(markRead: true);
+    }
+
+    private async Task DeleteAsync(ChildMessageDto message)
+    {
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var messages = scope.ServiceProvider.GetRequiredService<MessageService>();
+            _suppressEvents = true;
+            try { await messages.DeleteAsync(_familyId, message.Id); }
+            finally { _suppressEvents = false; }
+            await RefreshChildrenAsync();
+            await ReloadThreadAsync(markRead: true);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task AnswerMoreTimeAsync(int? minutes)
+    {
+        if (_moreTime is null || _moreTimeBusy) return;
+        _moreTimeBusy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var quick = scope.ServiceProvider.GetRequiredService<QuickChatService>();
+            var result = await quick.AnswerMoreTimeAsync(Access(), _childId, _moreTime.MessageId, minutes);
+            _moreTime = null;
+            if (minutes is { } given)
+            {
+                var deviceLabel = result.DeviceName ?? L["QuickChat.MoreTime.AllDevices"].Value;
+                _moreTimeConfirmation = L["QuickChat.MoreTime.Gave", given, deviceLabel].Value;
+                _moreTimeConfirmationChild = _childId;
+            }
+            await RefreshChildrenAsync();
+            await ReloadThreadAsync(markRead: true);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            await RefreshChildrenAsync();
+            await ReloadThreadAsync(markRead: true);
+        }
+        finally
+        {
+            _moreTimeBusy = false;
+        }
+    }
+
+    private Task CloseAsync()
+    {
+        if (!_panelOpen) return Task.CompletedTask;
+        _panelOpen = false;
+        _error = null;
+        _moreTime = null;
+        _moreTimeConfirmation = null;
+        _restoreFocusPending = true;
+        return Task.CompletedTask;
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (string.Equals(e.Key, "Escape", StringComparison.OrdinalIgnoreCase))
+            await CloseAsync();
+    }
+
+    private void OnMessageChanged(ChildMessageDto message)
+    {
+        if (_suppressEvents || !_canMessage) return;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                if (!_panelOpen)
+                {
+                    _unreadTotal = await CountUnreadAsync();
+                }
+                else if (message.ChildId == _childId)
+                {
+                    await RefreshChildrenAsync();
+                    await ReloadThreadAsync(markRead: true);
+                }
+                else
+                {
+                    await RefreshChildrenAsync();
+                }
+                StateHasChanged();
+            }
+            catch { }
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Events.MessageChanged -= OnMessageChanged;
+        if (_subscribed)
+        {
+            try { await JS.InvokeVoidAsync("ocpQuickChatUnsubscribe", _jsKey); }
+            catch { }
+            _subscribed = false;
+        }
+        _dotNetRef?.Dispose();
+    }
+}
