@@ -1413,7 +1413,6 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .site-foot:hover .site-foot-hint, .site-foot:focus-visible .site-foot-hint { color: var(--ink); }
 .site-foot-meta { display: inline-flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .12em; color: var(--muted); }
 .opc-logo { height: 22px; width: auto; display: block; }
-.t-dark .opc-logo { filter: brightness(0) invert(1); opacity: .86; }
 .fm-legal { display: block; text-align: center; margin: 0 0 14px; color: var(--muted); text-decoration: none; }
 .fm-legal:hover { color: var(--ink); text-decoration: underline; }
 
