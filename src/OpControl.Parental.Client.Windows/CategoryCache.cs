@@ -45,7 +45,7 @@ public sealed class CategoryCache
     {
         lock (_gate)
         {
-            foreach (var category in categories.Where(c => c.Enabled))
+            foreach (var category in categories.Where(c => c.Enabled && CategoryKeys.IsSupportedOnWindows(c.Key)))
             {
                 if (!_cache.Categories.TryGetValue(category.Key, out var entry)) continue;
                 if (DomainUtil.SetContainsDomainOrParent(entry.Domains, domain)) return true;
@@ -58,7 +58,7 @@ public sealed class CategoryCache
     {
         lock (_gate)
         {
-            foreach (var category in categories.Where(c => c.Enabled))
+            foreach (var category in categories.Where(c => c.Enabled && CategoryKeys.IsSupportedOnWindows(c.Key)))
             {
                 if (!_cache.Categories.TryGetValue(category.Key, out var entry)) continue;
                 if (DomainUtil.SetContainsDomainOrParent(entry.Domains, domain)) return category.Key;
@@ -69,8 +69,19 @@ public sealed class CategoryCache
 
     public async Task UpdateAsync(IReadOnlyList<CategoryToggleDto> categories, CancellationToken ct)
     {
-        var enabled = categories.Where(c => c.Enabled).ToList();
-        if (enabled.Count == 0) return;
+        // The ads/tracker list is large (about 200k domains) and is only used by
+        // Android today; Windows ignores it cleanly (no request, no error).
+        var enabled = categories.Where(c => c.Enabled && CategoryKeys.IsSupportedOnWindows(c.Key)).ToList();
+        if (enabled.Count == 0)
+        {
+            lock (_gate)
+            {
+                var ignored = categories.Where(c => CategoryKeys.IsBulk(c.Key)).Select(c => c.Key).ToList();
+                var removed = ignored.Where(key => _cache.Categories.Remove(key)).ToList();
+                if (removed.Count > 0) Save();
+            }
+            return;
+        }
         await _updateGate.WaitAsync(ct);
         try
         {

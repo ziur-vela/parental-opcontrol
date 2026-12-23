@@ -336,5 +336,7 @@ data class DeviceMetricsDto(
     val temperatureCelsius: Double? = null,
     val temperatureSource: String? = null,
     val thermalStatus: Int? = null,
-    val gpuPercent: Int? = null
+    val gpuPercent: Int? = null,
+    val adBlocksToday: Int? = null,
+    val adBlocksDate: String? = null
 )

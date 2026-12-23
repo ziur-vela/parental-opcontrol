@@ -563,6 +563,30 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.ToTable("CategoryDomains");
                 });
 
+            modelBuilder.Entity("OpControl.Parental.Server.Data.CategoryList", b =>
+                {
+                    b.Property<string>("CategoryKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("DomainCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CategoryKey");
+
+                    b.ToTable("CategoryLists");
+                });
+
             modelBuilder.Entity("OpControl.Parental.Server.Data.Child", b =>
                 {
                     b.Property<Guid>("Id")
@@ -836,6 +860,13 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("AdBlocksCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AdBlocksDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<bool>("CameraNoticeEnabled")
                         .ValueGeneratedOnAdd()
@@ -3440,6 +3471,17 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.HasOne("OpControl.Parental.Server.Data.Category", "Category")
                         .WithMany("Domains")
                         .HasForeignKey("CategoryKey")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.CategoryList", b =>
+                {
+                    b.HasOne("OpControl.Parental.Server.Data.Category", "Category")
+                        .WithOne()
+                        .HasForeignKey("OpControl.Parental.Server.Data.CategoryList", "CategoryKey")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

@@ -162,6 +162,7 @@
   <data name="Apps.Search" xml:space="preserve"><value>Search installed apps</value></data>
   <data name="Apps.Subtitle" xml:space="preserve"><value>Installed apps, new installs to review, and app rules.</value></data>
   <data name="Apps.UnknownPublisher" xml:space="preserve"><value>unknown publisher</value></data>
+  <data name="Category.Ads" xml:space="preserve"><value>Ads and trackers</value></data>
   <data name="Category.Adult" xml:space="preserve"><value>Adult content</value></data>
   <data name="Category.Ai" xml:space="preserve"><value>Public AI chats</value></data>
   <data name="Category.FakeNews" xml:space="preserve"><value>Fake news</value></data>
@@ -806,6 +807,8 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Websites.BlockedAttemptOne" xml:space="preserve"><value>{0} blocked attempt</value></data>
   <data name="Websites.BlockedDuringSchedule" xml:space="preserve"><value>Blocked during schedule</value></data>
   <data name="Websites.Categories" xml:space="preserve"><value>Categories</value></data>
+  <data name="Websites.Ads.Subtitle" xml:space="preserve"><value>Blocks many ads and trackers in browsers and apps that use separate ad servers. Ads inside YouTube and apps that serve ads from their own servers are not blocked, and games may not give rewards for watching ads. Currently works on Android phones; Windows ignores this list for now.</value></data>
+  <data name="Websites.Ads.Count" xml:space="preserve"><value>{0} ads and trackers blocked today</value></data>
   <data name="Websites.Ai.Subtitle" xml:space="preserve"><value>Blocks AI chat and AI companion sites so Luna is the AI your child uses.</value></data>
   <data name="Websites.Ai.WhatTitle" xml:space="preserve"><value>What this does and doesn't block</value></data>
   <data name="Websites.Ai.BlocksLabel" xml:space="preserve"><value>Blocks:</value></data>

@@ -1,7 +1,10 @@
 // Copyright (c) 2026 Ziur / OpControl IT Solutions
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+using System.IO.Compression;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using OpControl.Parental.Contracts;
 using OpControl.Parental.Server.Data;
 
 namespace OpControl.Parental.Server.Services;
@@ -28,7 +31,8 @@ public sealed class CategoryRefreshService : BackgroundService
         ("adult", "Adult content", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"),
         ("gambling", "Gambling", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling-only/hosts"),
         ("social", "Social media", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social/hosts"),
-        ("fakenews", "Fake news", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-only/hosts")
+        ("fakenews", "Fake news", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-only/hosts"),
+        (CategoryKeys.Ads, "Ads and trackers", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/multi-onlydomains.txt")
     ];
 
     // One refresh at a time across the whole process.
@@ -46,6 +50,9 @@ public sealed class CategoryRefreshService : BackgroundService
     }
 
     public static IReadOnlyList<(string Key, string Name, string Url)> CategorySources => Sources;
+
+    /// <summary>Minimum credible list size for each category; smaller downloads keep the old list.</summary>
+    public static int MinimumDomains(string key) => CategoryKeys.IsBulk(key) ? 1_000 : 10;
 
     public static string NormalizeDomain(string raw) =>
         raw.Trim().TrimEnd('.').ToLowerInvariant();
@@ -177,7 +184,7 @@ public sealed class CategoryRefreshService : BackgroundService
         try
         {
             var text = await client.GetStringAsync(url, ct);
-            domains = ParseHosts(text);
+            domains = CategoryKeys.IsBulk(key) ? ParseOnlyDomains(text) : ParseHosts(text);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -187,10 +194,27 @@ public sealed class CategoryRefreshService : BackgroundService
         }
 
         var normalized = domains.Where(IsValidDomain).Select(NormalizeDomain).Distinct(StringComparer.Ordinal).ToList();
-        if (normalized.Count < 10)
+        var minimum = MinimumDomains(key);
+        if (normalized.Count < minimum)
         {
             _logger.LogWarning("Category {Category} list was unexpectedly small ({Count}); keeping previous version", key, normalized.Count);
             await RecordFailureAsync(db, key, name, url, $"List was unexpectedly small ({normalized.Count})", clearTracker: false, ct);
+            return;
+        }
+
+        if (CategoryKeys.IsBulk(key))
+        {
+            var previousCount = await db.CategoryLists.AsNoTracking()
+                .Where(l => l.CategoryKey == key)
+                .Select(l => (int?)l.DomainCount)
+                .FirstOrDefaultAsync(ct) ?? 0;
+            if (previousCount > 0 && normalized.Count < previousCount / 2)
+            {
+                _logger.LogWarning("Category {Category} list shrank suspiciously ({Count} from {Previous}); keeping previous version", key, normalized.Count, previousCount);
+                await RecordFailureAsync(db, key, name, url, $"List shrank suspiciously ({normalized.Count} from {previousCount})", clearTracker: false, ct);
+                return;
+            }
+            await RefreshBulkAsync(db, key, name, url, normalized, ct);
             return;
         }
 
@@ -254,6 +278,63 @@ public sealed class CategoryRefreshService : BackgroundService
         }
     }
 
+    private async Task RefreshBulkAsync(ParentalDbContext db, string key, string name, string url, List<string> normalized, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        try
+        {
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
+            var created = category is null;
+            if (category is null)
+            {
+                category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
+                db.Categories.Add(category);
+                await db.SaveChangesAsync(ct);
+            }
+
+            var stored = await db.CategoryLists.FirstOrDefaultAsync(l => l.CategoryKey == key, ct);
+            var previous = stored?.Content is { Length: > 0 } ? DecompressDomains(stored.Content).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
+            var target = normalized.OrderBy(d => d, StringComparer.Ordinal).ToList();
+            var targetSet = target.ToHashSet(StringComparer.Ordinal);
+            var added = targetSet.Count(d => !previous.Contains(d));
+            var removed = previous.Count(d => !targetSet.Contains(d));
+            var newVersion = category.Version + 1;
+
+            var content = CompressDomains(target);
+            if (stored is null)
+            {
+                stored = new CategoryList { CategoryKey = key };
+                db.CategoryLists.Add(stored);
+            }
+            stored.Version = newVersion;
+            stored.DomainCount = target.Count;
+            stored.Content = content;
+            stored.UpdatedUtc = now;
+
+            category.Name = name;
+            category.Version = newVersion;
+            category.FetchedUtc = now;
+            category.SourceUrl = url;
+            category.LastAttemptUtc = now;
+            category.LastErrorUtc = null;
+            category.LastError = null;
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+
+            _logger.LogInformation(
+                "Category {Category} refreshed v{Version}: {Active} domains (+{Added} / -{Removed}) stored as {Bytes} gzip bytes",
+                key, newVersion, target.Count, added, removed, content.Length);
+            if (created)
+                _logger.LogInformation("Category {Category} created at v{Version}", key, newVersion);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Category {Category} refresh failed; keeping the previous list", key);
+            await RecordFailureAsync(db, key, name, url, ex.Message, clearTracker: true, ct);
+        }
+    }
+
     private async Task RecordFailureAsync(ParentalDbContext db, string key, string name, string url, string message, bool clearTracker, CancellationToken ct)
     {
         try
@@ -292,6 +373,51 @@ public sealed class CategoryRefreshService : BackgroundService
         _logger.LogInformation(
             "Category {Category} refreshed v{Version}: {Active} domains from {Entries} entries ({Excluded} excluded)",
             AiCategoryCatalog.Key, version, build.Domains.Count, build.Entries.Count, build.Excluded.Count);
+    }
+
+    public static List<string> ParseOnlyDomains(string text)
+    {
+        var domains = new List<string>();
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } line)
+        {
+            var comment = line.IndexOf('#');
+            if (comment >= 0) line = line[..comment];
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('!') || line.StartsWith("//", StringComparison.Ordinal)) continue;
+            var parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 1) continue;
+            var host = NormalizeDomain(parts[0]);
+            if (!IsValidDomain(host)) continue;
+            domains.Add(host);
+        }
+        return domains.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    public static byte[] CompressDomains(IEnumerable<string> domains)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
+        using (var writer = new StreamWriter(gzip, new UTF8Encoding(false)))
+        {
+            foreach (var domain in domains)
+                writer.Write(domain + "\n");
+        }
+        return output.ToArray();
+    }
+
+    public static List<string> DecompressDomains(byte[] content)
+    {
+        var domains = new List<string>();
+        using var input = new MemoryStream(content, writable: false);
+        using var gzip = new GZipStream(input, CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip, Encoding.UTF8);
+        while (reader.ReadLine() is { } line)
+        {
+            line = NormalizeDomain(line);
+            if (IsValidDomain(line)) domains.Add(line);
+        }
+        return domains;
     }
 
     public static List<string> ParseHosts(string text)

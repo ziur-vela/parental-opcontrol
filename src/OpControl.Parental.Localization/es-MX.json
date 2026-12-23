@@ -230,6 +230,7 @@
   "Client.Kid.NoData": "Esperando la configuración de tus papás. Esta página funciona sin conexión cuando se haya sincronizado.",
   "Client.Kid.Updated": "Actualizado {0}",
   "Client.Kid.UpdatedNever": "Aún no se ha actualizado",
+  "Client.Kid.Category.ads": "Anuncios y rastreadores",
   "Client.Kid.Category.adult": "Contenido para adultos",
   "Client.Kid.Category.gambling": "Apuestas",
   "Client.Kid.Category.social": "Redes sociales",

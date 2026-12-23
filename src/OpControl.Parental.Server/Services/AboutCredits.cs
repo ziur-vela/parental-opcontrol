@@ -48,6 +48,12 @@ public static class AboutCredits
                 "Copyright (c) 1996-2025 The PostgreSQL Global Development Group",
                 "https://www.postgresql.org/about/licence/"));
         }
+        if (!components.Any(c => c.Name == "HaGeZi DNS Blocklists"))
+        {
+            components.Add(new ThirdPartyCreditDto("HaGeZi DNS Blocklists", "Multi NORMAL (wildcard onlydomains)",
+                "GPL-3.0", "Copyright (c) HaGeZi",
+                "https://github.com/hagezi/dns-blocklists/blob/main/LICENSE"));
+        }
 
         return credits with { Components = components };
     }

@@ -18,6 +18,7 @@ import android.telecom.TelecomManager
 import android.util.Log
 import net.opcontrol.parental.MainActivity
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.AdBlockPolicy
 import net.opcontrol.parental.core.BackgroundDomains
 import net.opcontrol.parental.core.DnsPacket
 import net.opcontrol.parental.core.DomainUtil
@@ -26,6 +27,7 @@ import net.opcontrol.parental.core.TunPacketCodec
 import net.opcontrol.parental.core.WebsiteFilterRules
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.TamperEventDto
+import net.opcontrol.parental.sync.AdBlockTracker
 import net.opcontrol.parental.sync.CategoryCache
 import net.opcontrol.parental.sync.DnsEventRecorder
 import net.opcontrol.parental.ui.AppLanguage
@@ -50,6 +52,7 @@ class DnsVpnService : VpnService() {
     private var forwarder: DnsForwarder? = null
     private val outputLock = Any()
     private val lastNotified = ConcurrentHashMap<String, Long>()
+    private val lastAdCounted = ConcurrentHashMap<String, Long>()
     @Volatile private var lastAnyNotification = 0L
     @Volatile private var upstreams: List<InetAddress> = listOf(InetAddress.getByName("1.1.1.1"))
     @Volatile private var stopping = false
@@ -219,6 +222,14 @@ class DnsVpnService : VpnService() {
         )
         if (reason != null && parsed != null) {
             val normalized = name.trim().trimEnd('.').lowercase(Locale.ROOT)
+            if (AdBlockPolicy.isSilent(reason)) {
+                // Silent ad/tracker block: no notification, visit, block event or alert.
+                // Only the daily count and the short in-memory parent log are updated.
+                if (shouldCountAdBlock(normalized)) {
+                    AdBlockTracker.record(normalized)
+                }
+                return DnsPacket.buildBlockedResponse(payload, parsed)
+            }
             val registrable = DomainUtil.getRegistrableDomain(name)
             if (registrable != null) {
                 DnsEventRecorder.recordVisit(name, registrable, true, reason)
@@ -238,6 +249,20 @@ class DnsVpnService : VpnService() {
         val forwarded = forwarder?.resolve(payload, name)
         if (forwarded != null && forwarded.size <= MAX_DNS_RESPONSE) return forwarded
         return parsed?.let { DnsPacket.buildServfailResponse(payload, it) }
+    }
+
+    private fun shouldCountAdBlock(domain: String): Boolean {
+        if (domain.isEmpty()) return false
+        val now = System.currentTimeMillis()
+        synchronized(lastAdCounted) {
+            val last = lastAdCounted[domain]
+            if (last != null && now - last < AD_COUNT_DEDUPE_MS) return false
+            lastAdCounted[domain] = now
+            if (lastAdCounted.size > 500) {
+                lastAdCounted.entries.removeIf { now - it.value > AD_COUNT_DEDUPE_MS * 4 }
+            }
+            return true
+        }
     }
 
     private fun serverHost(): String? {
@@ -420,6 +445,7 @@ class DnsVpnService : VpnService() {
         private const val WORKER_THREADS = 4
         private const val MAX_DNS_RESPONSE = 8_000
         private const val UPSTREAM_REFRESH_MS = 15_000L
+        private const val AD_COUNT_DEDUPE_MS = 10_000L
 
         @Volatile
         var isRunning: Boolean = false

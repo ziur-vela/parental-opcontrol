@@ -230,6 +230,7 @@
   "Client.Kid.NoData": "Waiting for your parents' settings. This page works offline once it has synced.",
   "Client.Kid.Updated": "Updated {0}",
   "Client.Kid.UpdatedNever": "Not updated yet",
+  "Client.Kid.Category.ads": "Ads and trackers",
   "Client.Kid.Category.adult": "Adult content",
   "Client.Kid.Category.gambling": "Gambling",
   "Client.Kid.Category.social": "Social networks",

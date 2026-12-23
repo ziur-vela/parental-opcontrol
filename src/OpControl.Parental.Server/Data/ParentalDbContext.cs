@@ -37,6 +37,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
     public DbSet<InstalledApp> InstalledApps => Set<InstalledApp>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<CategoryDomain> CategoryDomains => Set<CategoryDomain>();
+    public DbSet<CategoryList> CategoryLists => Set<CategoryList>();
     public DbSet<ChildCategory> ChildCategories => Set<ChildCategory>();
     public DbSet<UsageInterval> UsageIntervals => Set<UsageInterval>();
     public DbSet<WebsiteUsage> WebsiteUsages => Set<WebsiteUsage>();
@@ -129,6 +130,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.MetricsConnectionType).HasMaxLength(16);
             e.Property(x => x.MetricsCpuSource).HasMaxLength(16);
             e.Property(x => x.MetricsTemperatureSource).HasMaxLength(16);
+            e.Property(x => x.AdBlocksDate).HasMaxLength(10);
             e.Property(x => x.DeviceLockKind).HasMaxLength(16);
             e.HasIndex(x => x.FamilyId);
             e.HasIndex(x => new { x.FamilyId, x.ChildId });
@@ -331,6 +333,13 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.HasIndex(x => new { x.CategoryKey, x.AddedVersion });
             e.HasIndex(x => new { x.CategoryKey, x.RemovedVersion });
             e.HasOne(x => x.Category).WithMany(x => x.Domains).HasForeignKey(x => x.CategoryKey).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CategoryList>(e =>
+        {
+            e.HasKey(x => x.CategoryKey);
+            e.Property(x => x.CategoryKey).HasMaxLength(32);
+            e.HasOne(x => x.Category).WithOne().HasForeignKey<CategoryList>(x => x.CategoryKey).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<ChildCategory>(e =>

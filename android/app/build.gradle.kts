@@ -30,12 +30,18 @@ android {
     compileSdk = 37
     compileSdkMinor = 2
 
+    val adBlockScope = ((findProperty("adBlockScope") as String?)
+        ?: System.getenv("OC_AD_BLOCK_SCOPE")
+        ?: "all").trim().lowercase().ifEmpty { "all" }
+        .replace(Regex("[^a-z0-9_-]"), "")
+
     defaultConfig {
         applicationId = "net.opcontrol.parental"
         minSdk = 26
         targetSdk = 37
         versionCode = versionCodeOf(appVersion)
         versionName = appVersion
+        buildConfigField("String", "AD_BLOCK_SCOPE", "\"$adBlockScope\"")
     }
 
     val releaseKeystorePath = System.getenv("OC_KEYSTORE_PATH")

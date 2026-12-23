@@ -15,6 +15,7 @@ object DnsPacket {
     const val TYPE_CNAME = 5
     const val TYPE_AAAA = 28
     const val TYPE_HTTPS = 65
+    const val BLOCKED_TTL_SECONDS = 60L
 
     fun tryParseQuestion(packet: ByteArray): DnsQuestion? {
         if (packet.size < 12) return null
@@ -61,7 +62,7 @@ object DnsPacket {
         offset += 2
         writeU16(response, offset, 1)
         offset += 2
-        writeU32(response, offset, 60)
+        writeU32(response, offset, BLOCKED_TTL_SECONDS)
         offset += 4
         writeU16(response, offset, answerLength)
         return response
