@@ -559,7 +559,7 @@ else
         : SelectedDevice?.IsPhone == true;
 
     private bool TargetLocked =>
-        _state?.IsLocked == true
+        (_targetAll ? _state?.IsLocked == true : SelectedDevice is { } target ? IsDeviceBlocked(target) : _state?.IsLocked == true)
         || (_targetAll ? _devices.Count > 0 && _devices.All(IsEffectivelyLocked) : SelectedDevice is { } d && IsEffectivelyLocked(d))
         || StatusView.State is HomeStatusState.LockedFocus or HomeStatusState.LockedDevice or HomeStatusState.AllLocked or HomeStatusState.SomeLocked;
 
@@ -831,7 +831,9 @@ else
                 if (AppUsageExclusions.IsExcluded(interval.AppIdentity, name)) continue;
                 AddUsed(interval.DeviceId, "Home.KindApp", name, interval.DurationSeconds);
                 logs.Add(new LogRow(DateTime.SpecifyKind(interval.StartUtc, DateTimeKind.Utc), L["Home.LogOpened", name].Value, interval.DeviceId));
-                if (!activeByDevice.TryGetValue(interval.DeviceId, out var active) || interval.StartUtc >= active.StartUtc)
+                // An app counts as in use only while its last reported interval is fresh.
+                if (interval.StartUtc.AddSeconds(interval.DurationSeconds) >= now.AddMinutes(-3)
+                    && (!activeByDevice.TryGetValue(interval.DeviceId, out var active) || interval.StartUtc >= active.StartUtc))
                     activeByDevice[interval.DeviceId] = (interval.StartUtc, name);
             }
             foreach (var site in sites)

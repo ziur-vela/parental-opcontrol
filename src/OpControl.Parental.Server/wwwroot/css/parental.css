@@ -1967,7 +1967,11 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .child-picker-wrap::after { order: 1; margin-left: -24px; }
 .child-picker-wrap .child-picker-meta { order: 2; white-space: nowrap; margin-left: 10px; }
 .home-action-row { align-items: flex-start; }
+.home-device-strip { flex-wrap: nowrap; }
+.home-device-strip .home-devices { gap: 14px; }
+@media (min-width: 621px) { .home-devices .home-device { width: 192px; } }
 @media (max-width: 620px) {
+    .home-device-strip { flex-wrap: wrap; }
     .home-devices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; flex-basis: 100%; }
     .home-devices > * { min-width: 0; width: 100%; }
     .home-device { width: 100%; }
