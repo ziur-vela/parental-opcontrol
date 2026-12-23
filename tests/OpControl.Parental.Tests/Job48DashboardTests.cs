@@ -41,6 +41,7 @@ public class Job48DashboardTests
         Assert.Contains("Devices.TempSourceBattery", razor);
         Assert.Contains("Devices.TempSourceDisk", razor);
         Assert.Contains("Devices.GpuUsage", razor);
+        Assert.Contains("metrics.CpuPercent is { } cpuPercent", razor);
         Assert.Contains("DeviceDisplayName.Clean(device.Name)", razor);
         Assert.Contains("DeviceDisplayName.Clean(item.Name)", razor);
         Assert.Contains("device.Platform == DevicePlatform.Windows && _reduceMicrosoft.TryGetValue", razor);

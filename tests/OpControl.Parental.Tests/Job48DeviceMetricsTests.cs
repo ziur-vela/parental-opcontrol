@@ -186,6 +186,26 @@ public class Job48DeviceMetricsTests
     }
 
     [Fact]
+    public async Task Android_real_cpuidle_cpu_is_stored_and_available_for_the_cpu_gauge()
+    {
+        using var db = NewDb();
+        var family = new Family { Name = "Cpu" };
+        var child = new Child { FamilyId = family.Id, Name = "Kid" };
+        var device = new Device { FamilyId = family.Id, ChildId = child.Id, Name = "Phone", Platform = DevicePlatform.Android };
+        db.AddRange(family, child, device);
+        await db.SaveChangesAsync();
+        var service = new DeviceMetricsService(db, new DeviceWarningEvaluator(), NewAlerts(db), new DashboardEventBus(),
+            NullLogger<DeviceMetricsService>.Instance);
+
+        await service.RecordAsync(device.Id, new DeviceMetricsDto(67, 100, 1000, 500, 1000, 80,
+            BatteryPowerState.Charging, 60, Now, CpuAvailable: true, ConnectionType: "wifi", CpuSource: "cpuidle"));
+
+        var stored = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == device.Id);
+        Assert.Equal(67, stored.MetricsCpuPercent);
+        Assert.Equal("cpuidle", stored.MetricsCpuSource);
+    }
+
+    [Fact]
     public void Old_client_sample_leaves_temperature_fields_empty()
     {
         var old = new DeviceMetricsDto(42, 100, 200, 50, 100, 80, BatteryPowerState.Charging, 3600, Now);
