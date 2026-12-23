@@ -21,7 +21,9 @@ import net.opcontrol.parental.core.LockRuntime
 import net.opcontrol.parental.core.OfflineQueuePolicy
 import net.opcontrol.parental.core.ServerUrl
 import net.opcontrol.parental.core.TimeUtils
+import net.opcontrol.parental.sync.AdBlockTracker
 import net.opcontrol.parental.sync.CategoryCache
+import net.opcontrol.parental.sync.LargeCategoryStore
 import net.opcontrol.parental.sync.DeviceSyncManager
 import java.io.IOException
 import java.time.Duration
@@ -145,6 +147,8 @@ object AppRepository {
             queues = DeviceQueues(appContext)
             MessageRepository.init(appContext)
             LocationStore.init(appContext)
+            AdBlockTracker.init(appContext)
+            LargeCategoryStore.init(appContext)
             CategoryCache.init(appContext)
             _enrollment.value = store?.loadEnrollment()
             val cached = cache?.load()
@@ -192,6 +196,7 @@ object AppRepository {
         _deviceState.value = effective
         cache?.save(effective)
         CategoryCache.requestUpdate(effective.categories.orEmpty())
+        AdBlockTracker.refresh()
         val childName = effective.childName?.trim()
         val current = _enrollment.value
         if (!childName.isNullOrEmpty() && current != null && current.childName != childName) {

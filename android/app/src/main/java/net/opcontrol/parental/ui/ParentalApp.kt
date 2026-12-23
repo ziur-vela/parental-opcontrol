@@ -680,6 +680,7 @@ internal fun ParentSettingsScreen(
     onUnenroll: () -> Unit
 ) {
     var askForPin by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { net.opcontrol.parental.sync.AdBlockTracker.refreshRecent() }
 
     Column(
         modifier = Modifier
@@ -720,6 +721,39 @@ internal fun ParentSettingsScreen(
                     label = stringResourceCompat(R.string.parent_settings_version),
                     value = BuildConfig.VERSION_NAME
                 )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        val recentAds by net.opcontrol.parental.sync.AdBlockTracker.recent.collectAsState()
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = NightSurface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResourceCompat(R.string.parent_recent_ads_title),
+                    color = NightText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                if (recentAds.isEmpty()) {
+                    Text(
+                        text = stringResourceCompat(R.string.parent_recent_ads_empty),
+                        color = NightMuted,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    recentAds.take(20).forEach { entry ->
+                        Text(
+                            text = entry.domain,
+                            color = NightMuted,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
             }
         }
 

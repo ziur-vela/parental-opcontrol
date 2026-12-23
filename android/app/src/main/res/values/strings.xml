@@ -225,6 +225,11 @@
     <string name="kid_category_social">Social networks</string>
     <string name="kid_category_fakenews">Fake news</string>
     <string name="kid_category_ai">Public AI chats</string>
+    <string name="kid_category_ads">Ads and trackers</string>
+    <string name="kid_ads_blocked_today">%1$d ads and trackers blocked today</string>
+    <string name="kid_ads_honest">Ads inside YouTube and apps that serve ads from their own servers are not blocked; games may not give rewards for watching ads.</string>
+    <string name="parent_recent_ads_title">Recently blocked ads (last 10 minutes, kept only on this phone)</string>
+    <string name="parent_recent_ads_empty">No ads blocked in the last 10 minutes.</string>
     <string name="kid_schedule_eyebrow">Schedule</string>
     <string name="kid_schedule_title">When I can use my computer</string>
     <string name="kid_schedule_daily">Daily screen time</string>

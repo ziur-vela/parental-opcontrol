@@ -64,7 +64,13 @@ object WebsiteFilterRules {
 
         if (enabledCategoryKey != null) {
             val category = enabledCategoryKey(domain)
-            if (!category.isNullOrBlank()) return "category:$category"
+            if (!category.isNullOrBlank()) {
+                if (AdBlockPolicy.isAdsCategory(category)) {
+                    if (AdBlockProtectedHosts.isProtected(domain)) return null
+                    return "category:${AdBlockPolicy.ADS_CATEGORY_KEY}"
+                }
+                return "category:$category"
+            }
         }
         return null
     }

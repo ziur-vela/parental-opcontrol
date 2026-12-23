@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import net.opcontrol.parental.core.AdBlockPolicy
 import net.opcontrol.parental.core.DomainUtil
 import net.opcontrol.parental.net.DeviceApi
 import net.opcontrol.parental.storage.AppRepository
@@ -48,11 +49,23 @@ object CategoryCache {
         }
     }
 
-    fun getEnabledCategory(domain: String, categories: List<CategoryToggleDto>): String? {
+    fun getEnabledCategory(domain: String, categories: List<CategoryToggleDto>): String? =
+        AdBlockPolicy.selectCategory(
+            domain,
+            categories,
+            regularLookup = { value -> regularCategory(value, categories) },
+            adsLookup = { value ->
+                AdBlockPolicy.systemAdsBlockingEnabled(net.opcontrol.parental.BuildConfig.AD_BLOCK_SCOPE) &&
+                    LargeCategoryStore.isBlocked(value)
+            }
+        )
+
+    private fun regularCategory(domain: String, categories: List<CategoryToggleDto>): String? {
         synchronized(gate) {
             for (category in categories) {
                 if (category.enabled != true) continue
                 val key = category.key ?: continue
+                if (AdBlockPolicy.isAdsCategory(key)) continue
                 val entry = entries[key] ?: continue
                 if (DomainUtil.setContainsDomainOrParent(entry.domains, domain)) return key
             }
@@ -66,8 +79,18 @@ object CategoryCache {
     }
 
     suspend fun updateAsync(categories: List<CategoryToggleDto>) {
-        val enabled = categories.filter { it.enabled == true && !it.key.isNullOrBlank() }
-        if (enabled.isEmpty()) return
+        LargeCategoryStore.updateAsync(categories)
+        val enabled = AdBlockPolicy.regularCacheCategories(categories)
+        if (enabled.isEmpty()) {
+            synchronized(gate) {
+                val stale = entries.keys.filter { it == AdBlockPolicy.ADS_CATEGORY_KEY }
+                if (stale.isNotEmpty()) {
+                    for (key in stale) entries.remove(key)
+                    saveLocked()
+                }
+            }
+            return
+        }
         mutex.withLock {
             try {
                 val enrollment = AppRepository.enrollment.value ?: return@withLock
@@ -141,6 +164,7 @@ object CategoryCache {
             val type = object : TypeToken<MutableMap<String, CacheEntry>>() {}.type
             val loaded: MutableMap<String, CacheEntry>? = gson.fromJson(file.readText(Charsets.UTF_8), type)
             entries = loaded ?: mutableMapOf()
+            entries.remove(AdBlockPolicy.ADS_CATEGORY_KEY)
         } catch (_: Exception) {
             entries = mutableMapOf()
         }

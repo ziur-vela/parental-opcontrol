@@ -225,6 +225,11 @@
     <string name="kid_category_social">Redes sociales</string>
     <string name="kid_category_fakenews">Noticias falsas</string>
     <string name="kid_category_ai">Chats públicos de IA</string>
+    <string name="kid_category_ads">Anuncios y rastreadores</string>
+    <string name="kid_ads_blocked_today">%1$d anuncios y rastreadores bloqueados hoy</string>
+    <string name="kid_ads_honest">Los anuncios dentro de YouTube y las apps que sirven anuncios desde sus propios servidores no se bloquean; es posible que los juegos no den recompensas por ver anuncios.</string>
+    <string name="parent_recent_ads_title">Anuncios bloqueados recientemente (últimos 10 minutos, solo en este teléfono)</string>
+    <string name="parent_recent_ads_empty">No se bloquearon anuncios en los últimos 10 minutos.</string>
     <string name="kid_schedule_eyebrow">Horario</string>
     <string name="kid_schedule_title">Cuándo puedo usar mi computadora</string>
     <string name="kid_schedule_daily">Tiempo diario en pantalla</string>

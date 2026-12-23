@@ -122,6 +122,7 @@ import net.opcontrol.parental.storage.SummaryAppUsageDto
 import net.opcontrol.parental.storage.SummaryHistoryDto
 import net.opcontrol.parental.storage.SummaryVisitDto
 import net.opcontrol.parental.storage.TimerPrefs
+import net.opcontrol.parental.sync.AdBlockTracker
 import net.opcontrol.parental.sync.ChildSummaryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.ui.theme.LunaBodyFont
@@ -171,7 +172,6 @@ fun MyOpControlScreen(
     var chatScrollRequest by remember { mutableStateOf(0) }
     val summaryStore = remember { ChildSummaryStore(context) }
     var childSummary by remember { mutableStateOf(summaryStore.load()) }
-
     LaunchedEffect(Unit) {
         while (true) {
             try {
@@ -1334,6 +1334,7 @@ private fun RemoteVisibleCard(palette: LunaPalette) {
 
 @Composable
 private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?, setupStatus: DevicePermissions.SetupStatus) {
+    val adBlocksToday by AdBlockTracker.todayCount.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenTitle(
             palette,
@@ -1372,6 +1373,23 @@ private fun RulesTab(palette: LunaPalette, state: DeviceStateDto?, setupStatus: 
                                 foreground = palette.text.lunaColor()
                             )
                         }
+                    }
+                    if (categories.any { it.key == "ads" }) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResourceCompat(R.string.kid_ads_blocked_today, adBlocksToday),
+                            color = palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResourceCompat(R.string.kid_ads_honest),
+                            color = palette.muted.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontSize = 11.5.sp
+                        )
                     }
                 }
             }
@@ -2420,6 +2438,7 @@ private fun localizedCategory(key: String?, fallback: String?): String {
         "social" -> R.string.kid_category_social
         "fakenews" -> R.string.kid_category_fakenews
         "ai" -> R.string.kid_category_ai
+        "ads" -> R.string.kid_category_ads
         else -> null
     }
     return if (name != null) stringResourceCompat(name) else fallback?.takeIf { it.isNotBlank() } ?: key.orEmpty()

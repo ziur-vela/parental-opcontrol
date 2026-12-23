@@ -35,6 +35,7 @@ object MetricsReporter {
             battery.temperatureCelsius != null -> battery.temperatureCelsius to TemperaturePolicy.SOURCE_BATTERY
             else -> null to null
         }
+        val adBlocksSnapshot = AdBlockTracker.snapshot()
         return DeviceMetricsDto(
             cpuPercent = cpu.percent ?: 0,
             ramUsedBytes = ramUsed,
@@ -51,7 +52,9 @@ object MetricsReporter {
             temperatureCelsius = temperature.first,
             temperatureSource = temperature.second,
             thermalStatus = thermalStatus(app),
-            gpuPercent = TemperatureReader.gpuPercent()
+            gpuPercent = TemperatureReader.gpuPercent(),
+            adBlocksToday = adBlocksSnapshot.second,
+            adBlocksDate = adBlocksSnapshot.first
         )
     }
 
