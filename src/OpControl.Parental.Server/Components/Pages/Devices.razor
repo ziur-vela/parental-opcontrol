@@ -333,7 +333,7 @@ else
                         {
                             <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)"><span class="power-ico">⟳</span> @L["Devices.Restart"]</button>
                             <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Sleep)"><span class="power-ico">☾</span> @L["Devices.Sleep"]</button>
-                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)"><span class="power-ico">⏻</span> @L["Devices.PowerOff"]</button>
+                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.PowerOff)"><svg class="power-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg> @L["Devices.PowerOff"]</button>
                         }
                     </div>
                     <div class="device-lock">
