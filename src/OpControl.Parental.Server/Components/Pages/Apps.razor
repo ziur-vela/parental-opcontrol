@@ -12,6 +12,7 @@
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
 @inject IStringLocalizer<AppStrings> L
+@inject OpControl.Parental.Server.Services.ReleaseCatalog Releases
 
 <PageTitle>@L["Apps.PageTitle"]</PageTitle>
 
@@ -88,7 +89,7 @@ else
                         </div>
                         <div class="app-main">
                             <div class="rule-title">@app.DisplayName <span class="pill-soft tiny-pill">@L["Apps.New"]</span></div>
-                            <div class="muted tiny">@SourceLabel(app.Source) · @(string.IsNullOrWhiteSpace(app.Publisher) ? L["Apps.UnknownPublisher"] : app.Publisher)</div>
+                            <div class="muted tiny">@SourceLabel(app.Source) · @PublisherLabel(app)</div>
                             <div class="muted tiny">@L["Apps.FirstSeen", app.DeviceName, FormatLocal(app.FirstSeenUtc)]</div>
                         </div>
                         <div class="rule-actions">
@@ -149,7 +150,7 @@ else
                                     <span class="pill-soft tiny-pill">@L["Apps.New"]</span>
                                 }
                             </div>
-                            <div class="muted tiny">@(string.IsNullOrWhiteSpace(app.Publisher) ? L["Apps.UnknownPublisher"] : app.Publisher)</div>
+                            <div class="muted tiny">@PublisherLabel(app)</div>
                         </div>
                         <div class="rule-actions">
                             @if (app.Blocked)
@@ -402,12 +403,13 @@ else
         {
             if (apps.ContainsKey(app.Identity)) continue;
             var rule = _rules.FirstOrDefault(r => r.AppIdentity.Equals(app.Identity, StringComparison.OrdinalIgnoreCase));
+            var ourApp = IsOurAndroidApp(app.Identity);
             apps[app.Identity] = new AppRow
             {
                 Identity = app.Identity,
                 DisplayName = app.DisplayName,
-                Publisher = app.Publisher,
-                Version = app.Version,
+                Publisher = ourApp ? AndroidRelease.Publisher : app.Publisher,
+                Version = ourApp && string.IsNullOrWhiteSpace(app.Version) ? Releases.CurrentApkInfo()?.Version : app.Version,
                 Source = app.Source,
                 IconPngBase64 = app.IconPngBase64,
                 DeviceName = devices.GetValueOrDefault(app.DeviceId, "device"),
@@ -625,6 +627,14 @@ else
         "android" => "Android",
         _ => "Win32"
     };
+
+    private static bool IsOurAndroidApp(string identity) =>
+        identity.Equals("android:" + AndroidRelease.PackageName, StringComparison.OrdinalIgnoreCase);
+
+    private string PublisherLabel(AppRow app) =>
+        IsOurAndroidApp(app.Identity)
+            ? AndroidRelease.Publisher
+            : string.IsNullOrWhiteSpace(app.Publisher) ? L["Apps.UnknownPublisher"].Value : app.Publisher!;
 
     private string ActionLabel(string action) => action switch
     {

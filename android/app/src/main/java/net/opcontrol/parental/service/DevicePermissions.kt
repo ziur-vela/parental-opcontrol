@@ -222,6 +222,18 @@ object DevicePermissions {
         return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.applicationContext.packageManager.canRequestPackageInstalls()
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         return try {
             val pm = context.getSystemService(PowerManager::class.java)
@@ -250,7 +262,8 @@ object DevicePermissions {
         val locationFine: Boolean = false,
         val locationCoarse: Boolean = false,
         val locationBackground: Boolean = true,
-        val locationEnabled: Boolean = false
+        val locationEnabled: Boolean = false,
+        val canInstallUpdates: Boolean = true
     ) {
         val locationForeground: Boolean get() = locationFine || locationCoarse
         val locationPrecise: Boolean get() = locationFine
@@ -296,7 +309,8 @@ object DevicePermissions {
             locationFine = report.precise,
             locationCoarse = hasCoarseLocationPermission(context),
             locationBackground = report.background,
-            locationEnabled = report.locationEnabled
+            locationEnabled = report.locationEnabled,
+            canInstallUpdates = canRequestPackageInstalls(context)
         )
     }
 }

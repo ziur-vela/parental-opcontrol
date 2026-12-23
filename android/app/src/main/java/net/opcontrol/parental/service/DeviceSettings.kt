@@ -58,6 +58,17 @@ object DeviceSettings {
         }
     }
 
+    fun openAppUpdateSettings(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            start(context, intent)
+        } catch (_: Exception) {
+            openAppInfo(context)
+        }
+    }
+
     fun openVpnSettings(context: Context) {
         try {
             start(context, Intent(Settings.ACTION_VPN_SETTINGS))

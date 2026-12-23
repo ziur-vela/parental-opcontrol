@@ -2017,4 +2017,17 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="ServerAdmin.LocationMapLight" xml:space="preserve"><value>Light style URL</value></data>
   <data name="ServerAdmin.LocationMapSaved" xml:space="preserve"><value>Map styles saved.</value></data>
   <data name="ServerAdmin.SaveLocationMap" xml:space="preserve"><value>Save map styles</value></data>
+  <data name="Downloads.AndroidTitle" xml:space="preserve"><value>Android app</value></data>
+  <data name="Downloads.AndroidHelp" xml:space="preserve"><value>Install or update Parental OpControl on an Android phone or tablet (Android 8.0 or newer).</value></data>
+  <data name="Downloads.DownloadApk" xml:space="preserve"><value>Download APK</value></data>
+  <data name="Downloads.ApkSize" xml:space="preserve"><value>Size: {0} MB</value></data>
+  <data name="Downloads.ApkSha" xml:space="preserve"><value>SHA-256 (APK): {0}</value></data>
+  <data name="Downloads.ApkSigned" xml:space="preserve"><value>Package signed by OpControl · certificate SHA-256: {0}</value></data>
+  <data name="Downloads.NotPublished" xml:space="preserve"><value>No Android app is published on this server yet.</value></data>
+  <data name="Devices.AndroidClientSigned" xml:space="preserve"><value>Android · app {0} · signed by OpControl</value></data>
+  <data name="UpdateStatus.requested" xml:space="preserve"><value>requested</value></data>
+  <data name="UpdateStatus.checking" xml:space="preserve"><value>checking</value></data>
+  <data name="UpdateStatus.downloading" xml:space="preserve"><value>downloading</value></data>
+  <data name="UpdateStatus.verifying" xml:space="preserve"><value>verifying</value></data>
+  <data name="UpdateStatus.waiting" xml:space="preserve"><value>waiting for a tap</value></data>
 </root>

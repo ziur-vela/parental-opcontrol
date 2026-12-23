@@ -28,32 +28,50 @@ public sealed class UpdateService
         _logger = logger;
     }
 
+    private sealed record TargetRelease(string Version, string Path, string Sha256, long SizeBytes, DateTime PublishedUtc);
+
+    private TargetRelease? CurrentTarget(Device device)
+    {
+        if (device.Platform == DevicePlatform.Android)
+        {
+            var apk = _catalog.CurrentApkInfo();
+            if (apk is null || !File.Exists(apk.Path)) return null;
+            return new TargetRelease(apk.Version, apk.Path, apk.Sha256, apk.SizeBytes, apk.PublishedUtc);
+        }
+        var current = _catalog.Current();
+        if (current?.MsiPath is null || !File.Exists(current.MsiPath)) return null;
+        return new TargetRelease(current.Version, current.MsiPath, current.Sha256 ?? "", current.SizeBytes, current.PublishedUtc);
+    }
+
+    private UpdateInfoDto InfoFor(Device device, TargetRelease target, bool requested) => new(
+        target.Version,
+        device.ClientVersion,
+        target.Sha256,
+        target.SizeBytes,
+        $"/api/device/update/download?version={Uri.EscapeDataString(target.Version)}",
+        target.PublishedUtc,
+        _catalog.Previous()?.Version,
+        requested);
+
     public UpdateInfoDto? BuildInfo(Device device)
     {
-        var current = _catalog.Current();
-        if (current?.MsiPath is null) return null;
+        var target = CurrentTarget(device);
+        if (target is null) return null;
         var installed = ReleaseCatalog.ParseVersion(device.ClientVersion ?? "0.0.0");
-        var available = ReleaseCatalog.ParseVersion(current.Version);
+        var available = ReleaseCatalog.ParseVersion(target.Version);
         var requested = device.UpdateTargetVersion is not null;
         if (!requested && available <= installed) return null;
-        return new UpdateInfoDto(
-            current.Version,
-            device.ClientVersion,
-            current.Sha256 ?? "",
-            current.SizeBytes,
-            $"/api/device/update/download?version={Uri.EscapeDataString(current.Version)}",
-            current.PublishedUtc,
-            _catalog.Previous()?.Version);
+        return InfoFor(device, target, requested);
     }
 
     public async Task<DeviceUpdateEvent> RequestAsync(Guid familyId, Guid deviceId, Guid? parentId, CancellationToken ct = default)
     {
         var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
             ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
-        var current = _catalog.Current() ?? throw new InvalidOperationException(AppText.Get("Error.NoRelease"));
+        var target = CurrentTarget(device) ?? throw new InvalidOperationException(AppText.Get("Error.NoRelease"));
         var now = DateTime.UtcNow;
         device.UpdateRequestedUtc = now;
-        device.UpdateTargetVersion = current.Version;
+        device.UpdateTargetVersion = target.Version;
         device.UpdateStatus = "requested";
         device.UpdateStatusUtc = now;
         var updateEvent = new DeviceUpdateEvent
@@ -62,7 +80,7 @@ public sealed class UpdateService
             ChildId = device.ChildId,
             DeviceId = device.Id,
             FromVersion = device.ClientVersion ?? "unknown",
-            ToVersion = current.Version,
+            ToVersion = target.Version,
             Status = "requested",
             Detail = parentId is null ? "Requested by server" : "Requested from the dashboard",
             CreatedUtc = now
@@ -70,17 +88,10 @@ public sealed class UpdateService
         _db.DeviceUpdateEvents.Add(updateEvent);
         await _db.SaveChangesAsync(ct);
 
-        var info = new UpdateInfoDto(
-            current.Version,
-            device.ClientVersion,
-            current.Sha256 ?? "",
-            current.SizeBytes,
-            $"/api/device/update/download?version={Uri.EscapeDataString(current.Version)}",
-            current.PublishedUtc,
-            _catalog.Previous()?.Version);
+        var info = InfoFor(device, target, true);
         await _hub.Clients.Group(DeviceGroups.Device(device.Id)).SendAsync(DeviceHubMethods.UpdateRequested, info, ct);
         _events.PublishDeviceStatus(await StatusAsync(device.Id, false, ct));
-        _logger.LogInformation("Update {Version} requested for device {DeviceId}", current.Version, device.Id);
+        _logger.LogInformation("Update {Version} requested for device {DeviceId}", target.Version, device.Id);
         return updateEvent;
     }
 
@@ -88,12 +99,13 @@ public sealed class UpdateService
     {
         var now = DateTime.UtcNow;
         var status = (request.Status ?? "").Trim().ToLowerInvariant();
-        if (status is not ("healthy" or "failed" or "rolledback" or "downloading" or "installing" or "verifying"))
+        if (status is not ("healthy" or "failed" or "rolledback" or "downloading" or "verifying" or "installing"
+            or "checking" or "waiting" or "updated"))
             status = "unknown";
         if (status.Length > 40) status = status[..40];
 
         var from = device.ClientVersion ?? "unknown";
-        if (status == "healthy" && !string.IsNullOrWhiteSpace(request.Version))
+        if (status is "healthy" or "updated" && !string.IsNullOrWhiteSpace(request.Version))
         {
             device.ClientVersion = request.Version.Length > 40 ? request.Version[..40] : request.Version;
         }
@@ -102,7 +114,7 @@ public sealed class UpdateService
         device.UpdateStatus = status;
         device.UpdateStatusUtc = now;
         device.LastUpdateCheckUtc = now;
-        if (status is "healthy" or "rolledback" or "failed")
+        if (status is "healthy" or "updated" or "rolledback" or "failed")
         {
             device.UpdateRequestedUtc = null;
             device.UpdateTargetVersion = null;

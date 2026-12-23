@@ -461,7 +461,8 @@ public sealed record UpdateInfoDto(
     long SizeBytes,
     string DownloadPath,
     DateTime PublishedUtc,
-    string? PreviousVersion);
+    string? PreviousVersion,
+    bool Requested = false);
 
 public sealed record DeviceUpdateHealthRequest(
     string Version,

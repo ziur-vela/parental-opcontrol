@@ -7,15 +7,27 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import net.opcontrol.parental.storage.AppRepository
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        AppRepository.init(context)
+        val app = context.applicationContext
+        AppRepository.init(app)
+        try {
+            LunaAssistantComponentSync.apply(app, AppRepository.deviceState.value)
+        } catch (_: Exception) {
+        }
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            try {
+                UpdateManager.onPackageReplaced(app)
+            } catch (ex: Exception) {
+                Log.w("OpControlBoot", "Update restore failed", ex)
+            }
+        }
         if (AppRepository.isEnrolled()) {
-            ConnectionService.start(context)
             // Android 14+ forbids starting a location FGS from boot (while-in-use
             // permission rule), so only 10-13 get it here; newer versions wait for
             // a visible activity. Background location still works with the
@@ -27,6 +39,16 @@ class BootReceiver : BroadcastReceiver() {
                     LocationForegroundService.start(context)
                 }
             } catch (_: Exception) {
+            }
+            try {
+                ConnectionService.start(app)
+            } catch (ex: Exception) {
+                Log.w("OpControlBoot", "Could not start connection service", ex)
+            }
+            try {
+                DnsVpnService.ensureStarted(app)
+            } catch (ex: Exception) {
+                Log.w("OpControlBoot", "Could not start website filter", ex)
             }
         }
     }

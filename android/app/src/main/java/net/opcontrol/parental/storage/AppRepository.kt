@@ -556,6 +556,11 @@ object AppRepository {
             .remove(KEY_FORCE_STOP_LOG)
             .apply()
         TimerPrefs(appContext).clear()
+        UpdateStore.pending(appContext)?.let { pending ->
+            try { java.io.File(pending.filePath).delete() } catch (_: Exception) {
+            }
+        }
+        UpdateStore.clear(appContext)
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
 

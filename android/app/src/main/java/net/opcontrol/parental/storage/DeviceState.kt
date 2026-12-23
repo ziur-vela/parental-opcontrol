@@ -176,6 +176,24 @@ data class DeviceRefreshResponse(
     val credentialExpiresUtc: String? = null
 )
 
+data class UpdateInfoDto(
+    val version: String? = null,
+    val currentVersion: String? = null,
+    val sha256: String? = null,
+    val sizeBytes: Long? = null,
+    val downloadPath: String? = null,
+    val publishedUtc: String? = null,
+    val previousVersion: String? = null,
+    val requested: Boolean? = null
+)
+
+data class DeviceUpdateHealthRequest(
+    val version: String,
+    val previousVersion: String? = null,
+    val status: String,
+    val detail: String? = null
+)
+
 data class UsageIntervalDto(
     val id: String,
     val appIdentity: String,

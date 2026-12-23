@@ -492,4 +492,11 @@
     <string name="setup_camera_title">Cámara</string>
     <string name="setup_camera_body">Permite que tus papás vean la cámara frontal o trasera cuando lo pidan. El indicador verde de cámara siempre se muestra mientras la cámara está encendida.</string>
     <string name="setup_open_camera">Permitir cámara</string>
+    <string name="setup_updates_title">Permitir actualizaciones de la app</string>
+    <string name="setup_updates_body">Permite que Parental OpControl instale sus propias actualizaciones desde el servidor de la familia. Android te pedirá permitir instalaciones desde esta app.</string>
+    <string name="setup_open_updates">Permitir actualizaciones</string>
+    <string name="update_channel_name">Actualizaciones de la app</string>
+    <string name="update_ready_title">Actualización lista</string>
+    <string name="update_ready_body">Toca para terminar de actualizar Parental OpControl a la versión %1$s.</string>
+    <string name="update_ready_body_generic">Toca para terminar de actualizar Parental OpControl.</string>
 </resources>
