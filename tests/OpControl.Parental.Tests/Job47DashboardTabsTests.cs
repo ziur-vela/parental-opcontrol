@@ -235,7 +235,7 @@ public class Job47DashboardTabsTests
         Assert.Contains("ToggleCategoryAsync", page);
         Assert.Contains("DashboardFilters.Websites", page);
         Assert.Contains("DashboardFilters.Apps", page);
-        Assert.Contains("_appPageSize = 50", page);
+        Assert.Contains("_filteredApps.Take(_appPageSize)", page);
         Assert.Contains("LoadMoreApps", page);
         Assert.Contains("ShowSystemApps", page);
         Assert.Contains("Permissions.LoadMore", page);
