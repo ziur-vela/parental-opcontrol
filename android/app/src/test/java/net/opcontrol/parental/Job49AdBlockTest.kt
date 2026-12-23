@@ -266,6 +266,23 @@ class Job49AdBlockTest {
     }
 
     @Test
+    fun silent_ad_path_never_records_visits_blocks_or_notifications() {
+        val service = File("src/main/java/net/opcontrol/parental/service/DnsVpnService.kt").readText()
+        assertTrue(service.contains("AdBlockPolicy.isSilent(reason)"))
+        val silentBranch = service
+            .substringAfter("if (AdBlockPolicy.isSilent(reason))")
+            .substringBefore("val registrable = DomainUtil.getRegistrableDomain(name)")
+        assertTrue(silentBranch.contains("AdBlockTracker.record(normalized)"))
+        assertTrue(silentBranch.contains("DnsPacket.buildBlockedResponse(payload, parsed)"))
+        assertFalse(silentBranch.contains("recordVisit"))
+        assertFalse(silentBranch.contains("recordBlockEvent"))
+        assertFalse(silentBranch.contains("notifyBlocked"))
+        val dto = File("src/main/java/net/opcontrol/parental/storage/DeviceState.kt").readText()
+        assertTrue(dto.contains("val adBlocksToday: Int? = null"))
+        assertTrue(dto.contains("val adBlocksDate: String? = null"))
+    }
+
+    @Test
     fun build_flag_can_restrict_ads_scope_without_code_removal() {
         assertTrue(AdBlockPolicy.systemAdsBlockingEnabled("all"))
         assertTrue(AdBlockPolicy.systemAdsBlockingEnabled(" ALL "))

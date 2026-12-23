@@ -186,6 +186,7 @@ fun MyOpControlScreen(
         while (true) {
             delay(1000)
             now = Instant.now()
+            AdBlockTracker.refresh(now)
             AppRepository.tickLock(now)
             setupStatus = DevicePermissions.status(context)
         }
