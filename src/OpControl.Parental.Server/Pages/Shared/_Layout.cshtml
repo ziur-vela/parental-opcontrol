@@ -1,7 +1,12 @@
 @* Copyright (c) 2026 Ziur / OpControl IT Solutions
    SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
 
+@using Microsoft.EntityFrameworkCore
+@using OpControl.Parental.Server.Data
+@using OpControl.Parental.Server.Services
 @inject OpControl.Parental.Server.Services.BuildInfo Build
+@inject IServiceScopeFactory LayoutScopes
+@inject OpControl.Parental.Server.Services.DevicePresenceService LayoutPresence
 @inject Microsoft.Extensions.Options.IOptions<OpControl.Parental.Server.Services.BrandOptions> BrandOptions
 @{
     var brand = BrandOptions.Value;
@@ -13,6 +18,30 @@
     var light = Context.Request.Cookies["ocp.theme"] == "light";
     var displayName = User.FindFirst("display_name")?.Value ?? "";
     var initial = displayName.Length == 0 ? "?" : displayName[..1].ToUpperInvariant();
+    var layoutChildren = new List<(Guid Id, string Name)>();
+    var layoutSelected = Guid.Empty;
+    var layoutOnline = 0;
+    Guid.TryParse(User.FindFirst("family_id")?.Value, out var layoutFamilyId);
+    if (layoutFamilyId != Guid.Empty)
+    {
+        using var scope = LayoutScopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+        var rows = await db.Children.AsNoTracking().Where(c => c.FamilyId == layoutFamilyId)
+            .OrderBy(c => c.CreatedUtc).Select(c => new { c.Id, c.Name }).ToListAsync();
+        layoutChildren = rows.Select(c => (c.Id, c.Name)).ToList();
+        if (layoutChildren.Count > 0)
+        {
+            var saved = ChildSelection.Requested(Context);
+            layoutSelected = saved is { } wanted && layoutChildren.Any(c => c.Id == wanted) ? wanted : layoutChildren[0].Id;
+            var deviceIds = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == layoutFamilyId && d.ChildId == layoutSelected && !d.IsRevoked)
+                .Select(d => d.Id).ToListAsync();
+            layoutOnline = deviceIds.Count(id => LayoutPresence.IsOnline(id));
+        }
+    }
+    var layoutSelectedName = layoutChildren.FirstOrDefault(c => c.Id == layoutSelected).Name ?? "";
+    var layoutOnlineText = L[layoutOnline == 1 ? "Home.DevicesOnOne" : "Home.DevicesOnMany", layoutOnline].Value;
+    var layoutReturn = Context.Request.Path + Context.Request.QueryString;
 }
 <!DOCTYPE html>
 <html lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName">
@@ -33,6 +62,26 @@
                 <img src="@brand.LogoDark" alt="@brand.ProductName" class="brand-logo brand-dark" />
                 <img src="@brand.LogoLight" alt="@brand.ProductName" class="brand-logo brand-light" />
             </a>
+            @if (layoutChildren.Count > 1)
+            {
+                <form method="get" action="/child" class="child-picker-wrap">
+                    <input type="hidden" name="returnUrl" value="@layoutReturn" />
+                    <select name="child" aria-label="@L["FieldNav.Child"]" onchange="this.form.submit()">
+                        @foreach (var child in layoutChildren)
+                        {
+                            <option value="@child.Id" selected="@(child.Id == layoutSelected)">@child.Name</option>
+                        }
+                    </select>
+                    <span class="child-picker-meta">@layoutOnlineText</span>
+                </form>
+            }
+            else if (layoutChildren.Count == 1)
+            {
+                <span class="child-picker-wrap static">
+                    <span class="child-picker-name">@layoutSelectedName</span>
+                    <span class="child-picker-meta">@layoutOnlineText</span>
+                </span>
+            }
             <div class="topbar-actions">
                 <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
                     <a class="lang-link @(isSpanish ? "" : "active")" href="/language/en?returnUrl=@currentPath">EN</a>
@@ -54,8 +103,8 @@
                 </form>
             </div>
         </header>
-        <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
-        <component type="typeof(OpControl.Parental.Server.Components.Shared.FieldNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
+        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"tabs"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
+        <component type="typeof(OpControl.Parental.Server.Components.Shared.SchoolNav)" render-mode="Static" param-Part='"sub"' param-Path="Context.Request.Path.Value" param-IsOwner="isOwner" param-IsServerAdmin="isAdmin" param-Permissions="permissions" />
         <main class="content">
             @RenderBody()
         </main>

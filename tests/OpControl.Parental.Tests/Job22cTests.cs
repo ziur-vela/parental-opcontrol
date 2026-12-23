@@ -86,7 +86,7 @@ public class Job22cTests
     {
         var root = FindRoot();
         var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
-            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "SchoolNav.razor"));
         Assert.Contains("site-foot-meta", layout, StringComparison.Ordinal);
         Assert.Contains("Layout.VersionLabel", layout, StringComparison.Ordinal);
         Assert.Contains("VersionDisplay.VersionLabel(Build.Version)", layout, StringComparison.Ordinal);

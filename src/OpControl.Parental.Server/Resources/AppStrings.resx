@@ -2050,4 +2050,12 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Layout.ThemeLight" xml:space="preserve"><value>Graph paper</value></data>
   <data name="Layout.ThemeDark" xml:space="preserve"><value>Chalkboard</value></data>
   <data name="Layout.SchoolLook" xml:space="preserve"><value>School look</value></data>
+  <data name="Nav.Schedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Nav.Permissions" xml:space="preserve"><value>Permissions</value></data>
+  <data name="Nav.LiveView" xml:space="preserve"><value>Live view</value></data>
+  <data name="Nav.Family" xml:space="preserve"><value>Family</value></data>
+  <data name="Nav.ActivityHistory" xml:space="preserve"><value>Activity history</value></data>
+  <data name="Nav.UnreadCount" xml:space="preserve"><value>{0} unread</value></data>
+  <data name="Home.DevicesOnOne" xml:space="preserve"><value>{0} device on</value></data>
+  <data name="Home.DevicesOnMany" xml:space="preserve"><value>{0} devices on</value></data>
 </root>

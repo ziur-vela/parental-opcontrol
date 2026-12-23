@@ -140,7 +140,7 @@ public class Job20DAboutPageTests
     {
         var layout = File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components",
             "Layout", "MainLayout.razor"))
-            + File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+            + File.ReadAllText(Path.Combine(Root, "src", "OpControl.Parental.Server", "Components", "Shared", "SchoolNav.razor"));
         Assert.Contains("site-foot-meta", layout, StringComparison.Ordinal);
         Assert.Contains("VersionDisplay.VersionLabel(Build.Version)", layout, StringComparison.Ordinal);
         Assert.Contains("beta-badge", layout, StringComparison.Ordinal);

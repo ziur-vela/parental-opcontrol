@@ -11,6 +11,7 @@
 @using OpControl.Parental.Server.Services
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
 @inject IStringLocalizer<AppStrings> L
 
 <PageTitle>@L["ScreenTime.PageTitle"]</PageTitle>
@@ -334,7 +335,8 @@ else
         var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
         var rules = scope.ServiceProvider.GetRequiredService<RuleService>();
         var locks = scope.ServiceProvider.GetRequiredService<LockService>();
-        var child = await db.Children.AsNoTracking().Where(c => c.FamilyId == _familyId).OrderBy(c => c.CreatedUtc).FirstOrDefaultAsync();
+        var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, Http.HttpContext);
+        var child = await db.Children.AsNoTracking().FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
         if (child is null) { _childId = Guid.Empty; return; }
         _childId = child.Id;
         _childName = child.Name;

@@ -12,6 +12,7 @@
 @using OpControl.Parental.Server.Components.Shared
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
 @inject DashboardEventBus Events
 @inject IStringLocalizer<AppStrings> L
 @inject IJSRuntime JS
@@ -162,8 +163,9 @@ else
         Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
         Events.MessageChanged += OnMessageChanged;
         await LoadChildrenAsync();
-        if (ChildQuery is { } requested && _children.Any(c => c.Id == requested))
-            _childId = requested;
+        var wantedChild = ChildSelection.Requested(Http.HttpContext, ChildQuery?.ToString());
+        if (wantedChild is { } selectedId && _children.Any(c => c.Id == selectedId))
+            _childId = selectedId;
         else if (_children.Count > 0)
             _childId = _children[0].Id;
         if (DeviceQuery is { } requestedDevice)

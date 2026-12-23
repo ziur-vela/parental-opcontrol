@@ -505,6 +505,41 @@ app.MapGet("/language/{lang}", async (string lang, HttpContext context, Language
     return Results.Redirect(target);
 }).AllowAnonymous();
 
+app.MapGet("/child", async (string? child, string? returnUrl, HttpContext context, ParentalDbContext db) =>
+{
+    if (context.User.Identity?.IsAuthenticated != true) return Results.Redirect("/login");
+    if (!Guid.TryParse(context.User.FindFirstValue("family_id"), out var familyId)) return Results.Redirect("/");
+    if (Guid.TryParse(child, out var childId)
+        && await db.Children.AnyAsync(c => c.Id == childId && c.FamilyId == familyId))
+    {
+        context.Response.Cookies.Append(ChildSelection.CookieName, childId.ToString(), new CookieOptions
+        {
+            HttpOnly = false,
+            IsEssential = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = context.Request.IsHttps,
+            Expires = DateTimeOffset.UtcNow.AddYears(1)
+        });
+    }
+    var target = !string.IsNullOrWhiteSpace(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//")
+        ? returnUrl
+        : "/";
+    return Results.Redirect(target);
+}).RequireAuthorization();
+
+foreach (var oldPath in new[] { "/schedule", "/permissions", "/family", "/live", "/live-view" })
+{
+    app.MapGet(oldPath, (HttpContext context) =>
+    {
+        var isOwner = string.Equals(context.User.FindFirstValue("family_role"), "Owner", StringComparison.OrdinalIgnoreCase);
+        var permissions = int.TryParse(context.User.FindFirstValue("permissions"), out var value)
+            ? (ParentPermissions)value
+            : ParentPermissions.None;
+        var target = NavRedirects.Resolve(oldPath, permissions, isOwner) ?? "/";
+        return Results.Redirect(target + context.Request.QueryString);
+    });
+}
+
 app.MapRazorPages();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapHub<ParentalHub>("/hubs/device");

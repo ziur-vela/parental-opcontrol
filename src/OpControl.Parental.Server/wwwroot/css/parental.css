@@ -1995,3 +1995,7 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .btn:hover, .ghost-btn:hover, .key:hover, .icon-btn:hover, .qc-open-btn:hover, .lv-btn:hover:not(:disabled) { transform: none; }
     .skeleton-line { animation: none; }
 }
+.child-picker-wrap.static { cursor: default; }
+.child-picker-wrap.static::after { display: none; }
+.child-picker-wrap form, .child-picker-wrap { margin: 0; }
+.child-picker-name { font-family: var(--display); font-size: 20px; font-weight: 800; color: var(--ink); }

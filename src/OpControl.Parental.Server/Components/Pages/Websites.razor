@@ -13,6 +13,7 @@
 @using Microsoft.JSInterop
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
 @inject IJSRuntime JS
 @inject IStringLocalizer<AppStrings> L
 
@@ -701,8 +702,9 @@ else
         {
             using var scope = Scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var selectedChildId = await ChildSelection.ResolveAsync(db, _familyId, Http.HttpContext);
             var child = await db.Children.AsNoTracking()
-                .Where(c => c.FamilyId == _familyId).OrderBy(c => c.CreatedUtc).FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(c => c.Id == selectedChildId && c.FamilyId == _familyId);
             if (child is null)
             {
                 if (_refreshGate.IsCurrent(token))

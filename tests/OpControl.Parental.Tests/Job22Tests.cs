@@ -189,7 +189,7 @@ public class Job22Tests
     {
         var root = FindRoot();
         var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
-            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "SchoolNav.razor"));
         var about = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "AboutPanel.razor"));
 
         Assert.DoesNotContain("Layout.BuiltWithAi", layout, StringComparison.Ordinal);

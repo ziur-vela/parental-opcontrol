@@ -181,7 +181,7 @@ public class Job22bTests
         Assert.True(File.Exists(Path.Combine(root, "src", "OpControl.Parental.Client.Windows.Helper", "PowerNoticeForm.cs")));
 
         var layout = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Layout", "MainLayout.razor"))
-            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "FieldNav.razor"));
+            + File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "SchoolNav.razor"));
         Assert.Contains("site-foot-meta", layout, StringComparison.Ordinal);
         Assert.Contains("Layout.VersionLabel", layout, StringComparison.Ordinal);
         var about = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Shared", "AboutPanel.razor"));

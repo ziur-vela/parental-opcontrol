@@ -17,6 +17,8 @@
 
 @if (_canMessage)
 {
+    @if (!OnlyWhenUnread || _unreadTotal > 0)
+    {
     <button type="button" class="qc-open-btn" @ref="_button" @onclick="OpenFromButtonAsync"
             aria-haspopup="dialog" aria-controls="qc-panel" aria-expanded="@(_panelOpen ? "true" : "false")"
             aria-label="@ButtonAria">
@@ -30,6 +32,7 @@
             <span class="qc-badge" aria-hidden="true">@_unreadTotal</span>
         }
     </button>
+    }
 
     @if (_panelOpen)
     {
@@ -122,6 +125,7 @@
 }
 
 @code {
+    [Parameter] public bool OnlyWhenUnread { get; set; }
     private Guid _familyId;
     private Guid _parentId;
     private string _displayName = "";

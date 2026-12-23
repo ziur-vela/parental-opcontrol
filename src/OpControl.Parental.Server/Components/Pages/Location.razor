@@ -15,6 +15,7 @@
 @using OpControl.Parental.Server.Services
 @inject AuthenticationStateProvider AuthState
 @inject IServiceScopeFactory Scopes
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
 @inject DevicePresenceService Presence
 @inject DashboardEventBus Events
 @inject IStringLocalizer<AppStrings> L
@@ -615,10 +616,13 @@ else
             .ToListAsync();
         _phones = devices;
         if (_children.Count > 0 && _childId == Guid.Empty)
-            _childId = _children[0].Id;
+            _childId = await ChildSelection.ResolveAsync(db, _familyId, Http.HttpContext);
         if (_phones.Count > 0 && _phones.All(p => p.Id != _deviceId))
         {
-            var phone = _phones.OrderByDescending(p => p.LastSeenUtc ?? DateTime.MinValue).First();
+            var phone = _phones.Where(p => p.ChildId == _childId)
+                .OrderByDescending(p => p.LastSeenUtc ?? DateTime.MinValue)
+                .FirstOrDefault()
+                ?? _phones.OrderByDescending(p => p.LastSeenUtc ?? DateTime.MinValue).First();
             _deviceId = phone.Id;
             _childId = phone.ChildId;
             _fitRequested = true;

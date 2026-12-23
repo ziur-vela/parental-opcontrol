@@ -16,6 +16,8 @@
 @inject Microsoft.Extensions.Options.IOptions<BrandOptions> BrandOptions
 @inject NavigationManager Nav
 @inject IStringLocalizer<AppStrings> L
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor Http
+@inject DevicePresenceService Presence
 @implements IDisposable
 
 @{
@@ -28,12 +30,28 @@
             <img src="@brand.LogoDark" alt="@brand.ProductName" class="brand-logo brand-dark" />
             <img src="@brand.LogoLight" alt="@brand.ProductName" class="brand-logo brand-light" />
         </a>
-        @if (!string.IsNullOrEmpty(_childName))
+        @if (_children.Count > 1)
         {
-            <span class="fm-child"><span class="fm-child-label">@L["FieldNav.Child"]</span><span class="fm-child-name">@_childName</span></span>
+            <form method="get" action="/child" class="child-picker-wrap">
+                <input type="hidden" name="returnUrl" value="@ReturnPath" />
+                <select name="child" aria-label="@L["FieldNav.Child"]" onchange="this.form.submit()">
+                    @foreach (var child in _children)
+                    {
+                        <option value="@child.Id" selected="@(child.Id == _selectedChildId)">@child.Name</option>
+                    }
+                </select>
+                <span class="child-picker-meta">@DevicesOnText</span>
+            </form>
+        }
+        else if (_children.Count == 1)
+        {
+            <span class="child-picker-wrap static">
+                <span class="child-picker-name">@_children[0].Name</span>
+                <span class="child-picker-meta">@DevicesOnText</span>
+            </span>
         }
         <div class="topbar-actions">
-            <QuickChatHost @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+            <QuickChatHost OnlyWhenUnread="true" @rendermode="new InteractiveServerRenderMode(prerender: false)" />
             <span class="lang-switch" role="group" aria-label="@L["Layout.Language"]">
                 <a class="lang-link @(IsSpanish ? "" : "active")" data-enhance-nav="false" href="/language/en?returnUrl=@CurrentPath" title="@L["Language.English"]">EN</a>
                 <a class="lang-link @(IsSpanish ? "active" : "")" data-enhance-nav="false" href="/language/es-MX?returnUrl=@CurrentPath" title="@L["Language.Spanish"]">ES</a>
@@ -54,13 +72,13 @@
             </form>
         </div>
     </header>
-    <FieldNav Part="tabs" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
-    <FieldNav Part="sub" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
+    <SchoolNav Part="tabs" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
+    <SchoolNav Part="sub" Path="@NavPath" IsOwner="_isOwner" IsServerAdmin="_isServerAdmin" Permissions="(int)_permissions" Alerts="_unread" Messages="_messageUnread" Luna="_lunaOpen" />
     <main class="content">
         @Body
     </main>
     <footer class="sch-footer">
-        <a class="site-foot" href="/about" aria-label="@L["Layout.FooterAboutAria"]">
+        <a class="site-foot" href="/about" title="@VersionDisplay.BuildLine(Build.BuildDate, Build.ShortCommit, CurrentLanguage)" aria-label="@L["Layout.FooterAboutAria"]">
             <span class="site-foot-main"><span>@L["Layout.CreatedBy"]</span><img src="/brand/opcontrol-logo.png" alt="OpControl" class="opc-logo" width="110" height="24" /></span>
             <span class="site-foot-hint">@L["Layout.FooterAboutHint"]</span>
             <span class="site-foot-meta"><span>@L["Layout.VersionLabel"] @VersionDisplay.VersionLabel(Build.Version)</span><span class="beta-badge">@L["Layout.Beta"]</span></span>
@@ -77,11 +95,16 @@
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
     private string NavPath => new Uri(Nav.Uri).AbsolutePath;
+    private string ReturnPath => new Uri(Nav.Uri).PathAndQuery;
+    private string DevicesOnText => L[_selectedOnline == 1 ? "Home.DevicesOnOne" : "Home.DevicesOnMany", _selectedOnline];
 
     private int _unread;
     private int _messageUnread;
     private int _lunaOpen;
-    private string _childName = "";
+    private sealed record ChildPick(Guid Id, string Name);
+    private List<ChildPick> _children = [];
+    private Guid _selectedChildId;
+    private int _selectedOnline;
     private string _displayName = "";
     private string _initial = "";
     private bool _isOwner;
@@ -152,15 +175,23 @@
             if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out var familyId)) return;
             using var scope = Scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-            var child = await db.Children.AsNoTracking()
+            var children = await db.Children.AsNoTracking()
                 .Where(c => c.FamilyId == familyId)
                 .OrderBy(c => c.CreatedUtc)
                 .Select(c => new { c.Id, c.Name })
-                .FirstOrDefaultAsync();
-            if (child is null) return;
-            var childId = child.Id;
-            _childName = child.Name;
-            _unread = await db.Alerts.AsNoTracking().CountAsync(a => a.FamilyId == familyId && a.ChildId == childId && a.ReadUtc == null);
+                .ToListAsync();
+            _children = children.Select(c => new ChildPick(c.Id, c.Name)).ToList();
+            if (_children.Count == 0) return;
+            var savedChild = ChildSelection.Requested(Http.HttpContext);
+            _selectedChildId = savedChild is { } saved && _children.Any(c => c.Id == saved)
+                ? saved
+                : _children[0].Id;
+            var deviceIds = await db.Devices.AsNoTracking()
+                .Where(d => d.FamilyId == familyId && d.ChildId == _selectedChildId && !d.IsRevoked)
+                .Select(d => d.Id)
+                .ToListAsync();
+            _selectedOnline = deviceIds.Count(id => Presence.IsOnline(id));
+            _unread = await db.Alerts.AsNoTracking().CountAsync(a => a.FamilyId == familyId && a.ReadUtc == null);
             _messageUnread = await db.ChildMessages.AsNoTracking().CountAsync(m => m.FamilyId == familyId
                 && m.Direction == MessageDirection.ChildToParent && m.ParentReadUtc == null && m.DeletedUtc == null);
             _lunaOpen = await db.LunaMessages.AsNoTracking().CountAsync(m => m.FamilyId == familyId

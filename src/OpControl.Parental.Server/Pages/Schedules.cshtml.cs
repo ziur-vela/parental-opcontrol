@@ -144,10 +144,9 @@ public class SchedulesModel : PageModel
 
     private async Task LoadAsync()
     {
+        var selected = await ChildSelection.ResolveAsync(_db, _family.FamilyId, HttpContext);
         var child = await _db.Children.AsNoTracking()
-            .Where(c => c.FamilyId == _family.FamilyId)
-            .OrderBy(c => c.CreatedUtc)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(c => c.Id == selected && c.FamilyId == _family.FamilyId);
         if (child is null) return;
         ChildId = child.Id;
         ChildName = child.Name;

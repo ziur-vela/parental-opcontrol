@@ -2050,4 +2050,12 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Layout.ThemeLight" xml:space="preserve"><value>Papel cuadriculado</value></data>
   <data name="Layout.ThemeDark" xml:space="preserve"><value>Pizarrón</value></data>
   <data name="Layout.SchoolLook" xml:space="preserve"><value>Estilo escolar</value></data>
+  <data name="Nav.Schedule" xml:space="preserve"><value>Horario</value></data>
+  <data name="Nav.Permissions" xml:space="preserve"><value>Permisos</value></data>
+  <data name="Nav.LiveView" xml:space="preserve"><value>Vista en vivo</value></data>
+  <data name="Nav.Family" xml:space="preserve"><value>Familia</value></data>
+  <data name="Nav.ActivityHistory" xml:space="preserve"><value>Historial de actividad</value></data>
+  <data name="Nav.UnreadCount" xml:space="preserve"><value>{0} sin leer</value></data>
+  <data name="Home.DevicesOnOne" xml:space="preserve"><value>{0} dispositivo encendido</value></data>
+  <data name="Home.DevicesOnMany" xml:space="preserve"><value>{0} dispositivos encendidos</value></data>
 </root>
