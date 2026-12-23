@@ -516,7 +516,8 @@ public class Job42LocationTests
         Assert.Contains("AttributionControl", script);
         Assert.Contains("t-light", script);
         var app = Read("src", "OpControl.Parental.Server", "Components", "App.razor");
-        Assert.DoesNotContain("location.js", app);
+        // The small bridge is on every page; the map library itself is only fetched by the Location page.
+        Assert.Contains("/js/location.js", app);
         Assert.DoesNotContain("maplibre", app);
         var vendor = Path.Combine(Root(), "src", "OpControl.Parental.Server", "wwwroot", "vendor", "maplibre");
         Assert.True(new FileInfo(Path.Combine(vendor, "maplibre-gl.js")).Length > 100_000);

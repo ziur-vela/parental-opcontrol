@@ -1844,6 +1844,11 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 .loc-command.warn { color: var(--warn); }
 .loc-command.bad { color: var(--danger); }
 .loc-command.ok { color: var(--ok); }
+.loc-summary .btn, .s-field .loc-summary .btn { color: var(--ink); border: 2px solid var(--ink); background: transparent; }
+.loc-summary .btn.btn-primary, .s-field .loc-summary .btn.btn-primary { background: var(--ink); color: var(--paper); }
+.loc-summary .loc-pill.ok, .loc-summary .loc-command.ok { color: #2f6b34; }
+.loc-summary .loc-pill.warn, .loc-summary .loc-command.warn { color: #8a4b00; }
+.loc-summary .loc-pill.bad, .loc-summary .loc-command.bad { color: #a12b1e; }
 .loc-card { border: 2px solid var(--line-2); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); }
 .loc-card-head { display: flex; align-items: baseline; gap: 10px; }
 .loc-card-title { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }

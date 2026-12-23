@@ -13,6 +13,8 @@
         data: { points: [], places: [], current: null, selected: null, preview: null, picking: false },
         observer: null,
         loadErrorSent: false,
+        ready: false,
+        pendingFit: true,
         loading: false,
         waiters: []
     };
@@ -80,7 +82,11 @@
 
     function updateSources(fit) {
         var map = state.map;
-        if (!map || !map.isStyleLoaded()) return;
+        // isStyleLoaded() is false right after sources are added, so keep our own flag
+        // and remember a requested fit until the layers exist.
+        if (fit) state.pendingFit = true;
+        if (!map || !state.ready) return;
+        fit = state.pendingFit;
         var data = state.data;
         var places = data.places || [];
         var points = data.points || [];
@@ -151,6 +157,7 @@
             points.forEach(function (p) { coords.push([p.lon, p.lat]); });
             places.forEach(function (p) { coords.push([p.lon, p.lat]); });
             if (data.current) coords.push([data.current.lon, data.current.lat]);
+            if (coords.length > 0) state.pendingFit = false;
             if (coords.length === 1) {
                 map.easeTo({ center: coords[0], zoom: 15, duration: 0 });
             } else if (coords.length > 1) {
@@ -245,8 +252,8 @@
 
     function onStyleLoaded() {
         state.loadErrorSent = false;
+        state.ready = true;
         buildLayers();
-        updateSources(true);
     }
 
     window.ocpLocationInit = function (dotNetRef, options) {
@@ -290,7 +297,7 @@
                 var theme = currentTheme();
                 if (theme === state.theme) return;
                 state.theme = theme;
-                if (state.map) state.map.setStyle(styleUrl());
+                if (state.map) { state.ready = false; state.map.setStyle(styleUrl()); }
             });
             state.observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
         });
@@ -307,5 +314,7 @@
         if (state.observer) { try { state.observer.disconnect(); } catch (e) { } state.observer = null; }
         if (state.map) { try { state.map.remove(); } catch (e) { } state.map = null; }
         state.dotNet = null;
+        state.ready = false;
+        state.pendingFit = true;
     };
 })();
