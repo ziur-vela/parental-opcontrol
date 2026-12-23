@@ -102,6 +102,8 @@ import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.core.PillColors
 import net.opcontrol.parental.core.PillMessageKind
 import net.opcontrol.parental.core.TabRequestPolicy
+import net.opcontrol.parental.core.TimerLeftLabel
+import net.opcontrol.parental.core.TimerPresentationRules
 import net.opcontrol.parental.core.TimerPillPolicy
 import net.opcontrol.parental.service.ConnectionService
 import net.opcontrol.parental.service.DevicePermissions
@@ -560,7 +562,7 @@ private fun HomeTab(
     onLuna: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TimeLeftCard(palette, state, result, formatDuration)
+        TimeLeftCard(palette, state, result, now, timeFormat, formatDuration)
         NextLockCard(palette, state, result, now, timeFormat, formatDuration, onOpenTab)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -636,17 +638,37 @@ private fun TimeLeftCard(
     palette: LunaPalette,
     state: DeviceStateDto?,
     result: LockEngineResult?,
+    now: Instant,
+    timeFormat: java.text.DateFormat,
     formatDuration: (Int) -> String
 ) {
     val daily = state?.dailyLimit
-    val enabled = daily?.enabled == true
+    val enabled = daily?.enabled == true && ((daily.todayMinutes ?: result?.limitMinutes ?: 0) > 0)
     val limitMinutes = daily?.todayMinutes ?: result?.limitMinutes ?: 0
     val used = daily?.usedTodaySeconds ?: 0
-    val left = result?.limitRemainingSeconds ?: (limitMinutes * 60 - used).coerceAtLeast(0)
+    val rules = TimerPresentationRules.compute(state, result, now)
+    val unlockedUntil = rules.label == TimerLeftLabel.UNLOCKED_UNTIL
+    val bonusActive = rules.label == TimerLeftLabel.BONUS_TIME_LEFT
+    val activeBonus = ActiveBonus.fromState(state, now)
+    val unlockEnd = rules.unlockedUntilUtc
+    val parent = state?.parentDisplayName?.takeIf { it.isNotBlank() }
+        ?: stringResourceCompat(R.string.kid_your_parents)
+    val bigText = when {
+        unlockedUntil -> unlockEnd?.let { timeFormat.format(Date.from(it)) }
+            ?: stringResourceCompat(R.string.kid_status_unlocked)
+        bonusActive -> formatDuration(rules.leftSeconds ?: 0)
+        enabled -> formatDuration(result?.limitRemainingSeconds ?: (limitMinutes * 60 - used).coerceAtLeast(0))
+        else -> stringResourceCompat(R.string.kid_no_limit)
+    }
+    val labelText = when {
+        unlockedUntil -> stringResourceCompat(R.string.kid_time_unlocked_until)
+        bonusActive -> stringResourceCompat(R.string.widget_label_bonus)
+        else -> stringResourceCompat(R.string.kid_time_left)
+    }
     LunaCard(palette) {
         Column {
             Text(
-                text = stringResourceCompat(R.string.kid_time_left),
+                text = labelText,
                 color = palette.muted.lunaColor(),
                 fontFamily = LunaBodyFont,
                 fontWeight = FontWeight.Bold,
@@ -654,42 +676,119 @@ private fun TimeLeftCard(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (enabled) formatDuration(left) else stringResourceCompat(R.string.kid_no_limit),
-                color = if (enabled) palette.highlight() else palette.muted.lunaColor(),
+                text = bigText,
+                color = if (unlockedUntil || bonusActive || enabled) palette.highlight() else palette.muted.lunaColor(),
                 fontFamily = LunaDisplayFont,
                 fontWeight = FontWeight.Bold,
                 fontSize = 32.sp
             )
-            if (enabled) {
-                Spacer(Modifier.height(8.dp))
-                LunaProgress(palette, used.toFloat(), (limitMinutes * 60).coerceAtLeast(1).toFloat())
+            if (unlockedUntil) {
+                if (enabled) {
+                    Spacer(Modifier.height(8.dp))
+                    LunaProgress(palette, 1f, 1f, color = palette.success.lunaColor())
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResourceCompat(
-                        R.string.kid_used_of,
-                        formatDuration(used),
-                        formatDuration(limitMinutes * 60)
-                    ),
+                    text = stringResourceCompat(R.string.kid_parents_unlocked),
+                    color = palette.success.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+                if (enabled) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResourceCompat(
+                            R.string.kid_used_of,
+                            formatDuration(used),
+                            formatDuration(limitMinutes * 60)
+                        ),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResourceCompat(R.string.kid_resets_midnight),
                     color = palette.muted.lunaColor(),
                     fontFamily = LunaBodyFont,
-                    fontSize = 11.5.sp
+                    fontSize = 11.sp
+                )
+            } else if (bonusActive) {
+                val bonusPercent = rules.progressPercent
+                if (bonusPercent != null) {
+                    Spacer(Modifier.height(8.dp))
+                    LunaProgress(palette, bonusPercent.toFloat(), 100f, color = palette.success.lunaColor())
+                }
+                Spacer(Modifier.height(6.dp))
+                val until = rules.bonusUntilUtc ?: activeBonus.untilUtc
+                if (until != null) {
+                    Text(
+                        text = stringResourceCompat(
+                            R.string.kid_bonus_active,
+                            rules.bonusMinutes ?: activeBonus.minutes ?: 0,
+                            parent,
+                            timeFormat.format(Date.from(until))
+                        ),
+                        color = palette.text.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+                if (enabled) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResourceCompat(
+                            R.string.kid_used_of,
+                            formatDuration(used),
+                            formatDuration(limitMinutes * 60)
+                        ),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResourceCompat(R.string.kid_resets_midnight),
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontSize = 11.sp
                 )
             } else {
-                Spacer(Modifier.height(6.dp))
+                if (enabled) {
+                    Spacer(Modifier.height(8.dp))
+                    LunaProgress(palette, used.toFloat(), (limitMinutes * 60).coerceAtLeast(1).toFloat())
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResourceCompat(
+                            R.string.kid_used_of,
+                            formatDuration(used),
+                            formatDuration(limitMinutes * 60)
+                        ),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 11.5.sp
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResourceCompat(R.string.kid_used_no_limit, formatDuration(used)),
+                        color = palette.muted.lunaColor(),
+                        fontFamily = LunaBodyFont,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResourceCompat(R.string.kid_used_no_limit, formatDuration(used)),
+                    text = stringResourceCompat(R.string.kid_resets_midnight),
                     color = palette.muted.lunaColor(),
                     fontFamily = LunaBodyFont,
-                    fontSize = 11.5.sp
+                    fontSize = 11.sp
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResourceCompat(R.string.kid_resets_midnight),
-                color = palette.muted.lunaColor(),
-                fontFamily = LunaBodyFont,
-                fontSize = 11.sp
-            )
         }
     }
 }
@@ -1899,11 +1998,16 @@ private fun SmallActionButton(
 }
 
 @Composable
-private fun LunaProgress(palette: LunaPalette, value: Float, max: Float) {
+private fun LunaProgress(
+    palette: LunaPalette,
+    value: Float,
+    max: Float,
+    color: Color = palette.highlight()
+) {
     val fraction = if (max <= 0f) 0f else (value / max).coerceIn(0f, 1f)
     LinearProgressIndicator(
         progress = { fraction },
-        color = palette.highlight(),
+        color = color,
         trackColor = palette.sunken.lunaColor(),
         modifier = Modifier
             .fillMaxWidth()

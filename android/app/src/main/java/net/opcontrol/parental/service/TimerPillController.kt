@@ -47,8 +47,10 @@ import net.opcontrol.parental.core.PillDecision
 import net.opcontrol.parental.core.PillDisplay
 import net.opcontrol.parental.core.PillDragBounds
 import net.opcontrol.parental.core.PillMessage
+import net.opcontrol.parental.core.PillLabelKind
 import net.opcontrol.parental.core.PillMessageKind
 import net.opcontrol.parental.core.PillPalette
+import net.opcontrol.parental.core.PillPresentationRules
 import net.opcontrol.parental.core.PillLaunch
 import net.opcontrol.parental.core.PillMetrics
 import net.opcontrol.parental.core.PillPolicy
@@ -202,7 +204,16 @@ class TimerPillController(private val service: AccessibilityService) {
         val locked = result?.isLocked == true
         val seconds = result?.timeUntilLockSeconds ?: 0
         val hasCountdown = result?.hasPill == true && !locked && seconds > 0
-        val phase = if (hasCountdown) LockTimerFormat.phase(seconds.toLong()) else LockTimerPhase.NORMAL
+        val pillText = PillPresentationRules.compute(state, result, nowUtc)
+        val hasPillContent = pillText.visible
+        val phase = when {
+            pillText.label == PillLabelKind.UNLOCKED_UNTIL || pillText.label == PillLabelKind.UNLOCKED ->
+                LockTimerPhase.NORMAL
+            pillText.label == PillLabelKind.BONUS_LEFT ->
+                LockTimerFormat.phase((pillText.durationSeconds ?: seconds).toLong())
+            hasCountdown -> LockTimerFormat.phase(seconds.toLong())
+            else -> LockTimerPhase.NORMAL
+        }
 
         val snapshot = snapshotOf(result, state, nowUtc)
         val change = LockTimerStatus.detect(lastSnapshot, snapshot, nowUtc)
@@ -305,7 +316,7 @@ class TimerPillController(private val service: AccessibilityService) {
             fullscreen = fullscreen,
             foregroundIsHome = foregroundIsHome,
             locked = locked,
-            hasCountdown = hasCountdown,
+            hasCountdown = hasPillContent,
             phase = phase,
             message = currentMessage,
             visibleSinceMs = visibleSinceMs,
@@ -322,7 +333,7 @@ class TimerPillController(private val service: AccessibilityService) {
                 fullscreen = fullscreen,
                 foregroundIsHome = foregroundIsHome,
                 locked = locked,
-                hasCountdown = hasCountdown,
+                hasCountdown = hasPillContent,
                 phase = phase,
                 message = currentMessage,
                 visibleSinceMs = visibleSinceMs,
@@ -356,19 +367,27 @@ class TimerPillController(private val service: AccessibilityService) {
                     LockTimerPhase.LAST -> PillVisualPhase.LAST
                     else -> PillVisualPhase.NORMAL
                 }
-                val label = if (result?.timeUntilLockKind == LockEngineTimeKind.DAILY_LIMIT ||
-                    result?.timeUntilLockIsUsage == true
-                ) {
-                    ctx.getString(R.string.pill_left_today)
-                } else {
-                    ctx.getString(R.string.pill_lock_in)
+                val label = when (pillText.label) {
+                    PillLabelKind.LEFT_TODAY -> ctx.getString(R.string.pill_left_today)
+                    PillLabelKind.LOCK_IN -> ctx.getString(R.string.pill_lock_in)
+                    PillLabelKind.UNLOCKED_UNTIL -> ctx.getString(R.string.pill_unlocked_until_label)
+                    PillLabelKind.UNLOCKED -> ctx.getString(R.string.kid_status_unlocked)
+                    PillLabelKind.BONUS_LEFT -> ctx.getString(R.string.pill_bonus_left)
+                }
+                val time = when {
+                    pillText.label == PillLabelKind.UNLOCKED_UNTIL ->
+                        pillText.endUtc?.let { formatTime(ctx, it) } ?: ""
+                    pillText.label == PillLabelKind.UNLOCKED -> ""
+                    pillText.durationSeconds != null ->
+                        LockTimerFormat.format(pillText.durationSeconds.toLong(), settings, language)
+                    else -> ""
                 }
                 PillRenderState(
                     mode = PillContentMode.FULL,
                     theme = resolvedTheme,
                     phase = visualPhase,
                     label = label,
-                    time = LockTimerFormat.format(seconds.toLong(), settings, language)
+                    time = time
                 )
             }
         }

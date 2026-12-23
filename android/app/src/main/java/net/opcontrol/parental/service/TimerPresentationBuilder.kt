@@ -14,6 +14,7 @@ import net.opcontrol.parental.core.LockOverrideKind
 import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.core.TimerLeftLabel
 import net.opcontrol.parental.core.TimerPresentationRules
+import net.opcontrol.parental.core.TimerTitleKind
 import net.opcontrol.parental.storage.DeviceStateDto
 import net.opcontrol.parental.storage.TimerPrefs
 import java.time.Instant
@@ -56,25 +57,48 @@ object TimerPresentationBuilder {
         }
         val locked = result?.isLocked == true
         val rules = TimerPresentationRules.compute(state, result, Instant.ofEpochMilli(nowMs))
-        val leftText = rules.leftSeconds?.let { DurationText.format(it) }
-            ?: context.getString(R.string.kid_no_limit)
+        val titleKind = TimerPresentationRules.titleKind(rules)
+        val unlockedUntil = titleKind == TimerTitleKind.UNLOCKED_UNTIL || titleKind == TimerTitleKind.UNLOCKED
+        val unlockHasEnd = titleKind == TimerTitleKind.UNLOCKED_UNTIL
+        val bonusActive = titleKind == TimerTitleKind.BONUS_TIME_LEFT
+        val unlockEndText = rules.unlockedUntilUtc?.let {
+            DateFormat.getTimeFormat(context).format(Date.from(it))
+        } ?: context.getString(R.string.kid_status_unlocked)
+        val leftText = when {
+            unlockedUntil -> unlockEndText
+            else -> rules.leftSeconds?.let { DurationText.format(it) }
+                ?: context.getString(R.string.kid_no_limit)
+        }
         val nextLock = nextLockText(context, state, result, nowMs)
-        val bonusActive = rules.label == TimerLeftLabel.BONUS_TIME_LEFT
-        val title = if (bonusActive) {
-            context.getString(R.string.kid_tray_bonus_time, leftText)
+        val title = when {
+            unlockedUntil -> if (unlockHasEnd) {
+                context.getString(R.string.kid_tray_unlocked_until, unlockEndText)
+            } else {
+                context.getString(R.string.kid_tray_unlocked)
+            }
+            bonusActive -> context.getString(R.string.kid_tray_bonus_time, leftText)
+            else -> context.getString(R.string.kid_tray_time, leftText)
+        }
+        val labelRes = when {
+            unlockedUntil -> R.string.widget_unlocked_until
+            bonusActive -> R.string.widget_label_bonus
+            else -> R.string.widget_label
+        }
+        val notificationText = if (unlockedUntil) {
+            context.getString(R.string.kid_parents_unlocked)
         } else {
-            context.getString(R.string.kid_tray_time, leftText)
+            nextLock.ifBlank { title }
         }
         return TimerUiContent(
             hasData = true,
             theme = theme,
             locked = locked,
             title = title,
-            timeLeftLabel = context.getString(if (bonusActive) R.string.widget_label_bonus else R.string.widget_label),
+            timeLeftLabel = context.getString(labelRes),
             timeLeftText = leftText,
             progressPercent = rules.progressPercent,
             nextLockText = nextLock,
-            notificationText = nextLock.ifBlank { title }
+            notificationText = notificationText
         )
     }
 
