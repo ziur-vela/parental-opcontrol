@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.service.ConnectionService
 import net.opcontrol.parental.service.LunaAssistantComponentSync
@@ -14,6 +15,7 @@ import net.opcontrol.parental.ui.ParentalApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)
         try {

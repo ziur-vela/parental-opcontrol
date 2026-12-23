@@ -6,8 +6,10 @@ package net.opcontrol.parental.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -22,13 +24,20 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -61,13 +71,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import net.opcontrol.parental.R
 import net.opcontrol.parental.core.ActiveBonus
 import net.opcontrol.parental.core.AppUsageEntry
@@ -86,6 +101,7 @@ import net.opcontrol.parental.core.LunaPalette
 import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.core.PillColors
 import net.opcontrol.parental.core.PillMessageKind
+import net.opcontrol.parental.core.TabRequestPolicy
 import net.opcontrol.parental.core.TimerPillPolicy
 import net.opcontrol.parental.service.ConnectionService
 import net.opcontrol.parental.service.DevicePermissions
@@ -142,6 +158,7 @@ fun MyOpControlScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var setupStatus by remember { mutableStateOf(DevicePermissions.status(context)) }
+    var chatScrollRequest by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -160,11 +177,19 @@ fun MyOpControlScreen(
     }
 
     LaunchedEffect(tabRequest) {
-        val requested = tabRequest
-        if (!requested.isNullOrBlank()) {
-            tab = requested
-            AppRepository.clearTabRequest()
+        val requested = TabRequestPolicy.normalize(tabRequest) ?: return@LaunchedEffect
+        if (TabRequestPolicy.dismissesParentScreens(requested)) {
+            showSettings = false
+            showSetup = false
+            pinAction = null
         }
+        tab = requested
+        if (TabRequestPolicy.isMessageRequest(requested)) chatScrollRequest++
+        AppRepository.clearTabRequest()
+    }
+
+    BackHandler(enabled = !showSettings && !showSetup && parseTab(tab) == KidTab.MESSAGES) {
+        tab = TabRequestPolicy.chatBackTab()
     }
 
     LaunchedEffect(tab, thread) {
@@ -216,10 +241,23 @@ fun MyOpControlScreen(
     val currentTab = parseTab(tab)
 
     LunaTheme(effectiveTheme) {
+        if (currentTab == KidTab.MESSAGES) {
+            MessagesChatScreen(
+                palette = palette,
+                thread = thread,
+                outbox = outbox,
+                onRetry = { id -> messageScope.launch { MessageRepository.retry(id) } },
+                onAck = { id -> messageScope.launch { MessageRepository.markAcknowledged(id) } },
+                onBack = { tab = TabRequestPolicy.chatBackTab() },
+                scrollToBottomSignal = chatScrollRequest
+            )
+            return@LunaTheme
+        }
         Box(modifier = Modifier.fillMaxSize().background(palette.bg.lunaColor())) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeContent)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 18.dp)
             ) {
@@ -280,13 +318,7 @@ fun MyOpControlScreen(
                         KidTab.SCHEDULE -> ScheduleTab(palette, state, timeFormat)
                         KidTab.RULES -> RulesTab(palette, state)
                         KidTab.ACTIVITY -> ActivityTab(palette, state, appName = { appDisplayName(state, it) })
-                        KidTab.MESSAGES -> MessagesTab(
-                            palette = palette,
-                            thread = thread,
-                            outbox = outbox,
-                            onRetry = { id -> messageScope.launch { MessageRepository.retry(id) } },
-                            onAck = { id -> messageScope.launch { MessageRepository.markAcknowledged(id) } }
-                        )
+                        KidTab.MESSAGES -> Unit
                         KidTab.TIMER -> TimerTab(
                             palette = palette,
                             settings = settings,
@@ -1343,37 +1375,143 @@ private fun ActivityTab(
 }
 
 @Composable
-private fun MessagesTab(
+private fun MessagesChatScreen(
     palette: LunaPalette,
     thread: List<ChildMessageDto>,
     outbox: List<MessageOutboxItem>,
     onRetry: (String) -> Unit,
-    onAck: (String) -> Unit
+    onAck: (String) -> Unit,
+    onBack: () -> Unit,
+    scrollToBottomSignal: Int
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResourceCompat(R.string.kid_messages),
-            color = palette.text.lunaColor(),
-            fontFamily = LunaDisplayFont,
-            fontWeight = FontWeight.Bold,
-            fontSize = 22.sp
-        )
-        Text(
-            text = stringResourceCompat(R.string.kid_messages_only),
-            color = palette.muted.lunaColor(),
-            fontFamily = LunaBodyFont,
-            fontSize = 11.5.sp
-        )
-        LunaCard(palette) {
-            MessageThreadList(
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val density = LocalDensity.current
+    val imeOpen = WindowInsets.ime.getBottom(density) > 0
+    val compact = landscape && imeOpen
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var pendingScroll by remember { mutableStateOf(false) }
+    var wasAtBottom by remember { mutableStateOf(true) }
+    var previousCount by remember { mutableStateOf(thread.size + outbox.size) }
+    val backLabel = stringResourceCompat(R.string.back)
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4 }
+            .collect { atBottom -> wasAtBottom = atBottom }
+    }
+    LaunchedEffect(scrollToBottomSignal) {
+        if (scrollToBottomSignal > 0) {
+            try {
+                listState.scrollToItem(0)
+            } catch (_: Exception) {
+            }
+            pendingScroll = false
+        }
+    }
+    val count = thread.size + outbox.size
+    LaunchedEffect(count) {
+        if (count > previousCount && (wasAtBottom || pendingScroll)) {
+            try {
+                listState.animateScrollToItem(0)
+            } catch (_: Exception) {
+            }
+        }
+        previousCount = count
+        pendingScroll = false
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bg.lunaColor()),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeContent)
+        ) {
+            if (!compact) Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onBack)
+                        .semantics { contentDescription = backLabel },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "\u2190",
+                        color = palette.text.lunaColor(),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
+                    Text(
+                        text = stringResourceCompat(R.string.lock_message_parents),
+                        color = palette.text.lunaColor(),
+                        fontFamily = LunaDisplayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!landscape) {
+                        Text(
+                            text = stringResourceCompat(R.string.kid_messages_only),
+                            color = palette.muted.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                MessageChatList(
+                    palette = palette,
+                    thread = thread,
+                    outbox = outbox,
+                    onRetry = onRetry,
+                    onAck = onAck,
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            MessageComposer(
                 palette = palette,
-                thread = thread,
-                outbox = outbox,
-                onRetry = onRetry,
-                onAck = onAck
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = if (landscape) 4.dp else 8.dp),
+                horizontalQuickReplies = true,
+                compact = compact,
+                onSendStarted = {
+                    pendingScroll = true
+                    scope.launch {
+                        try {
+                            listState.animateScrollToItem(0)
+                        } catch (_: Exception) {
+                        }
+                        pendingScroll = false
+                    }
+                }
             )
         }
-        MessageComposer(palette = palette)
     }
 }
 

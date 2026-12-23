@@ -105,6 +105,14 @@ fun ParentalApp() {
     val pendingLink by AppRepository.pendingEnrollLink.collectAsState()
     val setupCompleted by AppRepository.setupCompleted.collectAsState()
     val vpnActive by AppRepository.vpnActive.collectAsState()
+    val tabRequest by AppRepository.tabRequest.collectAsState()
+    var chatEntryOverride by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(tabRequest) {
+        if (enrollment != null && net.opcontrol.parental.core.TabRequestPolicy.isMessageRequest(tabRequest)) {
+            chatEntryOverride = true
+        }
+    }
 
     val baseContext = LocalContext.current
     val localizedContext = remember(baseContext, deviceState?.language) {
@@ -123,7 +131,7 @@ fun ParentalApp() {
             val current = enrollment
             when {
                 current == null -> EnrollmentScreen(pendingLink = pendingLink)
-                !setupCompleted -> SetupChecklistScreen(
+                !setupCompleted && !chatEntryOverride -> SetupChecklistScreen(
                     firstRun = true,
                     onDone = {
                         AppRepository.completeSetup(
@@ -183,8 +191,7 @@ private fun EnrollmentScreen(pendingLink: EnrollLink?) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(NightBackground)
+            .insetScreenBackground(NightBackground)
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
@@ -376,8 +383,7 @@ private fun KidStatusScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(NightBackground)
+                .insetScreenBackground(NightBackground)
                 .verticalScroll(rememberScrollState())
                 .padding(24.dp)
         ) {
@@ -681,8 +687,7 @@ internal fun ParentSettingsScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(NightBackground)
+            .insetScreenBackground(NightBackground)
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {

@@ -8,19 +8,27 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -46,7 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,6 +166,87 @@ fun MessageThreadList(
                 onAck = onAck,
                 lockedStyle = lockedStyle
             )
+        }
+    }
+}
+
+private sealed interface ChatListItem {
+    val key: String
+    data class Day(override val key: String, val label: String) : ChatListItem
+    data class Message(val row: MessageTimelineRow) : ChatListItem {
+        override val key: String get() = "msg:${row.key}"
+    }
+}
+
+/** Full-height My OpControl chat list anchored at the newest message (reverse lazy list). */
+@Composable
+fun MessageChatList(
+    palette: LunaPalette,
+    thread: List<ChildMessageDto>,
+    outbox: List<MessageOutboxItem>,
+    onRetry: (String) -> Unit,
+    onAck: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
+) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) {
+        configuration.locales.takeIf { it.size() > 0 }?.get(0) ?: Locale.getDefault()
+    }
+    val rows = remember(thread, outbox) { MessageTimeline.build(thread, outbox) }
+    val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
+    val items = remember(rows, context, locale) {
+        val list = ArrayList<ChatListItem>(rows.size + 2)
+        var lastDay: LocalDate? = null
+        for (row in rows) {
+            val day = localDay(row.createdUtc)
+            if (day != null && day != lastDay) {
+                list.add(ChatListItem.Day("day:$day", dayLabelText(context, locale, day)))
+            }
+            if (day != null) lastDay = day
+            list.add(ChatListItem.Message(row))
+        }
+        list.reversed()
+    }
+    if (items.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResourceCompat(R.string.kid_no_messages),
+                color = palette.muted.lunaColor(),
+                fontFamily = LunaBodyFont,
+                fontSize = 12.sp
+            )
+        }
+        return
+    }
+    LazyColumn(
+        state = listState,
+        reverseLayout = true,
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 8.dp)
+    ) {
+        items(items, key = { it.key }) { item ->
+            when (item) {
+                is ChatListItem.Day -> Text(
+                    text = item.label,
+                    color = palette.muted.lunaColor(),
+                    fontFamily = LunaBodyFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                is ChatListItem.Message -> MessageBubbleRow(
+                    palette = palette,
+                    row = item.row,
+                    timeFormat = timeFormat,
+                    onRetry = onRetry,
+                    onAck = onAck,
+                    lockedStyle = false
+                )
+            }
         }
     }
 }
@@ -310,12 +401,17 @@ fun MessageComposer(
     modifier: Modifier = Modifier,
     onFeedbackChanged: ((String?) -> Unit)? = null,
     initialText: String? = null,
-    lockedStyle: Boolean = false
+    lockedStyle: Boolean = false,
+    horizontalQuickReplies: Boolean = false,
+    compact: Boolean = false,
+    onSendStarted: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val outbox by MessageRepository.outbox.collectAsState()
     val thread by MessageRepository.thread.collectAsState()
-    var input by rememberSaveable(initialText) { mutableStateOf(initialText.orEmpty()) }
+    var input by rememberSaveable(initialText, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(textFieldValue(initialText.orEmpty()))
+    }
     var sending by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<SendFeedback?>(null) }
     var queuedClientMessageId by remember { mutableStateOf<String?>(null) }
@@ -336,40 +432,126 @@ fun MessageComposer(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val quickReplies = listOf(
-                R.string.msg_quick_more_time,
-                R.string.msg_quick_homework,
-                R.string.msg_quick_come_here
-            )
-            quickReplies.forEach { res ->
-                val text = stringResourceCompat(res)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (lockedStyle) Color.Transparent else palette.surface.lunaColor())
-                        .border(
-                            if (lockedStyle) 2.dp else 1.dp,
-                            if (lockedStyle) Color(0xFF7EE8C4) else palette.surface2.lunaColor(),
-                            RoundedCornerShape(50)
+    suspend fun sendSafely(text: String): MessageSendResult = try {
+        MessageRepository.send(text)
+    } catch (_: Exception) {
+        MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
+    }
+
+    fun startSend() {
+        if (sending) return
+        val raw = input.text
+        val text = raw.trim()
+        val validation = MessageRules.validateText(text)
+        if (validation == MessageSendError.EMPTY_INPUT) {
+            feedback = SendFeedback.EmptyInput
+            return
+        }
+        if (validation == MessageSendError.TOO_LONG) {
+            feedback = SendFeedback.TooLong
+            return
+        }
+        sending = true
+        feedback = null
+        queuedClientMessageId = null
+        if (lockedStyle) {
+            scope.launch {
+                val result = sendSafely(text)
+                val next = feedbackFor(result)
+                feedback = next
+                queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
+                if (result.ok || result.queued) input = TextFieldValue("")
+                sending = false
+            }
+        } else {
+            // Clear immediately so text typed while the send runs is never lost, and the field
+            // stays focused (keyboard stays open).
+            input = TextFieldValue("")
+            onSendStarted?.invoke()
+            scope.launch {
+                val result = sendSafely(text)
+                val next = feedbackFor(result)
+                feedback = next
+                queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
+                if (!result.ok && !result.queued && input.text.isEmpty() && raw.isNotEmpty()) {
+                    input = textFieldValue(raw)
+                }
+                sending = false
+            }
+        }
+    }
+
+    val quickReplies = listOf(
+        R.string.msg_quick_more_time,
+        R.string.msg_quick_homework,
+        R.string.msg_quick_come_here
+    )
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 6.dp)) {
+        if (compact) {
+            // Landscape with the keyboard open: keep the text box, Send and one message visible.
+        } else if (horizontalQuickReplies) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                quickReplies.forEach { res ->
+                    val text = stringResourceCompat(res)
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.surface.lunaColor())
+                            .border(1.dp, palette.surface2.lunaColor(), RoundedCornerShape(50))
+                            .clickable { input = textFieldValue(text) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = text,
+                            color = palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        .clickable(enabled = !sending) { input = text }
-                        .padding(horizontal = if (lockedStyle) 13.dp else 12.dp, vertical = if (lockedStyle) 9.dp else 7.dp)
-                ) {
-                    Text(
-                        text = text,
-                        color = if (lockedStyle) Color(0xFFE6F7EF) else palette.text.lunaColor(),
-                        fontFamily = LunaBodyFont,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (lockedStyle) 13.sp else 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    }
+                }
+            }
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                quickReplies.forEach { res ->
+                    val text = stringResourceCompat(res)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (lockedStyle) Color.Transparent else palette.surface.lunaColor())
+                            .border(
+                                if (lockedStyle) 2.dp else 1.dp,
+                                if (lockedStyle) Color(0xFF7EE8C4) else palette.surface2.lunaColor(),
+                                RoundedCornerShape(50)
+                            )
+                            .clickable(enabled = if (lockedStyle) !sending else true) {
+                                input = textFieldValue(text)
+                            }
+                            .padding(horizontal = if (lockedStyle) 13.dp else 12.dp, vertical = if (lockedStyle) 9.dp else 7.dp)
+                    ) {
+                        Text(
+                            text = text,
+                            color = if (lockedStyle) Color(0xFFE6F7EF) else palette.text.lunaColor(),
+                            fontFamily = LunaBodyFont,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (lockedStyle) 13.sp else 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -380,7 +562,7 @@ fun MessageComposer(
         ) {
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it.take(MessageRules.MAX_TEXT_LENGTH) },
+                onValueChange = { input = limitedTextFieldValue(it) },
                 placeholder = {
                     Text(
                         text = stringResourceCompat(R.string.msg_placeholder),
@@ -396,7 +578,7 @@ fun MessageComposer(
                     fontSize = if (lockedStyle) 15.sp else 13.sp
                 ),
                 maxLines = 4,
-                enabled = !sending,
+                enabled = if (lockedStyle) !sending else true,
                 shape = if (lockedStyle) RoundedCornerShape(50) else RoundedCornerShape(4.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = if (lockedStyle) Color(0xFF7EE8C4) else palette.accent.lunaColor(),
@@ -409,34 +591,7 @@ fun MessageComposer(
             )
             if (lockedStyle) {
                 Button(
-                    onClick = {
-                        if (sending) return@Button
-                        val text = input.trim()
-                        val validation = MessageRules.validateText(text)
-                        if (validation == MessageSendError.EMPTY_INPUT) {
-                            feedback = SendFeedback.EmptyInput
-                            return@Button
-                        }
-                        if (validation == MessageSendError.TOO_LONG) {
-                            feedback = SendFeedback.TooLong
-                            return@Button
-                        }
-                        sending = true
-                        feedback = null
-                        queuedClientMessageId = null
-                        scope.launch {
-                            val result: MessageSendResult = try {
-                                MessageRepository.send(text)
-                            } catch (_: Exception) {
-                                MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
-                            }
-                            val next = feedbackFor(result)
-                            feedback = next
-                            queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
-                            if (result.ok || result.queued) input = ""
-                            sending = false
-                        }
-                    },
+                    onClick = { startSend() },
                     enabled = !sending,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -445,7 +600,7 @@ fun MessageComposer(
                         disabledContainerColor = Color(0xFF2F6B63),
                         disabledContentColor = Color(0xFFA9D8C9)
                     ),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.size(52.dp)
                 ) {
                     androidx.compose.foundation.Image(
@@ -456,34 +611,7 @@ fun MessageComposer(
                 }
             } else {
                 Button(
-                    onClick = {
-                        if (sending) return@Button
-                        val text = input.trim()
-                        val validation = MessageRules.validateText(text)
-                        if (validation == MessageSendError.EMPTY_INPUT) {
-                            feedback = SendFeedback.EmptyInput
-                            return@Button
-                        }
-                        if (validation == MessageSendError.TOO_LONG) {
-                            feedback = SendFeedback.TooLong
-                            return@Button
-                        }
-                        sending = true
-                        feedback = null
-                        queuedClientMessageId = null
-                        scope.launch {
-                            val result: MessageSendResult = try {
-                                MessageRepository.send(text)
-                            } catch (_: Exception) {
-                                MessageSendResult(ok = false, queued = true, error = MessageSendError.SEND_FAILED)
-                            }
-                            val next = feedbackFor(result)
-                            feedback = next
-                            queuedClientMessageId = if (next == SendFeedback.Queued) result.clientMessageId else null
-                            if (result.ok || result.queued) input = ""
-                            sending = false
-                        }
-                    },
+                    onClick = { startSend() },
                     enabled = !sending,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -503,7 +631,7 @@ fun MessageComposer(
                 }
             }
         }
-        Row(
+        if (!compact || feedback != null) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -528,13 +656,24 @@ fun MessageComposer(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "${input.length}/${MessageRules.MAX_TEXT_LENGTH}",
+                text = "${input.text.length}/${MessageRules.MAX_TEXT_LENGTH}",
                 color = palette.muted.lunaColor(),
                 fontFamily = LunaBodyFont,
                 fontSize = 10.sp
             )
         }
     }
+}
+
+private fun textFieldValue(text: String): TextFieldValue =
+    TextFieldValue(text = text, selection = TextRange(text.length))
+
+private fun limitedTextFieldValue(value: TextFieldValue): TextFieldValue {
+    if (value.text.length <= MessageRules.MAX_TEXT_LENGTH) return value
+    val text = value.text.take(MessageRules.MAX_TEXT_LENGTH)
+    val start = value.selection.start.coerceIn(0, text.length)
+    val end = value.selection.end.coerceIn(0, text.length)
+    return TextFieldValue(text = text, selection = TextRange(start, end))
 }
 
 private fun feedbackFor(result: MessageSendResult): SendFeedback = when {
@@ -553,7 +692,10 @@ private fun localDay(value: String?): LocalDate? {
 }
 
 @Composable
-private fun dayLabel(context: Context, locale: Locale, day: LocalDate): String {
+private fun dayLabel(context: Context, locale: Locale, day: LocalDate): String =
+    dayLabelText(context, locale, day)
+
+private fun dayLabelText(context: Context, locale: Locale, day: LocalDate): String {
     val today = LocalDate.now()
     return when (day) {
         today -> context.getString(R.string.msg_today)

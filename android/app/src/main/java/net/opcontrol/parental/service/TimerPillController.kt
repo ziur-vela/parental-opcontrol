@@ -596,6 +596,9 @@ class TimerPillController(private val service: AccessibilityService) {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = PillLaunch.launchIntentFlags()
+            if (lastDisplay == PillDisplay.MESSAGE) {
+                putExtra(ConnectionService.EXTRA_TAB, "messages")
+            }
         }
         try {
             val pending = PendingIntent.getActivity(

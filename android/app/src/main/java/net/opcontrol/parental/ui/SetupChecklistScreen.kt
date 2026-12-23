@@ -81,8 +81,7 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(NightBackground)
+            .insetScreenBackground(NightBackground)
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
