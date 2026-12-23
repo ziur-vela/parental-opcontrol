@@ -70,7 +70,7 @@ else
                         <button type="button" class="btn btn-danger" @onclick="ClearThreadAsync">@L["Messages.ClearThread"]</button>
                     }
                 </div>
-                <MessageThread Messages="_messages" TimeZoneId="_timeZoneId"
+                <MessageThread Messages="_messages" TimeZoneId="@_timeZoneId"
                                ThreadId="message-thread" NewMessageButtonId="msg-new-message"
                                OnDelete="DeleteAsync" />
                 @* Composer docked under the thread, always in view *@

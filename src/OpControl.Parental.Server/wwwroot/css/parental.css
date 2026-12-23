@@ -1708,6 +1708,8 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 .qc-home-actions { margin-top: 10px; }
 .qc-home-msg { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .qc-home-msg .qc-badge { font-size: 11px; }
+.s-field .btn.qc-home-msg, .s-field .btn.qc-home-msg:hover, .btn.qc-home-msg, .btn.qc-home-msg:hover { color: var(--ink); border-color: var(--ink); background: transparent; }
+.s-field .btn.qc-home-msg:hover, .btn.qc-home-msg:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 
 .qc-backdrop {
     position: fixed; inset: 0; z-index: 90; background: rgba(4, 8, 6, .5);
@@ -1786,6 +1788,11 @@ body:not(.s-field) .fm-section { font-size: 18px; }
 .qc-composer .chip { min-height: 44px; padding: 6px 10px; }
 .qc-composer .msg-input { min-height: 48px; max-height: 120px; width: 100%; box-sizing: border-box; }
 .qc-composer .msg-composer-foot { align-items: center; }
+.qc-composer .msg-composer-foot .check-row:empty { display: none; }
+.qc-composer .msg-composer-foot .button-row { flex: 1; display: flex; align-items: center; justify-content: space-between; }
+.qc-panel .msg-head { flex-wrap: nowrap; }
+.qc-panel .msg-sender { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qc-panel .msg-time { flex: none; white-space: nowrap; }
 .qc-composer .btn { min-height: 48px; padding: 0 18px; }
 .qc-error { flex: none; margin: 0 12px 10px; }
 .s-field .qc-panel { border-color: var(--paper); }
