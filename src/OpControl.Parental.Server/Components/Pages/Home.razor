@@ -33,7 +33,7 @@ else
         <div>
             <div class="eyebrow">@_familyName</div>
             <h1>@L[Greeting], @(_parentName ?? L["Home.ParentFallback"])</h1>
-            <p class="muted">@DateTime.Now.ToString("dddd, d MMMM", System.Globalization.CultureInfo.CurrentCulture) · @OnlineSummary</p>
+            <p class="muted">@FamilyNow.ToString("dddd, d MMMM", System.Globalization.CultureInfo.CurrentCulture) · @OnlineSummary</p>
         </div>
         <div class="button-row">
             <a class="btn btn-ghost" href="/screen-time">@L["Nav.ScreenTime"]</a>
@@ -620,12 +620,9 @@ else
             : L["Devices.LockStatusLockedBy", by].Value;
     }
 
-    private string Greeting => DateTime.Now.Hour switch
-    {
-        < 12 => "Home.GoodMorning",
-        < 18 => "Home.GoodAfternoon",
-        _ => "Home.GoodEvening"
-    };
+    private DateTime FamilyNow => DashboardTime.Convert(DateTime.UtcNow, Resolver(_timeZoneId));
+
+    private string Greeting => DashboardTime.GreetingKey(FamilyNow);
 
     private string DeviceSummary => _devices.Count switch
     {
@@ -693,7 +690,7 @@ else
 
     private int ScreenPercent() => _limitMinutes <= 0 ? 0 : Math.Clamp((int)(_usedTodaySeconds * 100.0 / (_limitMinutes * 60)), 0, 100);
     private int TopAppPercent(int seconds) { var max = _topApps.Count == 0 ? 0 : _topApps.Max(a => a.Seconds); return max <= 0 ? 0 : Math.Max(2, (int)(seconds * 100.0 / max)); }
-    private double NowPercent() => DateTime.Now.TimeOfDay.TotalMinutes / 14.4;
+    private double NowPercent() => FamilyNow.TimeOfDay.TotalMinutes / 14.4;
     private static string Initials(string name) => name.Length == 0 ? "?" : name[..1].ToUpperInvariant();
 
     private string FormatLocal(DateTime utc) =>
@@ -706,7 +703,7 @@ else
 
     private string LastSeen(DateTime? utc) => utc is null ? L["Common.Never"] : Formats.CompactDateTime(DashboardTime.Convert(utc.Value, _timeZoneId));
 
-    private string TickLabel(int hour) => DateTime.Today.AddHours(hour).ToString("h tt", System.Globalization.CultureInfo.CurrentCulture);
+    private string TickLabel(int hour) => FamilyNow.Date.AddHours(hour).ToString("h tt", System.Globalization.CultureInfo.CurrentCulture);
 
     private string OnlineOfTotal => L["Home.OnlineOfShort", _devices.Count(d => d.Online), _devices.Count];
 

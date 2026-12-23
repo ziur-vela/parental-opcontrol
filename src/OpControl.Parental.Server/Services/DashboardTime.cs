@@ -22,6 +22,14 @@ public static class DashboardTime
     public static string Format(DateTime utc, TimeZoneInfo timeZone) =>
         Convert(utc, timeZone).ToString("d MMM, HH:mm", CultureInfo.CurrentCulture);
 
+    /// <summary>Localized greeting key for a family-local time of day.</summary>
+    public static string GreetingKey(DateTime local) => local.Hour switch
+    {
+        < 12 => "Home.GoodMorning",
+        < 18 => "Home.GoodAfternoon",
+        _ => "Home.GoodEvening"
+    };
+
     public static string Format(DateTime utc, string? timeZoneId) =>
         Format(utc, Resolve(timeZoneId));
 
