@@ -52,7 +52,7 @@ class Job45MetricsTest {
         assertTrue(connection.contains("ReportMetrics"))
         assertTrue(connection.contains("maybeReportMetrics"))
         val reporter = File(root, "java/net/opcontrol/parental/sync/MetricsReporter.kt").readText()
-        assertTrue(reporter.contains("cpuAvailable = false"))
+        assertTrue(reporter.contains("cpuAvailable ="))
         assertTrue(reporter.contains("BATTERY_PROPERTY_CAPACITY"))
         assertTrue(reporter.contains("StatFs"))
         assertTrue(reporter.contains("TRANSPORT_CELLULAR"))

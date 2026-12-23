@@ -17,7 +17,7 @@ import net.opcontrol.parental.core.MetricsPolicy
 import net.opcontrol.parental.storage.DeviceMetricsDto
 import java.time.Instant
 
-/** Collects battery, RAM, storage, uptime and connection type for the dashboard. */
+/** Collects CPU, battery, RAM, storage, uptime and connection type for the dashboard. */
 object MetricsReporter {
     fun collect(context: Context): DeviceMetricsDto {
         val app = context.applicationContext
@@ -25,8 +25,9 @@ object MetricsReporter {
         val (ramUsed, ramTotal) = memory(app)
         val (diskFree, diskTotal) = storage()
         val uptime = (SystemClock.elapsedRealtime() / 1000L).coerceAtLeast(0L)
+        val cpu = CpuUsageReader.collect()
         return DeviceMetricsDto(
-            cpuPercent = 0,
+            cpuPercent = cpu.percent ?: 0,
             ramUsedBytes = ramUsed,
             ramTotalBytes = ramTotal,
             diskFreeBytes = diskFree,
@@ -35,8 +36,9 @@ object MetricsReporter {
             batteryState = batteryState,
             uptimeSeconds = uptime,
             collectedUtc = Instant.now().toString(),
-            cpuAvailable = false,
-            connectionType = connectionType(app)
+            cpuAvailable = cpu.percent != null,
+            connectionType = connectionType(app),
+            cpuSource = cpu.source
         )
     }
 

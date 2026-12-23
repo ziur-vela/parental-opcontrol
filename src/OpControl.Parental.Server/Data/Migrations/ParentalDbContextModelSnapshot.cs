@@ -919,6 +919,10 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<int?>("MetricsCpuPercent")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MetricsCpuSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<long?>("MetricsDiskFreeBytes")
                         .HasColumnType("bigint");
 

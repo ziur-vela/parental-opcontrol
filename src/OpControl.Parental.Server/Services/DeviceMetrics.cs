@@ -41,6 +41,7 @@ public sealed class DeviceMetricsService
         device.MetricsBatteryState = metrics.BatteryState;
         device.MetricsUptimeSeconds = Math.Max(0, metrics.UptimeSeconds);
         device.MetricsConnectionType = NormalizeConnectionType(metrics.ConnectionType);
+        device.MetricsCpuSource = NormalizeCpuSource(metrics.CpuSource);
         device.MetricsUpdatedUtc = now;
 
         var active = await _db.DeviceWarnings
@@ -132,6 +133,16 @@ public sealed class DeviceMetricsService
             "wifi" or "wi-fi" => "wifi",
             "mobile" => "mobile",
             "none" => "none",
+            _ => null
+        };
+    }
+
+    public static string? NormalizeCpuSource(string? value)
+    {
+        var normalized = value?.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "cpuidle" or "headroom" or "unavailable" or "system" => normalized,
             _ => null
         };
     }

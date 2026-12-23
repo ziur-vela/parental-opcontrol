@@ -13,9 +13,10 @@ public enum BatteryPowerState
 
 /// <summary>
 /// One lightweight system-resource sample reported by a device. CpuAvailable is
-/// false on Android (normal apps cannot read total CPU); CpuPercent is then sent
-/// as 0 so older servers that do not know the flag keep working. ConnectionType
-/// is "wifi", "mobile", "none" or null (older Windows clients).
+/// false when the platform cannot read whole-device CPU; CpuPercent is then sent
+/// as 0 so older servers that do not know the flag keep working. CpuSource names
+/// the source that produced the value ("cpuidle" on Android, "unavailable").
+/// ConnectionType is "wifi", "mobile", "none" or null (older Windows clients).
 /// </summary>
 public sealed record DeviceMetricsDto(
     int CpuPercent,
@@ -28,7 +29,8 @@ public sealed record DeviceMetricsDto(
     long UptimeSeconds,
     DateTime CollectedUtc,
     bool CpuAvailable = true,
-    string? ConnectionType = null);
+    string? ConnectionType = null,
+    string? CpuSource = null);
 
 public enum DeviceWarningKind
 {

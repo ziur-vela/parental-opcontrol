@@ -331,5 +331,6 @@ data class DeviceMetricsDto(
     val uptimeSeconds: Long = 0,
     val collectedUtc: String? = null,
     val cpuAvailable: Boolean = false,
-    val connectionType: String? = null
+    val connectionType: String? = null,
+    val cpuSource: String? = null
 )
