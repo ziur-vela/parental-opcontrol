@@ -419,6 +419,29 @@ public class Job42LocationTests
     }
 
     [Fact]
+    public async Task Location_rows_leave_with_the_child_and_device_helpers()
+    {
+        await using var h = await NewHarnessAsync();
+        var now = DateTime.UtcNow;
+        await h.Location.SavePlaceAsync(h.Family.Id, h.Child.Id, h.Parent.Id, null, "Home", "home", 29.07, -110.95, 200, true, true);
+        await h.Location.ProcessBatchAsync(h.Phone, Batch(
+            Point("e1", 29.0701, -110.9501, now.AddSeconds(-20)),
+            Point("e2", 29.0702, -110.9502, now.AddSeconds(-10))));
+        await h.Location.RequestCommandAsync(h.Family.Id, h.Phone.Id, h.Parent.Id, "Hendry", LocationCommandKinds.LocateNow);
+        await h.Location.DeleteForDeviceAsync(h.Phone.Id);
+        Assert.Empty(await h.Db.LocationPoints.AsNoTracking().Where(p => p.DeviceId == h.Phone.Id).ToListAsync());
+        Assert.Empty(await h.Db.LocationPlaceEvents.AsNoTracking().Where(e => e.DeviceId == h.Phone.Id).ToListAsync());
+        Assert.Empty(await h.Db.DeviceLocationSettings.AsNoTracking().Where(s => s.DeviceId == h.Phone.Id).ToListAsync());
+        Assert.Empty(await h.Db.LocationCommands.AsNoTracking().Where(c => c.DeviceId == h.Phone.Id).ToListAsync());
+        Assert.Single(await h.Location.GetPlacesAsync(h.Family.Id, h.Child.Id));
+
+        await h.Location.ProcessBatchAsync(h.Phone, Batch(Point("e3", 29.0701, -110.9501, now)));
+        await h.Location.DeleteForChildAsync(h.Family.Id, h.Child.Id);
+        Assert.Empty(await h.Db.LocationPoints.AsNoTracking().Where(p => p.ChildId == h.Child.Id).ToListAsync());
+        Assert.Empty(await h.Db.LocationPlaces.AsNoTracking().Where(p => p.ChildId == h.Child.Id).ToListAsync());
+    }
+
+    [Fact]
     public void Stale_wording_thresholds_and_age_buckets()
     {
         var now = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);

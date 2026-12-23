@@ -675,6 +675,43 @@ public sealed class LocationService
         return removed;
     }
 
+    /// <summary>Removes all location rows for a deleted device.</summary>
+    public async Task DeleteForDeviceAsync(Guid deviceId, CancellationToken ct = default)
+    {
+        var points = await _db.LocationPoints.Where(p => p.DeviceId == deviceId).ToListAsync(ct);
+        _db.LocationPoints.RemoveRange(points);
+        var events = await _db.LocationPlaceEvents.Where(e => e.DeviceId == deviceId).ToListAsync(ct);
+        _db.LocationPlaceEvents.RemoveRange(events);
+        var states = await _db.LocationPlaceStates.Where(s => s.DeviceId == deviceId).ToListAsync(ct);
+        _db.LocationPlaceStates.RemoveRange(states);
+        var commands = await _db.LocationCommands.Where(c => c.DeviceId == deviceId).ToListAsync(ct);
+        _db.LocationCommands.RemoveRange(commands);
+        var settings = await _db.DeviceLocationSettings.Where(s => s.DeviceId == deviceId).ToListAsync(ct);
+        _db.DeviceLocationSettings.RemoveRange(settings);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Removes all location rows for a deleted child (places too).</summary>
+    public async Task DeleteForChildAsync(Guid familyId, Guid childId, CancellationToken ct = default)
+    {
+        var deviceIds = await _db.Devices.AsNoTracking()
+            .Where(d => d.FamilyId == familyId && d.ChildId == childId)
+            .Select(d => d.Id).ToListAsync(ct);
+        var points = await _db.LocationPoints.Where(p => p.FamilyId == familyId && p.ChildId == childId).ToListAsync(ct);
+        _db.LocationPoints.RemoveRange(points);
+        var events = await _db.LocationPlaceEvents.Where(e => e.FamilyId == familyId && e.ChildId == childId).ToListAsync(ct);
+        _db.LocationPlaceEvents.RemoveRange(events);
+        var states = await _db.LocationPlaceStates.Where(s => s.FamilyId == familyId && deviceIds.Contains(s.DeviceId)).ToListAsync(ct);
+        _db.LocationPlaceStates.RemoveRange(states);
+        var commands = await _db.LocationCommands.Where(c => c.FamilyId == familyId && c.ChildId == childId).ToListAsync(ct);
+        _db.LocationCommands.RemoveRange(commands);
+        var settings = await _db.DeviceLocationSettings.Where(s => s.FamilyId == familyId && s.ChildId == childId).ToListAsync(ct);
+        _db.DeviceLocationSettings.RemoveRange(settings);
+        var places = await _db.LocationPlaces.Where(p => p.FamilyId == familyId && p.ChildId == childId).ToListAsync(ct);
+        _db.LocationPlaces.RemoveRange(places);
+        await _db.SaveChangesAsync(ct);
+    }
+
     public async Task SaveHistoryDaysAsync(Guid familyId, int days, CancellationToken ct = default)
     {
         if (!LocationRules.AllowedHistoryDays.Contains(days))
