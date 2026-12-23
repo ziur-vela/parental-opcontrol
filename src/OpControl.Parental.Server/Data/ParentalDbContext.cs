@@ -316,6 +316,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.Key).HasMaxLength(32);
             e.Property(x => x.Name).HasMaxLength(80).IsRequired();
             e.Property(x => x.SourceUrl).HasMaxLength(512);
+            e.Property(x => x.LastError).HasMaxLength(500);
         });
 
         builder.Entity<CategoryDomain>(e =>

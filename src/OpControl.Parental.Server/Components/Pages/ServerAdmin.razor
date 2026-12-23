@@ -165,6 +165,34 @@ else
     </section>
 
     <section class="card">
+        <h2>@L["ServerAdmin.Categories"]</h2>
+        <p class="muted small">@L["ServerAdmin.CategoriesHelp"]</p>
+        @if (_categories.Count == 0)
+        {
+            <p class="muted">@L["ServerAdmin.CategoryNever"]</p>
+        }
+        else
+        {
+            <div class="device-list">
+                @foreach (var category in _categories)
+                {
+                    <div class="device-row">
+                        <div class="device-main">
+                            <div class="device-name">@CategoryText.Name(category.Key, category.Name)</div>
+                            <div class="muted tiny">@L["ServerAdmin.CategoryVersion", category.Version, category.ActiveDomains]</div>
+                            <div class="muted tiny">@L["ServerAdmin.CategoryLastSuccess", Formats.CompactDateTime(DashboardTime.Convert(category.FetchedUtc, _timeZone))] · @L["ServerAdmin.CategoryLastAttempt", category.LastAttemptUtc is { } attempt ? Formats.CompactDateTime(DashboardTime.Convert(attempt, _timeZone)) : L["Common.Never"].Value]</div>
+                            @if (!string.IsNullOrWhiteSpace(category.LastError))
+                            {
+                                <div class="muted tiny danger-text">@L["ServerAdmin.CategoryLastFailure", category.LastErrorUtc is { } failed ? Formats.CompactDateTime(DashboardTime.Convert(failed, _timeZone)) : L["Common.Never"].Value, category.LastError]</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <section class="card">
         <h2>@L["ServerAdmin.Audit"]</h2>
         @if (_audit.Count == 0)
         {
@@ -196,6 +224,17 @@ else
     private List<FamilyAdminDto> _families = [];
     private List<InvitationDto> _invitations = [];
     private List<ServerAdminAudit> _audit = [];
+    private List<CategoryAdminView> _categories = [];
+
+    private sealed record CategoryAdminView(
+        string Key,
+        string Name,
+        int Version,
+        int ActiveDomains,
+        DateTime FetchedUtc,
+        DateTime? LastAttemptUtc,
+        DateTime? LastErrorUtc,
+        string? LastError);
     private string? _inviteEmail;
     private string? _inviteFamilyName;
     private string? _createdLink;
@@ -250,6 +289,17 @@ else
         var mapStyles = await scope.ServiceProvider.GetRequiredService<LocationService>().GetMapStylesAsync();
         _mapDark = mapStyles.DarkUrl;
         _mapLight = mapStyles.LightUrl;
+        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+        var categoryRows = await db.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        var domainCounts = await db.CategoryDomains.AsNoTracking()
+            .Where(d => d.RemovedVersion == null)
+            .GroupBy(d => d.CategoryKey)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+        _categories = categoryRows
+            .Select(c => new CategoryAdminView(c.Key, c.Name, c.Version, domainCounts.GetValueOrDefault(c.Key),
+                c.FetchedUtc, c.LastAttemptUtc, c.LastErrorUtc, c.LastError))
+            .ToList();
     }
 
     private async Task SaveMapStylesAsync()

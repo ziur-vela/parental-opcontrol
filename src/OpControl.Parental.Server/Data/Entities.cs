@@ -370,6 +370,9 @@ public class Category
     public int Version { get; set; }
     public DateTime FetchedUtc { get; set; } = DateTime.UtcNow;
     public string? SourceUrl { get; set; }
+    public DateTime? LastAttemptUtc { get; set; }
+    public DateTime? LastErrorUtc { get; set; }
+    public string? LastError { get; set; }
     public List<CategoryDomain> Domains { get; set; } = [];
 }
 

@@ -2030,4 +2030,11 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="UpdateStatus.downloading" xml:space="preserve"><value>descargando</value></data>
   <data name="UpdateStatus.verifying" xml:space="preserve"><value>verificando</value></data>
   <data name="UpdateStatus.waiting" xml:space="preserve"><value>esperando confirmación</value></data>
+  <data name="ServerAdmin.Categories" xml:space="preserve"><value>Categorías de sitios web</value></data>
+  <data name="ServerAdmin.CategoriesHelp" xml:space="preserve"><value>Las categorías de listas de bloqueo se actualizan una vez al día. Si falla una actualización, se conserva la lista anterior.</value></data>
+  <data name="ServerAdmin.CategoryNever" xml:space="preserve"><value>Todavía no se ha cargado ninguna categoría.</value></data>
+  <data name="ServerAdmin.CategoryVersion" xml:space="preserve"><value>Versión {0} · {1} dominios activos</value></data>
+  <data name="ServerAdmin.CategoryLastSuccess" xml:space="preserve"><value>Última actualización correcta: {0}</value></data>
+  <data name="ServerAdmin.CategoryLastAttempt" xml:space="preserve"><value>Último intento: {0}</value></data>
+  <data name="ServerAdmin.CategoryLastFailure" xml:space="preserve"><value>Último fallo ({0}): {1}</value></data>
 </root>

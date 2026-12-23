@@ -6,6 +6,21 @@ using OpControl.Parental.Server.Data;
 
 namespace OpControl.Parental.Server.Services;
 
+/// <summary>
+/// Result of comparing one downloaded category list with the stored rows. The plan
+/// is pure so duplicates, case variants and previously removed domains can be
+/// tested without a database.
+/// </summary>
+public sealed record CategoryDomainPlan(
+    IReadOnlyList<string> Add,
+    IReadOnlyList<CategoryDomain> Reactivate,
+    IReadOnlyList<CategoryDomain> Rename,
+    IReadOnlyList<CategoryDomain> Remove,
+    IReadOnlyList<CategoryDomain> DeleteDuplicates)
+{
+    public int ChangedCount => Add.Count + Reactivate.Count + Rename.Count + Remove.Count + DeleteDuplicates.Count;
+}
+
 public sealed class CategoryRefreshService : BackgroundService
 {
     private static readonly (string Key, string Name, string Url)[] Sources =
@@ -16,6 +31,9 @@ public sealed class CategoryRefreshService : BackgroundService
         ("fakenews", "Fake news", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-only/hosts")
     ];
 
+    // One refresh at a time across the whole process.
+    private static readonly SemaphoreSlim RefreshGate = new(1, 1);
+
     private readonly IServiceScopeFactory _scopes;
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<CategoryRefreshService> _logger;
@@ -25,6 +43,73 @@ public sealed class CategoryRefreshService : BackgroundService
         _scopes = scopes;
         _httpFactory = httpFactory;
         _logger = logger;
+    }
+
+    public static IReadOnlyList<(string Key, string Name, string Url)> CategorySources => Sources;
+
+    public static string NormalizeDomain(string raw) =>
+        raw.Trim().TrimEnd('.').ToLowerInvariant();
+
+    public static bool IsValidDomain(string domain)
+    {
+        if (domain.Length is < 3 or > 253 || !domain.Contains('.')) return false;
+        if (domain.Contains('/') || domain.Contains(':') || domain.Contains(' ')) return false;
+        return domain.Split('.').All(label => label.Length > 0 && label.Length <= 63);
+    }
+
+    /// <summary>
+    /// Plans the stored rows for one category. Re-added domains reactivate the old
+    /// row instead of inserting a duplicate, case variants are folded to one row
+    /// and domains no longer in the list are versioned out.
+    /// </summary>
+    public static CategoryDomainPlan Plan(string categoryKey, int newVersion, IReadOnlyList<CategoryDomain> existing, IReadOnlyCollection<string> target)
+    {
+        var targetSet = target
+            .Select(NormalizeDomain)
+            .Where(IsValidDomain)
+            .ToHashSet(StringComparer.Ordinal);
+        var add = new List<string>();
+        var reactivate = new List<CategoryDomain>();
+        var rename = new List<CategoryDomain>();
+        var remove = new List<CategoryDomain>();
+        var delete = new List<CategoryDomain>();
+        var groups = existing
+            .Where(d => string.Equals(d.CategoryKey, categoryKey, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(d => NormalizeDomain(d.Domain), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        foreach (var (domain, rows) in groups)
+        {
+            var canonical = rows
+                .OrderBy(r => r.RemovedVersion is null ? 0 : 1)
+                .ThenByDescending(r => r.AddedVersion)
+                .ThenBy(r => r.Domain, StringComparer.Ordinal)
+                .First();
+            foreach (var row in rows)
+            {
+                if (!ReferenceEquals(row, canonical)) delete.Add(row);
+            }
+            if (targetSet.Contains(domain))
+            {
+                if (canonical.Domain != domain) rename.Add(canonical);
+                if (canonical.RemovedVersion is not null)
+                {
+                    canonical.AddedVersion = newVersion;
+                    reactivate.Add(canonical);
+                }
+            }
+            else if (canonical.RemovedVersion is null)
+            {
+                remove.Add(canonical);
+            }
+        }
+
+        foreach (var domain in targetSet.OrderBy(d => d, StringComparer.Ordinal))
+        {
+            if (!groups.ContainsKey(domain)) add.Add(domain);
+        }
+
+        return new CategoryDomainPlan(add, reactivate, rename, remove, delete);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -52,41 +137,69 @@ public sealed class CategoryRefreshService : BackgroundService
 
     public async Task RefreshAsync(CancellationToken ct)
     {
-        using var scope = _scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var client = _httpFactory.CreateClient("categories");
-        client.Timeout = TimeSpan.FromMinutes(2);
-
+        if (!await RefreshGate.WaitAsync(0, ct))
+        {
+            _logger.LogInformation("Category refresh already running; skipping this trigger");
+            return;
+        }
         try
         {
-            await RefreshAiAsync(db, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "AI category refresh failed; keeping the previous version");
-        }
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var client = _httpFactory.CreateClient("categories");
+            client.Timeout = TimeSpan.FromMinutes(2);
 
-        foreach (var (key, name, url) in Sources)
-        {
-            List<string> domains;
             try
             {
-                var text = await client.GetStringAsync(url, ct);
-                domains = ParseHosts(text);
+                await RefreshAiAsync(db, ct);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogWarning("Could not fetch {Category} list: {Message}", key, ex.Message);
-                continue;
+                _logger.LogWarning(ex, "AI category refresh failed; keeping the previous version");
+                await RecordFailureAsync(db, AiCategoryCatalog.Key, AiCategoryCatalog.DisplayName, AiCategoryCatalog.SourceUrl,
+                    ex.Message, clearTracker: true, ct);
             }
 
-            if (domains.Count < 10)
+            foreach (var (key, name, url) in Sources)
             {
-                _logger.LogWarning("Category {Category} list was unexpectedly small ({Count}); keeping previous version", key, domains.Count);
-                continue;
+                await RefreshOneAsync(db, client, key, name, url, ct);
             }
+        }
+        finally
+        {
+            RefreshGate.Release();
+        }
+    }
 
+    private async Task RefreshOneAsync(ParentalDbContext db, HttpClient client, string key, string name, string url, CancellationToken ct)
+    {
+        List<string> domains;
+        try
+        {
+            var text = await client.GetStringAsync(url, ct);
+            domains = ParseHosts(text);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning("Could not fetch {Category} list: {Message}; keeping the previous version", key, ex.Message);
+            await RecordFailureAsync(db, key, name, url, $"Could not fetch list: {ex.Message}", clearTracker: false, ct);
+            return;
+        }
+
+        var normalized = domains.Where(IsValidDomain).Select(NormalizeDomain).Distinct(StringComparer.Ordinal).ToList();
+        if (normalized.Count < 10)
+        {
+            _logger.LogWarning("Category {Category} list was unexpectedly small ({Count}); keeping previous version", key, normalized.Count);
+            await RecordFailureAsync(db, key, name, url, $"List was unexpectedly small ({normalized.Count})", clearTracker: false, ct);
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        try
+        {
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
             var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
+            var created = category is null;
             if (category is null)
             {
                 category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
@@ -95,49 +208,93 @@ public sealed class CategoryRefreshService : BackgroundService
             }
 
             var existing = await db.CategoryDomains.Where(d => d.CategoryKey == key).ToListAsync(ct);
-            var current = existing.Where(d => d.RemovedVersion is null).Select(d => d.Domain).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var target = domains.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var newVersion = category.Version + 1;
-            var added = 0;
-            var removed = 0;
+            var plan = Plan(key, newVersion, existing, normalized);
 
-            foreach (var domain in target)
+            if (plan.DeleteDuplicates.Count > 0)
             {
-                if (current.Contains(domain)) continue;
+                db.CategoryDomains.RemoveRange(plan.DeleteDuplicates);
+                await db.SaveChangesAsync(ct);
+            }
+            foreach (var row in plan.Reactivate)
+                row.RemovedVersion = null;
+            foreach (var row in plan.Rename)
+                row.Domain = NormalizeDomain(row.Domain);
+            foreach (var row in plan.Remove)
+                row.RemovedVersion = newVersion;
+            foreach (var domain in plan.Add)
+            {
                 db.CategoryDomains.Add(new CategoryDomain
                 {
                     CategoryKey = key,
                     Domain = domain,
                     AddedVersion = newVersion
                 });
-                added++;
-            }
-
-            foreach (var row in existing.Where(d => d.RemovedVersion is null && !target.Contains(d.Domain)))
-            {
-                row.RemovedVersion = newVersion;
-                removed++;
             }
 
             category.Name = name;
             category.Version = newVersion;
-            category.FetchedUtc = DateTime.UtcNow;
+            category.FetchedUtc = now;
             category.SourceUrl = url;
+            category.LastAttemptUtc = now;
             await db.SaveChangesAsync(ct);
-            _logger.LogInformation("Category {Category} v{Version}: {Active} domains (+{Added} / -{Removed})", key, newVersion, target.Count, added, removed);
+            if (tx is not null) await tx.CommitAsync(ct);
+
+            var active = normalized.Count;
+            _logger.LogInformation(
+                "Category {Category} refreshed v{Version}: {Active} domains (+{Added} / ~{Reactivated} / -{Removed} / {Deduped} cleaned)",
+                key, newVersion, active, plan.Add.Count, plan.Reactivate.Count, plan.Remove.Count, plan.DeleteDuplicates.Count);
+            if (created)
+                _logger.LogInformation("Category {Category} created at v{Version}", key, newVersion);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Category {Category} refresh failed; keeping the previous list", key);
+            await RecordFailureAsync(db, key, name, url, ex.Message, clearTracker: true, ct);
+        }
+    }
+
+    private async Task RecordFailureAsync(ParentalDbContext db, string key, string name, string url, string message, bool clearTracker, CancellationToken ct)
+    {
+        try
+        {
+            if (clearTracker) db.ChangeTracker.Clear();
+            var now = DateTime.UtcNow;
+            var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == key, ct);
+            if (category is null)
+            {
+                category = new Category { Key = key, Name = name, Version = 0, SourceUrl = url };
+                db.Categories.Add(category);
+            }
+            category.LastAttemptUtc = now;
+            category.LastErrorUtc = now;
+            category.LastError = message.Length > 500 ? message[..500] : message;
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not record category refresh failure for {Category}", key);
         }
     }
 
     private async Task RefreshAiAsync(ParentalDbContext db, CancellationToken ct)
     {
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         var build = AiCategoryCatalog.BuildDefault();
         var version = await AiCategoryCatalog.ApplyAsync(db, build, AiCategoryCatalog.Current.Version, ct);
+        var category = await db.Categories.FirstOrDefaultAsync(c => c.Key == AiCategoryCatalog.Key, ct);
+        if (category is not null)
+        {
+            category.LastAttemptUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+        if (tx is not null) await tx.CommitAsync(ct);
         _logger.LogInformation(
-            "Category {Category} v{Version}: {Active} domains from {Entries} entries ({Excluded} excluded)",
+            "Category {Category} refreshed v{Version}: {Active} domains from {Entries} entries ({Excluded} excluded)",
             AiCategoryCatalog.Key, version, build.Domains.Count, build.Entries.Count, build.Excluded.Count);
     }
 
-    private static List<string> ParseHosts(string text)
+    public static List<string> ParseHosts(string text)
     {
         var domains = new List<string>();
         using var reader = new StringReader(text);
@@ -149,11 +306,10 @@ public sealed class CategoryRefreshService : BackgroundService
             if (comment >= 0) line = line[..comment].Trim();
             var parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) continue;
-            var host = parts[1].Trim().TrimEnd('.').ToLowerInvariant();
-            if (host.Length is < 3 or > 253 || !host.Contains('.')) continue;
-            if (host.Contains('/') || host.Contains(':')) continue;
+            var host = NormalizeDomain(parts[1]);
+            if (!IsValidDomain(host)) continue;
             domains.Add(host);
         }
-        return domains.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return domains.Distinct(StringComparer.Ordinal).ToList();
     }
 }

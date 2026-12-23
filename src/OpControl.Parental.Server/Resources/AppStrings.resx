@@ -2030,4 +2030,11 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="UpdateStatus.downloading" xml:space="preserve"><value>downloading</value></data>
   <data name="UpdateStatus.verifying" xml:space="preserve"><value>verifying</value></data>
   <data name="UpdateStatus.waiting" xml:space="preserve"><value>waiting for a tap</value></data>
+  <data name="ServerAdmin.Categories" xml:space="preserve"><value>Website categories</value></data>
+  <data name="ServerAdmin.CategoriesHelp" xml:space="preserve"><value>Block list categories refresh once a day. A failed refresh keeps the previous list.</value></data>
+  <data name="ServerAdmin.CategoryNever" xml:space="preserve"><value>No category has been loaded yet.</value></data>
+  <data name="ServerAdmin.CategoryVersion" xml:space="preserve"><value>Version {0} · {1} active domains</value></data>
+  <data name="ServerAdmin.CategoryLastSuccess" xml:space="preserve"><value>Last successful refresh: {0}</value></data>
+  <data name="ServerAdmin.CategoryLastAttempt" xml:space="preserve"><value>Last attempt: {0}</value></data>
+  <data name="ServerAdmin.CategoryLastFailure" xml:space="preserve"><value>Last failure ({0}): {1}</value></data>
 </root>

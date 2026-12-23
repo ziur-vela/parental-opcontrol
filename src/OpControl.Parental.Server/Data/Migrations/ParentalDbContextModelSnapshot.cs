@@ -502,6 +502,16 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<DateTime>("FetchedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("LastAttemptUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("LastErrorUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
