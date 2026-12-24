@@ -85,8 +85,11 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3cc9a7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
                             @L["Luna.Welcome.How.Windows"]
                         </span>
+                        <span class="luna-demo-chip luna-demo-chip-on">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3cc9a7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+                            @L["Luna.Welcome.How.Android"]
+                        </span>
                         <span class="luna-demo-chip">@L["Luna.Welcome.How.Linux"]</span>
-                        <span class="luna-demo-chip">@L["Luna.Welcome.How.Android"]</span>
                     </div>
                 </div>
             </div>
@@ -124,6 +127,9 @@
 }
 
 @code {
+    /// <summary>Only the main Luna page introduces Luna by itself; the others just offer the link.</summary>
+    [Parameter] public bool AutoOpen { get; set; } = true;
+
     private const int AutoOpenDelayMs = 600;
     private Guid _familyId;
     private Guid _parentId;
@@ -143,7 +149,7 @@
         Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
         _isOwner = string.Equals(auth.User.FindFirst(ParentalClaims.FamilyRole)?.Value, "Owner",
             StringComparison.OrdinalIgnoreCase);
-        if (_familyId == Guid.Empty || _parentId == Guid.Empty) return;
+        if (!AutoOpen || _familyId == Guid.Empty || _parentId == Guid.Empty) return;
 
         using var scope = Scopes.CreateScope();
         var preferences = scope.ServiceProvider.GetRequiredService<ParentPreferenceService>();

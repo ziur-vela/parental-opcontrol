@@ -292,7 +292,7 @@ public class Job20HLockEngineTests
         db.Families.Add(family); db.Children.Add(child); db.Devices.Add(device);
         await db.SaveChangesAsync();
 
-        var now = DateTime.UtcNow;
+        var now = DateTime.UtcNow.Date.AddHours(-12); // yesterday at noon: never within minutes of midnight
         var usage = new UsageService(db, NewAlerts(db));
         await usage.SyncUsageAsync(device, new UsageBatchRequest([
             new UsageIntervalDto(Guid.NewGuid(), "app:a", "A", now.Date, 600, true, true),
