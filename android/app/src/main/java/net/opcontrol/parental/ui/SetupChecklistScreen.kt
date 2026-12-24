@@ -228,7 +228,10 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
         }
         SetupItem(
             title = context.getString(R.string.setup_always_on_title),
-            body = context.getString(R.string.setup_always_on_body),
+            body = context.getString(
+                if (DevicePermissions.vpnCutsInternet(context)) R.string.setup_always_on_cuts_internet
+                else R.string.setup_always_on_body
+            ),
             done = status.alwaysOnVpn,
             buttonText = context.getString(R.string.setup_open_always_on),
             onOpen = { DeviceSettings.openVpnSettings(context) }

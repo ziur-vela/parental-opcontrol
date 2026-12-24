@@ -121,7 +121,8 @@
     <string name="setup_private_dns_body">Elige Desactivado o Automático en DNS privado para que el filtro de sitios web pueda ver las consultas DNS.</string>
     <string name="setup_open_private_dns">Abrir ajustes de DNS privado</string>
     <string name="setup_always_on_title">VPN siempre activa</string>
-    <string name="setup_always_on_body">Activa VPN siempre activa para Parental OpControl y Bloquea conexiones sin VPN para que el filtro no se pueda apagar.</string>
+    <string name="setup_always_on_body">Toca el engrane junto a Parental OpControl y activa VPN siempre activa, para que el filtro inicie solo. Deja apagado Bloquear conexiones sin VPN: si lo activas, este teléfono se queda sin internet.</string>
+    <string name="setup_always_on_cuts_internet">Este teléfono no tiene internet en este momento porque Bloquear conexiones sin VPN está activado. Toca el engrane junto a Parental OpControl y apaga esa opción. Deja VPN siempre activa encendida.</string>
     <string name="setup_open_always_on">Abrir ajustes de VPN</string>
     <string name="vpn_channel_name">Filtro de sitios web</string>
     <string name="vpn_notification_title">El filtro de sitios web está activo</string>

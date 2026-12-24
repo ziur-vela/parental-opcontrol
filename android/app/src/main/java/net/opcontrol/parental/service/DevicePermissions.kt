@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import net.opcontrol.parental.core.AlwaysOnVpnPolicy
 import net.opcontrol.parental.core.LunaPowerButtonPolicy
 import net.opcontrol.parental.core.PowerButtonAssistantState
 import net.opcontrol.parental.storage.AppRepository
@@ -78,11 +79,25 @@ object DevicePermissions {
             val resolver = context.applicationContext.contentResolver
             val app = Settings.Secure.getString(resolver, "always_on_vpn_app")
             val lockdown = Settings.Secure.getString(resolver, "always_on_vpn_lockdown")
-            app == context.packageName && (lockdown == "1" || lockdown.equals("true", ignoreCase = true))
+            AlwaysOnVpnPolicy.isReady(app, lockdown, context.packageName)
         } catch (_: Exception) {
             false
         }
     }
+
+    fun vpnCutsInternet(context: Context): Boolean {
+        return try {
+            val resolver = context.applicationContext.contentResolver
+            AlwaysOnVpnPolicy.cutsInternet(
+                Settings.Secure.getString(resolver, "always_on_vpn_app"),
+                Settings.Secure.getString(resolver, "always_on_vpn_lockdown"),
+                context.packageName
+            )
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isAccessibilityEnabled(context: Context): Boolean {
         val expected = ComponentName(context, LockAccessibilityService::class.java).flattenToString()
         val expectedShort = ComponentName(context, LockAccessibilityService::class.java).flattenToShortString()

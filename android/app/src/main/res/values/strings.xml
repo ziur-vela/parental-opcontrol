@@ -121,7 +121,8 @@
     <string name="setup_private_dns_body">Set Private DNS to Off or Automatic so the website filter can see DNS requests.</string>
     <string name="setup_open_private_dns">Open Private DNS settings</string>
     <string name="setup_always_on_title">Always-on VPN</string>
-    <string name="setup_always_on_body">Turn on Always-on VPN for Parental OpControl and Block connections without VPN so the filter cannot be turned off.</string>
+    <string name="setup_always_on_body">Tap the gear next to Parental OpControl and turn on Always-on VPN, so the filter starts by itself. Leave Block connections without VPN off: with it on, this phone has no internet.</string>
+    <string name="setup_always_on_cuts_internet">This phone has no internet right now because Block connections without VPN is on. Tap the gear next to Parental OpControl and turn that switch off. Leave Always-on VPN on.</string>
     <string name="setup_open_always_on">Open VPN settings</string>
     <string name="vpn_channel_name">Website filter</string>
     <string name="vpn_notification_title">Website filter is active</string>
