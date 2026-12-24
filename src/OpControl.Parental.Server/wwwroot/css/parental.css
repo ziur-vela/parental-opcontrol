@@ -2335,3 +2335,21 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 /* Four devices fit on one row; the explanation stays at the top */
 .home-device-strip { align-items: flex-start; }
 @media (min-width: 621px) { .home-devices .home-device { flex: 1 1 170px; width: auto; max-width: 216px; } }
+
+/* Rows keep their own height inside the scrolling list, they never shrink over each other */
+.what-list > .what-row, .perm-app-scroll > .perm-item, .perm-site-scroll > .perm-item { flex: none; }
+@media (max-width: 900px) {
+    /* Device filters: separate buttons that wrap cleanly instead of one broken bar */
+    .act-toolbar .device-seg, .perm-card .device-seg { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; border: 0; border-radius: 0; background: transparent; }
+    .device-seg .seg-btn { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; border: 2px solid var(--btn-edge); border-bottom-width: 4px; border-radius: 10px; }
+    .device-seg .seg-btn:last-child { border-right: 2px solid var(--btn-edge); }
+}
+@media (max-width: 620px) {
+    .what-list > .what-row { grid-template-columns: 92px minmax(0, 1fr); gap: 6px 12px; padding: 10px 0; }
+    .what-list > .what-row.unread { padding: 10px 8px; }
+    .what-body { grid-column: 2; grid-row: 1 / span 2; }
+    .what-text, .what-meta { display: block; margin-left: 0; }
+    .what-alert-actions { margin-top: 8px; }
+    .act-toolbar { gap: 12px; }
+}
+@media (max-width: 1270px) { .fm-tab.active .nav-count { top: -7px; right: -5px; z-index: 2; } }

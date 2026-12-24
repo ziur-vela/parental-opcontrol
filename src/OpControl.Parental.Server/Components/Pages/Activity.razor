@@ -49,7 +49,7 @@ else
                 <button type="button" class="key-btn small" aria-label="@L["Common.Next"]" @onclick="() => ShiftPeriodAsync(1)"><span aria-hidden="true">▶</span></button>
             </span>
             <span class="act-device-wrap">
-                <span class="seg-group" role="group" aria-label="@L["Activity.DeviceFilter"]">
+                <span class="seg-group device-seg" role="group" aria-label="@L["Activity.DeviceFilter"]">
                     <button type="button" class="seg-btn @(_deviceFilterId is null ? "active" : "")"
                             aria-pressed="@(_deviceFilterId is null ? "true" : "false")"
                             @onclick="() => SetDeviceFilterAsync(null)">@L["Home.AllDevices"]</button>
@@ -463,8 +463,8 @@ else
                 .Where(d => d.FamilyId == _familyId && d.ChildId == _childId)
                 .OrderBy(d => d.Name)
                 .ToListAsync();
-            _devices = deviceRows.Select((d, index) => new DevicePick { Id = d.Id, Name = d.Name, Index = index }).ToList();
-            var deviceNames = deviceRows.ToDictionary(d => d.Id, d => d.Name);
+            _devices = deviceRows.Select((d, index) => new DevicePick { Id = d.Id, Name = DeviceDisplayName.Clean(d.Name), Index = index }).ToList();
+            var deviceNames = deviceRows.ToDictionary(d => d.Id, d => DeviceDisplayName.Clean(d.Name));
             if (_deviceFilterId is { } activeDevice && _devices.All(d => d.Id != activeDevice))
                 _deviceFilterId = null;
 

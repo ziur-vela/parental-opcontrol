@@ -172,7 +172,7 @@ else
                 <div class="tab-card-head">
                     <span class="tab-card-title">@L["Nav.Apps"]</span>
                     <span class="tab-head-right">
-                        <span class="seg-group" role="group" aria-label="@L["Permissions.DeviceFilterAria"]">
+                        <span class="seg-group device-seg" role="group" aria-label="@L["Permissions.DeviceFilterAria"]">
                             <button type="button" class="seg-btn @(_appDeviceId is null ? "active" : "")" aria-pressed="@(_appDeviceId is null ? "true" : "false")" @onclick="() => SetAppDevice(null)">@L["Home.AllDevices"]</button>
                             @foreach (var device in _devices)
                             {
