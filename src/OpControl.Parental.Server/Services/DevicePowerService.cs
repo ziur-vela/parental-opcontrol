@@ -120,7 +120,7 @@ public sealed class DevicePowerService
         command.CompletedUtc = DateTime.UtcNow;
         command.CancelledByParentId = parentId;
         command.CancelledByName = parentName;
-        command.ResultDetail = AppText.Get("Power.CancelledBy", parentName);
+        command.ResultDetail = AppText.Get("Power.CancelledBy", null, parentName);
         await _db.SaveChangesAsync(ct);
         _events.PublishPowerChanged(deviceId);
         _logger.LogInformation("Power command {CommandId} cancelled by {Parent}", commandId, parentName);

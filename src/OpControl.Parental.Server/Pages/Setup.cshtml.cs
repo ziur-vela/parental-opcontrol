@@ -191,7 +191,7 @@ public class SetupModel : PageModel
             }
             catch (Exception ex)
             {
-                Errors.Add(AppText.Get("Setup.Error.Smtp", ex.Message));
+                Errors.Add(AppText.Get("Setup.Error.Smtp", null, ex.Message));
             }
         }
 

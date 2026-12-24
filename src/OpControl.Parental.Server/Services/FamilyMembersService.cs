@@ -29,7 +29,7 @@ public sealed class FamilyMembersService
         if (dateOfBirth < new DateOnly(1900, 1, 1)) throw new InvalidOperationException(AppText.Get("Children.InvalidDate"));
         var names = await _db.Children.AsNoTracking().Where(c => c.FamilyId == familyId).Select(c => c.Name).ToListAsync(ct);
         if (names.Any(n => string.Equals(n.Trim(), clean, StringComparison.CurrentCultureIgnoreCase)))
-            throw new InvalidOperationException(AppText.Get("Children.NameTaken", clean));
+            throw new InvalidOperationException(AppText.Get("Children.NameTaken", null, clean));
         if (names.Count >= MaxChildren) throw new InvalidOperationException(AppText.Get("Children.TooMany", MaxChildren));
 
         var child = new Child { FamilyId = familyId, Name = clean, DateOfBirth = dateOfBirth };

@@ -92,7 +92,7 @@ public sealed class LocationService
         {
             var error = LocationRules.ValidatePoint(point, now);
             if (error is not null)
-                throw new LocationValidationException(AppText.Get("Error.LocationInvalidPoint", error));
+                throw new LocationValidationException(AppText.Get("Error.LocationInvalidPoint", null, error));
         }
 
         var setting = await EnsureSettingAsync(device, ct);

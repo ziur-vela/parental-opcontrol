@@ -142,7 +142,7 @@ public sealed class RuleService
 
         var exists = await _db.BrowserPageRules.AnyAsync(r => r.FamilyId == familyId && r.ChildId == childId
             && r.Host == host && r.Path == path, ct);
-        if (exists) throw new InvalidOperationException(AppText.Get("Error.BrowserRuleExists", host + (path ?? "")));
+        if (exists) throw new InvalidOperationException(AppText.Get("Error.BrowserRuleExists", null, host + (path ?? "")));
 
         var rule = new BrowserPageRule
         {

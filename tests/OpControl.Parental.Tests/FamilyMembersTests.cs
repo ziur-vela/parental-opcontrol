@@ -27,7 +27,8 @@ public sealed class FamilyMembersTests
         Assert.Equal("Leo", child.Name);
         Assert.False((await db.LockStates.SingleAsync(x => x.ChildId == child.Id)).ManualLock);
         Assert.Equal(1, await db.ScreenTimeLimits.CountAsync(x => x.ChildId == child.Id));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddChildAsync(family.Id, "leo", null));
+        var taken = await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddChildAsync(family.Id, "leo", null));
+        Assert.Contains("leo", taken.Message);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddChildAsync(family.Id, "  ", null));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddChildAsync(family.Id, "Ana", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3))));
         Assert.Equal(1, await db.Children.CountAsync());

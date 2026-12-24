@@ -29,7 +29,7 @@ public sealed record FamilyAccess(
     public void Require(ParentPermissions permission)
     {
         if (!Has(permission))
-            throw new PermissionDeniedException(AppText.Get("Error.NeedsPermission", PermissionLabel(permission)));
+            throw new PermissionDeniedException(AppText.Get("Error.NeedsPermission", null, PermissionLabel(permission)));
     }
 
     private static string PermissionLabel(ParentPermissions permission) => AppText.Get(permission switch
