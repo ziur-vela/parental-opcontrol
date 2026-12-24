@@ -816,7 +816,7 @@ public class LunaTests
             Path.Combine(root, "src", "OpControl.Parental.Server", "Components", "Pages", "LunaReview.razor")
         };
         foreach (var page in pages)
-            Assert.Contains("<LunaWelcome />", File.ReadAllText(page));
+            Assert.Contains("<LunaWelcome ", File.ReadAllText(page));
 
         var component = File.ReadAllText(Path.Combine(root, "src", "OpControl.Parental.Server",
             "Components", "Shared", "LunaWelcome.razor"));

@@ -139,7 +139,7 @@ public class LocalizationTests
             "Luna.Model.Name.Haiku55", "Luna.Model.Name.Gpt56Luna",
             "Luna.Model.Name.Gemini35FlashLite", "Luna.Model.Name.Sonnet55",
             "Luna.Setup.Check.Chat", "Luna.Setup.Check.Ok", "Luna.Alias",
-            "Luna.Welcome.How.Windows", "Device.Icon.Aria", "Devices.Cpu", "Devices.Ram",
+            "Luna.Welcome.How.Windows", "Luna.Welcome.How.Android", "Device.Icon.Aria", "Devices.Cpu", "Devices.Ram",
             "Websites.BrowserRules.HostPlaceholder", "Websites.BrowserRules.Browsers",
             "Layout.Beta", "AboutPage.BetaBadge", "Devices.Capacity",
             "Devices.UptimeDays", "Devices.UptimeHours", "Devices.UptimeMinutes",
