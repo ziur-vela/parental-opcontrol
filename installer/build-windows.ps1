@@ -17,8 +17,8 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 }
 
 $dotnet = Join-Path $DotnetRoot "dotnet.exe"
-if (-not (Test-Path $dotnet)) { throw "SDK not found at $dotnet. See README build-host setup." }
-if (-not (Test-Path $WixTool)) { throw "WiX not found at $WixTool. See README build-host setup." }
+if (-not (Test-Path $dotnet)) { throw "SDK not found at $dotnet. See BUILDING.md." }
+if (-not (Test-Path $WixTool)) { throw "WiX not found at $WixTool. See BUILDING.md." }
 
 $env:DOTNET_ROOT = $DotnetRoot
 $env:PATH = "$DotnetRoot;$env:PATH"
