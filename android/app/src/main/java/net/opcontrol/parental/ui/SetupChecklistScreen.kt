@@ -123,7 +123,7 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             onOpen = { DeviceSettings.openAccessibility(context) }
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !status.accessibility) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = NightSurfaceVariant,

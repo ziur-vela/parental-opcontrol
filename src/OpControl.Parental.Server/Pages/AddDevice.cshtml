@@ -8,6 +8,7 @@
 @{
     Layout = "_Layout";
     ViewData["Title"] = L["AddDevice.Title"];
+    static string Iso(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("o");
 }
 <div class="page-head">
     <div>
@@ -90,6 +91,17 @@
                         <button type="button" class="ghost-btn" onclick="ocpCopy('install-link')">@L["AddDevice.Copy"]</button>
                     </div>
                 </label>
+                @if (Model.Platform == DevicePlatform.Android)
+                {
+                    <p class="muted small">@L["AddDevice.PhoneSteps"]</p>
+                    <label class="field">
+                        <span>@L["AddDevice.ServerAddress"]</span>
+                        <div class="copy-row">
+                            <input readonly value="@Model.BaseUrl" id="install-server" />
+                            <button type="button" class="ghost-btn" onclick="ocpCopy('install-server')">@L["AddDevice.Copy"]</button>
+                        </div>
+                    </label>
+                }
                 <label class="field">
                     <span>@L["AddDevice.OneTimeCode"]</span>
                     <div class="copy-row">
@@ -100,12 +112,12 @@
                 <div class="qr-row">
                     <img src="/i/@Model.Created.Token/qr.png" alt="@L["AddDevice.QrAlt"]" width="180" height="180" />
                     <div>
-                        <p class="muted small">@L["AddDevice.ScanQr"]</p>
+                        <p class="muted small">@L[Model.Platform == DevicePlatform.Android ? "Install.ScanOnPhone" : "AddDevice.ScanQr"]</p>
                         <a class="btn btn-primary" href="/i/@Model.Created.Token" target="_blank" rel="noopener">@L["AddDevice.OpenLink"]</a>
                         <a class="ghost-btn" href="@mailto">@L["AddDevice.EmailIt"]</a>
                     </div>
                 </div>
-                <p class="muted small">@L["Install.Expires", Formats.CompactDateTime(Model.Created.ExpiresUtc.ToLocalTime())]</p>
+                <p class="muted small" data-utc-1="@Iso(Model.Created.ExpiresUtc)" data-template="@L["Install.Expires", "{0}"]">@L["Install.Expires", Formats.CompactDateTime(Model.Created.ExpiresUtc) + " UTC"]</p>
             </div>
         }
     </div>
@@ -130,7 +142,7 @@
                     <span class="status-dot @(state == L["Common.Connected"].Value ? "online" : "offline")"></span>
                     <div class="device-main">
                         <div class="device-name">@link.ChildName · @(link.FormFactor == DeviceFormFactor.Auto ? link.Platform.ToString() : L[DeviceFormView.LabelKey(link.FormFactor)].Value)</div>
-                        <div class="muted tiny">@L["AddDevice.CreatedExpires", Formats.CompactDateTime(link.CreatedUtc.ToLocalTime()), Formats.CompactDateTime(link.ExpiresUtc.ToLocalTime())]</div>
+                        <div class="muted tiny" data-utc-1="@Iso(link.CreatedUtc)" data-utc-2="@Iso(link.ExpiresUtc)" data-template="@L["AddDevice.CreatedExpires", "{0}", "{1}"]">@L["AddDevice.CreatedExpires", Formats.CompactDateTime(link.CreatedUtc) + " UTC", Formats.CompactDateTime(link.ExpiresUtc) + " UTC"]</div>
                         @if (link.DeviceName is not null)
                         {
                             <div class="muted tiny">@L["AddDevice.DeviceLabel", link.DeviceName]</div>
@@ -153,6 +165,17 @@
 </div>
 
 <script>
+    // Times in this computer's own time zone, not the server's.
+    document.querySelectorAll('[data-utc-1]').forEach(el => {
+        try {
+            const format = new Intl.DateTimeFormat(document.documentElement.lang || undefined,
+                { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+            const local = value => value ? format.format(new Date(value)) : '';
+            el.textContent = el.dataset.template
+                .replace('{0}', local(el.getAttribute('data-utc-1')))
+                .replace('{1}', local(el.getAttribute('data-utc-2')));
+        } catch { }
+    });
     function ocpCopy(id) {
         const input = document.getElementById(id);
         if (!input) return;

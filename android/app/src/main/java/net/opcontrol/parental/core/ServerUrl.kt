@@ -6,8 +6,12 @@ package net.opcontrol.parental.core
 import java.net.URI
 
 object ServerUrl {
+    /** The install page link from the dashboard, such as https://server/i/3BGD-D2GG. */
+    private val installLink = Regex("/i/[A-Za-z0-9-]+/?(?:[?#].*)?$")
+
     fun normalize(raw: String?): String? {
-        val trimmed = raw?.trim().orEmpty()
+        // Parents often paste the whole install link here, so the address is taken from it.
+        val trimmed = raw?.trim().orEmpty().replace(installLink, "")
         if (trimmed.isEmpty()) return null
         val uri = try {
             URI(trimmed)

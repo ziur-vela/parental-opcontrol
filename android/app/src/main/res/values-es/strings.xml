@@ -9,14 +9,14 @@
     <string name="notification_text">Este dispositivo está supervisado</string>
 
     <string name="enroll_title">Conecta este dispositivo</string>
-    <string name="enroll_subtitle">Escribe la dirección del servidor y el código de un solo uso que te dio tu papá o mamá.</string>
+    <string name="enroll_subtitle">Lo más fácil: regresa a la página de instalación en tu navegador y toca Conectar este teléfono. También puedes escribir la dirección del servidor y el código de un solo uso que te dio tu papá o mamá.</string>
     <string name="server_label">Dirección del servidor</string>
     <string name="code_label">Código de un solo uso</string>
     <string name="device_name_label">Nombre del dispositivo</string>
     <string name="connect_button">Conectar</string>
     <string name="enroll_connecting">Conectando…</string>
     <string name="enroll_error_fields">Escribe la dirección del servidor y el código.</string>
-    <string name="enroll_error_bad_server">Escribe una dirección de servidor válida que empiece con http:// o https://.</string>
+    <string name="enroll_error_bad_server">Esa no es la dirección del servidor. Escribe solo la primera parte, como https://parental.example.com.</string>
     <string name="enroll_error_invalid">Ese código no es válido o ya venció. Pide a tu papá o mamá un código nuevo.</string>
     <string name="enroll_error_unreachable">No pudimos comunicarnos con el servidor. Revisa la dirección y tu conexión a internet.</string>
     <string name="enroll_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
@@ -94,7 +94,7 @@
     <string name="lock_warning_minutes_one">Queda %1$d minuto de tiempo en pantalla hoy.</string>
     <string name="pin_delete">Borrar</string>
     <string name="pin_verify_short">OK</string>
-    <string name="setup_accessibility_body">Se necesita para la pantalla de bloqueo. Activa Parental OpControl y regresa aquí.</string>
+    <string name="setup_accessibility_body">Se necesita para la pantalla de bloqueo. Toca el botón, elige Bloqueo de Parental OpControl, actívalo y regresa aquí.</string>
     <string name="setup_accessibility_title">Servicio de accesibilidad</string>
     <string name="setup_battery_title">Batería</string>
     <string name="setup_continue">Continuar</string>
@@ -108,8 +108,8 @@
     <string name="setup_open_usage">Abrir ajustes de acceso a uso</string>
     <string name="setup_required_body">Falta: %1$s. La pantalla de bloqueo o el tiempo en pantalla pueden no funcionar hasta terminar la configuración.</string>
     <string name="setup_required_title">La configuración necesita atención</string>
-    <string name="setup_restricted_body">Si Android no te deja activar Accesibilidad, abre Info de la app, toca el menú de tres puntos y elige Permitir ajustes restringidos. Después regresa e inténtalo de nuevo.</string>
-    <string name="setup_restricted_title">Android 13 y versiones nuevas: ajustes restringidos</string>
+    <string name="setup_restricted_body">Es normal la primera vez. Android te pide permitirlo una vez a mano:\n\n1. Toca Cerrar en ese mensaje y regresa aquí.\n2. Toca Abrir info de la app, abajo.\n3. Toca los tres puntos de arriba a la derecha y elige Permitir ajustes restringidos.\n4. Regresa aquí y vuelve a abrir los ajustes de accesibilidad.\n\nLos tres puntos solo aparecen después de ver el mensaje una vez.</string>
+    <string name="setup_restricted_title">¿Android dice que se denegó el acceso a la app?</string>
     <string name="setup_subtitle">Estos pasos hacen que funcionen la pantalla de bloqueo, el tiempo en pantalla y el filtro de sitios web. Cada botón abre la pantalla exacta de ajustes.</string>
     <string name="setup_title">Terminar configuración</string>
     <string name="setup_usage_body">Cuenta el tiempo en pantalla por aplicación. Si está apagado, el tiempo se cuenta para todo el dispositivo.</string>

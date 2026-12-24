@@ -485,8 +485,12 @@ object AppRepository {
                 _connection.value = ConnectionUiState(state = ConnectionState.CONNECTING)
                 EnrollResult.Success
             } catch (ex: ApiException) {
-                if (ex.statusCode == 400) EnrollResult.Error(EnrollError.InvalidCode)
-                else EnrollResult.Error(EnrollError.Generic)
+                when (ex.statusCode) {
+                    400 -> EnrollResult.Error(EnrollError.InvalidCode)
+                    // The address answers, but it is not a Parental OpControl server.
+                    404, 405 -> EnrollResult.Error(EnrollError.BadServer)
+                    else -> EnrollResult.Error(EnrollError.Generic)
+                }
             } catch (_: IOException) {
                 EnrollResult.Error(EnrollError.Unreachable)
             } catch (_: Exception) {

@@ -9,14 +9,14 @@
     <string name="notification_text">This device is supervised</string>
 
     <string name="enroll_title">Connect this device</string>
-    <string name="enroll_subtitle">Enter the server address and the one-time code from your parent.</string>
+    <string name="enroll_subtitle">The easiest way: go back to the install page in your browser and tap Connect this phone. You can also enter the server address and the one-time code from your parent.</string>
     <string name="server_label">Server address</string>
     <string name="code_label">One-time code</string>
     <string name="device_name_label">Device name</string>
     <string name="connect_button">Connect</string>
     <string name="enroll_connecting">Connecting…</string>
     <string name="enroll_error_fields">Enter the server address and the code.</string>
-    <string name="enroll_error_bad_server">Enter a valid server address starting with http:// or https://.</string>
+    <string name="enroll_error_bad_server">That is not the server address. Enter only the first part, like https://parental.example.com.</string>
     <string name="enroll_error_invalid">That code is invalid or expired. Ask your parent for a new code.</string>
     <string name="enroll_error_unreachable">We could not reach the server. Check the address and your internet connection.</string>
     <string name="enroll_error_generic">Something went wrong. Please try again.</string>
@@ -94,7 +94,7 @@
     <string name="lock_warning_minutes_one">%1$d minute of screen time left today.</string>
     <string name="pin_delete">Delete</string>
     <string name="pin_verify_short">OK</string>
-    <string name="setup_accessibility_body">Required for the lock screen. Turn on Parental OpControl, then return here.</string>
+    <string name="setup_accessibility_body">Required for the lock screen. Tap the button, choose Parental OpControl lock, turn it on, then return here.</string>
     <string name="setup_accessibility_title">Accessibility service</string>
     <string name="setup_battery_title">Battery</string>
     <string name="setup_continue">Continue</string>
@@ -108,8 +108,8 @@
     <string name="setup_open_usage">Open usage access settings</string>
     <string name="setup_required_body">Missing: %1$s. The lock screen or screen time may not work until setup is complete.</string>
     <string name="setup_required_title">Setup needs attention</string>
-    <string name="setup_restricted_body">If Android will not let you turn on Accessibility, open App info, tap the three-dot menu and choose Allow restricted settings. Then return and try again.</string>
-    <string name="setup_restricted_title">Android 13 and newer: Restricted settings</string>
+    <string name="setup_restricted_body">This is normal the first time. Android asks you to allow it once by hand:\n\n1. Tap Close on that message and come back here.\n2. Tap Open App info below.\n3. Tap the three dots at the top right and choose Allow restricted settings.\n4. Come back here and tap Open accessibility settings again.\n\nThe three dots only appear after you have seen the message once.</string>
+    <string name="setup_restricted_title">Does Android say \"App was denied access\"?</string>
     <string name="setup_subtitle">These steps make the lock screen, screen time and website filter work. Each button opens the exact settings screen.</string>
     <string name="setup_title">Finish setup</string>
     <string name="setup_usage_body">Counts screen time per app. If it is off, screen time is counted device-wide.</string>
