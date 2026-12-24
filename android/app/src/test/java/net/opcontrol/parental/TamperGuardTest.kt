@@ -103,4 +103,30 @@ class TamperGuardTest {
         )
         assertEquals(RemovalScreen.UNINSTALL, uninstall)
     }
+
+    @Test
+    fun the_app_info_page_with_its_uninstall_button_stays_open_only_during_setup() {
+        val page = TamperGuard.detect(
+            "com.android.settings",
+            "com.android.settings.spa.SpaActivity",
+            listOf("App info", "Parental OpControl", "Open", "Uninstall", "Force stop", "Permissions", "Location"),
+            ourPackage,
+            labels
+        )
+        assertEquals(RemovalScreen.UNINSTALL, page)
+        assertEquals(RemovalScreen.NONE, TamperGuard.effective(page, "com.android.settings", false))
+        assertEquals(RemovalScreen.UNINSTALL, TamperGuard.effective(page, "com.android.settings", true))
+        assertEquals(
+            RemovalScreen.NONE,
+            TamperGuard.effective(RemovalScreen.LOCATION_PERMISSION, "com.google.android.permissioncontroller", false)
+        )
+    }
+
+    @Test
+    fun the_real_uninstall_dialog_is_guarded_even_during_setup() {
+        assertEquals(
+            RemovalScreen.UNINSTALL,
+            TamperGuard.effective(RemovalScreen.UNINSTALL, "com.google.android.packageinstaller", false)
+        )
+    }
 }

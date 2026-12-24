@@ -75,9 +75,15 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { }
+    var backgroundAskedAt by remember { mutableStateOf(0L) }
     val backgroundLocationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        // Android answers at once, without showing anything, when it will not ask again.
+        if (!granted && System.currentTimeMillis() - backgroundAskedAt < 700) {
+            DeviceSettings.openAppLocationSettings(context)
+        }
+    }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -283,9 +289,9 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             done = status.locationBackground,
             buttonText = context.getString(R.string.setup_open_location_background),
             onOpen = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    DeviceSettings.openAppLocationSettings(context)
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && status.locationForeground) {
+                    // On Android 11 and newer this opens the location choice of this app directly.
+                    backgroundAskedAt = System.currentTimeMillis()
                     backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 } else {
                     DeviceSettings.openAppLocationSettings(context)

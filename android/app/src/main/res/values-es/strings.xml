@@ -473,13 +473,13 @@
     <string name="ring_stop">Detener</string>
     <string name="ring_title">Tus papás están haciendo sonar este teléfono</string>
     <string name="setup_location_approximate_note">La ubicación es solo aproximada. Abre el permiso y elige Precisa.</string>
-    <string name="setup_location_background_body">Permite que tus papás vean el teléfono cuando la app está cerrada. En la siguiente pantalla abre Permisos &gt; Ubicación y elige Permitir todo el tiempo.</string>
+    <string name="setup_location_background_body">Permite que tus papás vean el teléfono cuando la app está cerrada. Primero haz el paso de Ubicación de arriba. Después toca el botón y elige Permitir todo el tiempo.</string>
     <string name="setup_location_background_title">Ubicación todo el tiempo</string>
     <string name="setup_location_body">Permite que tus papás vean dónde está este teléfono. Toca Permitir ubicación y elige Precisa.</string>
     <string name="setup_location_off_note">La ubicación está desactivada en este teléfono.</string>
     <string name="setup_location_title">Ubicación</string>
     <string name="setup_open_location">Permitir ubicación</string>
-    <string name="setup_open_location_background">Abrir permisos de la app</string>
+    <string name="setup_open_location_background">Permitir todo el tiempo</string>
     <string name="setup_open_location_settings">Activar ubicación</string>
     <string name="tamper_location_body">La ubicación de este teléfono la controlan tus papás.</string>
     <string name="tamper_location_title">Pide a un papá o mamá que cambie la Ubicación</string>

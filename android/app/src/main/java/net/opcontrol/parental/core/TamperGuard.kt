@@ -97,6 +97,17 @@ object TamperGuard {
         return RemovalScreen.NONE
     }
 
+    /**
+     * While a parent is still working through the first setup, the settings pages of this app stay open.
+     * App info has an Uninstall button on it, so it looks like a removal attempt. The real uninstall
+     * dialog belongs to the package installer and is guarded from the start.
+     */
+    fun effective(detected: RemovalScreen, packageName: String?, setupCompleted: Boolean): RemovalScreen {
+        if (setupCompleted) return detected
+        val installer = packageName?.trim()?.lowercase(Locale.ROOT)?.endsWith("packageinstaller") == true
+        return if (detected == RemovalScreen.UNINSTALL && installer) detected else RemovalScreen.NONE
+    }
+
     private fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT)
             .replace('á', 'a')

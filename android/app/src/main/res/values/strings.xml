@@ -473,13 +473,13 @@
     <string name="ring_stop">Stop</string>
     <string name="ring_title">Your parents are ringing this phone</string>
     <string name="setup_location_approximate_note">Location is approximate only. Open the permission and choose Precise.</string>
-    <string name="setup_location_background_body">Lets your parents see the phone when the app is closed. On the next screen open Permissions &gt; Location and choose Allow all the time.</string>
+    <string name="setup_location_background_body">Lets your parents see the phone when the app is closed. Do the Location step above first. Then tap the button and choose Allow all the time.</string>
     <string name="setup_location_background_title">Location all the time</string>
     <string name="setup_location_body">Lets your parents see where this phone is. Tap Allow location and choose Precise.</string>
     <string name="setup_location_off_note">Location is turned off on this phone.</string>
     <string name="setup_location_title">Location</string>
     <string name="setup_open_location">Allow location</string>
-    <string name="setup_open_location_background">Open app permissions</string>
+    <string name="setup_open_location_background">Allow all the time</string>
     <string name="setup_open_location_settings">Turn on location</string>
     <string name="tamper_location_body">Location on this phone is controlled by your parents.</string>
     <string name="tamper_location_title">Ask a parent to change Location</string>

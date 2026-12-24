@@ -381,13 +381,7 @@ class LockAccessibilityService : AccessibilityService() {
         }
         updateAllowedScreen = false
         val detected = TamperGuard.detect(pkg, className, texts, packageName, labels)
-        val screen = if ((detected == RemovalScreen.APP_INFO || detected == RemovalScreen.LOCATION_PERMISSION) &&
-            !AppRepository.setupCompleted()
-        ) {
-            RemovalScreen.NONE
-        } else {
-            detected
-        }
+        val screen = TamperGuard.effective(detected, pkg, AppRepository.setupCompleted())
         tamperScreen = screen
         if (screen == RemovalScreen.NONE) {
             lastTamperReportKey = null
