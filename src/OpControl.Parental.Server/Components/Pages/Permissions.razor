@@ -132,7 +132,7 @@ else
                                     @if (_openSiteMenu == row.Domain)
                                     {
                                         <div class="perm-menu" role="menu">
-                                            <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => BlockSiteMenuAsync(row)">@L["Permissions.BlockAlways"]</button>
+                                            <button type="button" class="perm-menu-item block" role="menuitem" disabled="@_busy" @onclick="() => BlockSiteMenuAsync(row)">@L["Permissions.BlockAlways"]</button>
                                             <div class="perm-menu-note">@L["Permissions.BlockOnSchedule"]</div>
                                             @if (_schedules.Count == 0)
                                             {
@@ -238,7 +238,7 @@ else
                                             <button type="button" class="key-btn small" disabled="@_busy" @onclick="() => SetAppLimitAsync(app)">@L["Permissions.Apply"]</button>
                                         </div>
                                         <div class="perm-menu-sep"></div>
-                                        <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => BlockAppAsync(app)">@L["Common.Block"]</button>
+                                        <button type="button" class="perm-menu-item block" role="menuitem" disabled="@_busy" @onclick="() => BlockAppAsync(app)">@L["Permissions.BlockAlways"]</button>
                                         <div class="perm-menu-note">@L["Permissions.BlockOnSchedule"]</div>
                                         @if (_schedules.Count == 0)
                                         {

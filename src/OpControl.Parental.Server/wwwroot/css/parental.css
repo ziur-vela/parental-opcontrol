@@ -2358,3 +2358,10 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .tab-head-right .seg-group { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; border: 0; border-radius: 0; background: transparent; }
     .tab-head-right .seg-group .seg-btn { border: 2px solid var(--btn-edge); border-bottom-width: 4px; border-radius: 10px; }
 }
+/* Choices inside "Change" look like the buttons they are */
+.perm-menu .perm-menu-item { width: fit-content; min-width: 150px; max-width: 100%; justify-content: center; min-height: 40px; background: var(--btn); border: 2px solid var(--btn-edge); border-bottom-width: 4px; border-radius: 10px; }
+.perm-menu .perm-menu-item:hover { background: var(--btn-hover); }
+.perm-menu .perm-menu-item.block { background: var(--red); color: #1b1b1b; }
+.t-light .perm-menu .perm-menu-item.block { color: #fff; }
+.perm-menu .perm-menu-item.danger { background: transparent; border-color: var(--red); }
+.perm-menu .perm-menu-item:disabled { opacity: .45; cursor: not-allowed; }
