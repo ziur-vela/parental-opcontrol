@@ -83,7 +83,7 @@
   <data name="AddDevice.StateExpired" xml:space="preserve"><value>Vencido</value></data>
   <data name="AddDevice.StateRevoked" xml:space="preserve"><value>Revocado</value></data>
   <data name="AddDevice.StateWaiting" xml:space="preserve"><value>En espera</value></data>
-  <data name="AddDevice.Subtitle" xml:space="preserve"><value>Crea un enlace de instalación de un solo uso y ábrelo en la computadora de tus hijos con una cuenta de administrador. Los enlaces y códigos vencen y se usan una sola vez.</value></data>
+  <data name="AddDevice.Subtitle" xml:space="preserve"><value>Crea un enlace de instalación de un solo uso y ábrelo en el dispositivo de tu hijo o hija. En una computadora, inicia sesión primero como administrador. Los enlaces y códigos caducan y solo se usan una vez.</value></data>
   <data name="AddDevice.Title" xml:space="preserve"><value>Agregar dispositivo</value></data>
   <data name="AddDevice.WaitingDevice" xml:space="preserve"><value>Esperando al dispositivo…</value></data>
   <data name="AddDevice.WindowsPc" xml:space="preserve"><value>PC con Windows</value></data>

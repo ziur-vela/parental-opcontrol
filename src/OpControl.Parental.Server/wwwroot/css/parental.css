@@ -2272,7 +2272,7 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .phone-ico, .fm-tab-name { display: none; }
 .fm-tab-ico { display: block; flex: none; width: 19px; height: 19px; }
 .fm-tab { padding-left: 13px; padding-right: 13px; }
-@media (max-width: 1340px) {
+@media (max-width: 1270px) {
     .fm-tabs { flex-wrap: nowrap; overflow: visible; gap: 3px; }
     .fm-tab, .fm-tab.active { position: relative; flex: 1 1 0; min-width: 0; justify-content: center; padding: 9px 2px 7px; min-height: 46px; }
     .fm-tab.active { flex: 0 0 auto; padding: 9px 16px 7px; font-size: 16px; }
@@ -2331,3 +2331,7 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .kind-option:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
 .dv-type { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
 .dv-type select { min-height: 40px; max-width: 100%; }
+
+/* Four devices fit on one row; the explanation stays at the top */
+.home-device-strip { align-items: flex-start; }
+@media (min-width: 621px) { .home-devices .home-device { flex: 1 1 170px; width: auto; max-width: 216px; } }
