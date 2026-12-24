@@ -2339,6 +2339,8 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>Si el dispositivo todavía funciona, desinstala también Parental OpControl; mientras tanto conserva las últimas reglas que recibió. Para usarlo de nuevo, agrégalo como dispositivo nuevo.</value></data>
   <data name="Devices.Removed" xml:space="preserve"><value>Se quitó {0}.</value></data>
   <data name="Activity.Option.DeviceRemoved" xml:space="preserve"><value>Dispositivo quitado</value></data>
-  <data name="AddDevice.PhoneSteps" xml:space="preserve"><value>En el teléfono: escanea el código QR, instala la aplicación, regresa a esa página y toca Conectar este teléfono. Solo necesitas la dirección y el código de abajo si ese botón no funciona.</value></data>
   <data name="AddDevice.ServerAddress" xml:space="preserve"><value>Dirección del servidor</value></data>
+  <data name="AddDevice.PhoneStep1" xml:space="preserve"><value>Escanea este código con el teléfono o la tableta del menor.</value></data>
+  <data name="AddDevice.PhoneStep2" xml:space="preserve"><value>Descarga ahí la aplicación e instálala.</value></data>
+  <data name="AddDevice.PhoneStep3" xml:space="preserve"><value>Regresa a esa página y toca Conectar este teléfono.</value></data>
 </root>

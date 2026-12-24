@@ -2339,6 +2339,8 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>If the device still works, uninstall Parental OpControl on it too; until then it keeps the last rules it received. To use it again later, add it as a new device.</value></data>
   <data name="Devices.Removed" xml:space="preserve"><value>{0} was removed.</value></data>
   <data name="Activity.Option.DeviceRemoved" xml:space="preserve"><value>Device removed</value></data>
-  <data name="AddDevice.PhoneSteps" xml:space="preserve"><value>On the phone: scan the QR code, install the app, then go back to that page and tap Connect this phone. You only need the address and code below if that button does not work.</value></data>
   <data name="AddDevice.ServerAddress" xml:space="preserve"><value>Server address</value></data>
+  <data name="AddDevice.PhoneStep1" xml:space="preserve"><value>Scan this code with the child's phone or tablet.</value></data>
+  <data name="AddDevice.PhoneStep2" xml:space="preserve"><value>Download the app there and install it.</value></data>
+  <data name="AddDevice.PhoneStep3" xml:space="preserve"><value>Go back to that page and tap Connect this phone.</value></data>
 </root>

@@ -84,16 +84,23 @@
                 <div class="install-link-status" id="install-status">
                     <span class="status-dot offline"></span> @L["AddDevice.WaitingDevice"]
                 </div>
-                <label class="field">
-                    <span>@L["AddDevice.Link"]</span>
-                    <div class="copy-row">
-                        <input readonly value="@Model.Created.Link" id="install-link" />
-                        <button type="button" class="ghost-btn" onclick="ocpCopy('install-link')">@L["AddDevice.Copy"]</button>
-                    </div>
-                </label>
                 @if (Model.Platform == DevicePlatform.Android)
                 {
-                    <p class="muted small">@L["AddDevice.PhoneSteps"]</p>
+                <div class="qr-row">
+                    <img src="/i/@Model.Created.Token/qr.png" alt="@L["AddDevice.QrAlt"]" width="180" height="180" />
+                    <div>
+                        <ol class="phone-steps">
+                            <li>@L["AddDevice.PhoneStep1"]</li>
+                            <li>@L["AddDevice.PhoneStep2"]</li>
+                            <li>@L["AddDevice.PhoneStep3"]</li>
+                        </ol>
+                        <a class="btn btn-primary" href="/i/@Model.Created.Token" target="_blank" rel="noopener">@L["AddDevice.OpenLink"]</a>
+                        <a class="ghost-btn" href="@mailto">@L["AddDevice.EmailIt"]</a>
+                    </div>
+                </div>
+                <details class="install-fallback">
+                    <summary>@L["Install.AndroidManual"]</summary>
+                    <p class="muted small">@L["Install.AndroidManualBody"]</p>
                     <label class="field">
                         <span>@L["AddDevice.ServerAddress"]</span>
                         <div class="copy-row">
@@ -101,7 +108,31 @@
                             <button type="button" class="ghost-btn" onclick="ocpCopy('install-server')">@L["AddDevice.Copy"]</button>
                         </div>
                     </label>
+                <label class="field">
+                    <span>@L["AddDevice.OneTimeCode"]</span>
+                    <div class="copy-row">
+                        <input readonly value="@Model.Created.Code" id="install-code" class="enroll-code-input" />
+                        <button type="button" class="ghost-btn" onclick="ocpCopy('install-code')">@L["AddDevice.Copy"]</button>
+                    </div>
+                </label>
+                <label class="field">
+                    <span>@L["AddDevice.Link"]</span>
+                    <div class="copy-row">
+                        <input readonly value="@Model.Created.Link" id="install-link" />
+                        <button type="button" class="ghost-btn" onclick="ocpCopy('install-link')">@L["AddDevice.Copy"]</button>
+                    </div>
+                </label>
+                </details>
                 }
+                else
+                {
+                <label class="field">
+                    <span>@L["AddDevice.Link"]</span>
+                    <div class="copy-row">
+                        <input readonly value="@Model.Created.Link" id="install-link" />
+                        <button type="button" class="ghost-btn" onclick="ocpCopy('install-link')">@L["AddDevice.Copy"]</button>
+                    </div>
+                </label>
                 <label class="field">
                     <span>@L["AddDevice.OneTimeCode"]</span>
                     <div class="copy-row">
@@ -112,11 +143,12 @@
                 <div class="qr-row">
                     <img src="/i/@Model.Created.Token/qr.png" alt="@L["AddDevice.QrAlt"]" width="180" height="180" />
                     <div>
-                        <p class="muted small">@L[Model.Platform == DevicePlatform.Android ? "Install.ScanOnPhone" : "AddDevice.ScanQr"]</p>
+                        <p class="muted small">@L["AddDevice.ScanQr"]</p>
                         <a class="btn btn-primary" href="/i/@Model.Created.Token" target="_blank" rel="noopener">@L["AddDevice.OpenLink"]</a>
                         <a class="ghost-btn" href="@mailto">@L["AddDevice.EmailIt"]</a>
                     </div>
                 </div>
+                }
                 <p class="muted small" data-utc-1="@Iso(Model.Created.ExpiresUtc)" data-template="@L["Install.Expires", "{0}"]">@L["Install.Expires", Formats.CompactDateTime(Model.Created.ExpiresUtc) + " UTC"]</p>
             </div>
         }
