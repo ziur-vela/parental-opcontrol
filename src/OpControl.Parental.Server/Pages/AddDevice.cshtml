@@ -3,6 +3,8 @@
 
 @page "/add-device"
 @model AddDeviceModel
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Services
 @{
     Layout = "_Layout";
     ViewData["Title"] = L["AddDevice.Title"];
@@ -39,14 +41,30 @@
                         }
                     </select>
                 </label>
-                <label class="field">
-                    <span>@L["AddDevice.DeviceType"]</span>
-                    <select asp-for="Platform">
-                        <option value="Windows">@L["AddDevice.WindowsPc"]</option>
-                        <option value="Android">@L["AddDevice.AndroidSoon"]</option>
-                        <option value="Linux" disabled>@L["AddDevice.LinuxSoon"]</option>
-                    </select>
-                </label>
+                <fieldset class="kind-picker">
+                    <legend>@L["AddDevice.DeviceType"]</legend>
+                    @foreach (var group in new[]
+                    {
+                        (Title: L["AddDevice.WindowsPc"].Value, Forms: new[] { DeviceFormFactor.Desktop, DeviceFormFactor.Laptop }),
+                        (Title: L["AddDevice.AndroidSoon"].Value, Forms: new[] { DeviceFormFactor.Phone, DeviceFormFactor.Tablet })
+                    })
+                    {
+                        <div class="kind-group">
+                            <span class="kind-group-title">@group.Title</span>
+                            <div class="kind-options">
+                                @foreach (var form in group.Forms)
+                                {
+                                    <label class="kind-option">
+                                        <input type="radio" name="FormFactor" value="@form" checked="@(Model.FormFactor == form)" />
+                                        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="@DeviceFormView.IconPath(form)" /></svg>
+                                        <span>@L[DeviceFormView.LabelKey(form)]</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+                    }
+                    <span class="muted tiny">@L["AddDevice.LinuxSoon"]</span>
+                </fieldset>
                 <button type="submit" class="btn btn-primary">@L["AddDevice.CreateButton"]</button>
             </form>
         }
@@ -111,7 +129,7 @@
                 <div class="device-row">
                     <span class="status-dot @(state == L["Common.Connected"].Value ? "online" : "offline")"></span>
                     <div class="device-main">
-                        <div class="device-name">@link.ChildName · @link.Platform</div>
+                        <div class="device-name">@link.ChildName · @(link.FormFactor == DeviceFormFactor.Auto ? link.Platform.ToString() : L[DeviceFormView.LabelKey(link.FormFactor)].Value)</div>
                         <div class="muted tiny">@L["AddDevice.CreatedExpires", Formats.CompactDateTime(link.CreatedUtc.ToLocalTime()), Formats.CompactDateTime(link.ExpiresUtc.ToLocalTime())]</div>
                         @if (link.DeviceName is not null)
                         {

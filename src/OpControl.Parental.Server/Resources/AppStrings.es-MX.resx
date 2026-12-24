@@ -71,7 +71,7 @@
   <data name="AddDevice.Eyebrow" xml:space="preserve"><value>Registro</value></data>
   <data name="AddDevice.InstallLink" xml:space="preserve"><value>Enlace de instalación</value></data>
   <data name="AddDevice.Link" xml:space="preserve"><value>Enlace</value></data>
-  <data name="AddDevice.LinuxSoon" xml:space="preserve"><value>Linux — próximamente</value></data>
+  <data name="AddDevice.LinuxSoon" xml:space="preserve"><value>Linux: próximamente</value></data>
   <data name="AddDevice.MailSubject" xml:space="preserve"><value>Instalar Parental OpControl</value></data>
   <data name="AddDevice.NoLinks" xml:space="preserve"><value>Aún no hay enlaces de instalación.</value></data>
   <data name="AddDevice.OneTimeCode" xml:space="preserve"><value>Código de un solo uso</value></data>
@@ -1557,6 +1557,9 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Websites.SubdomainMany" xml:space="preserve"><value>{0} subdominios</value></data>
   <data name="Websites.HideSubdomains" xml:space="preserve"><value>Ocultar subdominios</value></data>
   <data name="Devices.NotifyOffline" xml:space="preserve"><value>Avisarme cuando este dispositivo se desconecte</value></data>
+  <data name="Device.Form.Auto" xml:space="preserve"><value>Automático ({0})</value></data>
+  <data name="Device.Icon.Desktop" xml:space="preserve"><value>PC de escritorio</value></data>
+  <data name="Device.Icon.Tablet" xml:space="preserve"><value>Tableta</value></data>
   <data name="Device.Icon.Laptop" xml:space="preserve"><value>Portátil</value></data>
   <data name="Device.Icon.Phone" xml:space="preserve"><value>Teléfono</value></data>
   <data name="Device.Icon.Aria" xml:space="preserve"><value>{0}, {1}</value></data>

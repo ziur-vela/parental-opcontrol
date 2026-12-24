@@ -894,6 +894,9 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Property<DateTime?>("CredentialIssuedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("DetectedFormFactor")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("DeviceLockActive")
                         .HasColumnType("boolean");
 
@@ -923,6 +926,9 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<int>("FormFactor")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("HasCameraLightOrShutter")
                         .HasColumnType("boolean");
@@ -1532,6 +1538,9 @@ namespace OpControl.Parental.Server.Data.Migrations
 
                     b.Property<Guid>("FamilyId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("FormFactor")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Platform")
                         .IsRequired()

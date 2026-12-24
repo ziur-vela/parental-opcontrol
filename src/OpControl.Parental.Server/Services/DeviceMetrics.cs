@@ -53,6 +53,8 @@ public sealed class DeviceMetricsService
             device.AdBlocksCount = Math.Clamp(adBlocks, 0, 1_000_000);
             device.AdBlocksDate = adDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         }
+        var detectedForm = DeviceForm.Parse(metrics.FormFactor);
+        if (detectedForm != DeviceFormFactor.Auto) device.DetectedFormFactor = detectedForm;
         device.MetricsUpdatedUtc = now;
 
         var active = await _db.DeviceWarnings

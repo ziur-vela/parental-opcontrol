@@ -54,7 +54,8 @@ object MetricsReporter {
             thermalStatus = thermalStatus(app),
             gpuPercent = TemperatureReader.gpuPercent(),
             adBlocksToday = adBlocksSnapshot.second,
-            adBlocksDate = adBlocksSnapshot.first
+            adBlocksDate = adBlocksSnapshot.first,
+            formFactor = MetricsPolicy.formFactor(app.resources.configuration.smallestScreenWidthDp)
         )
     }
 

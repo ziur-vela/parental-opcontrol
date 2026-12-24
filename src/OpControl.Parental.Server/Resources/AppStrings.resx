@@ -71,7 +71,7 @@
   <data name="AddDevice.Eyebrow" xml:space="preserve"><value>Enrollment</value></data>
   <data name="AddDevice.InstallLink" xml:space="preserve"><value>Install link</value></data>
   <data name="AddDevice.Link" xml:space="preserve"><value>Link</value></data>
-  <data name="AddDevice.LinuxSoon" xml:space="preserve"><value>Linux — coming soon</value></data>
+  <data name="AddDevice.LinuxSoon" xml:space="preserve"><value>Linux: coming soon</value></data>
   <data name="AddDevice.MailSubject" xml:space="preserve"><value>Install Parental OpControl</value></data>
   <data name="AddDevice.NoLinks" xml:space="preserve"><value>No install links yet.</value></data>
   <data name="AddDevice.OneTimeCode" xml:space="preserve"><value>One-time code</value></data>
@@ -1557,6 +1557,9 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Websites.SubdomainMany" xml:space="preserve"><value>{0} subdomains</value></data>
   <data name="Websites.HideSubdomains" xml:space="preserve"><value>Hide subdomains</value></data>
   <data name="Devices.NotifyOffline" xml:space="preserve"><value>Notify me when this device goes offline</value></data>
+  <data name="Device.Form.Auto" xml:space="preserve"><value>Automatic ({0})</value></data>
+  <data name="Device.Icon.Desktop" xml:space="preserve"><value>Desktop PC</value></data>
+  <data name="Device.Icon.Tablet" xml:space="preserve"><value>Tablet</value></data>
   <data name="Device.Icon.Laptop" xml:space="preserve"><value>Laptop</value></data>
   <data name="Device.Icon.Phone" xml:space="preserve"><value>Phone</value></data>
   <data name="Device.Icon.Aria" xml:space="preserve"><value>{0}, {1}</value></data>

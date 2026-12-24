@@ -33,6 +33,9 @@
     --red: #ff8c75;
     --green: #8fd19e;
     --key: #26352f;
+    --btn: #3b574a;
+    --btn-hover: #476858;
+    --btn-edge: #0c1310;
     --edge: #0c1310;
     --desk: #2b3a33;
     --chair: #3a4b43;
@@ -80,6 +83,9 @@
     --red: #b8392a;
     --green: #2f7d4f;
     --key: #fffdf7;
+    --btn: #d6e5d2;
+    --btn-hover: #c8dcc3;
+    --btn-edge: #86a183;
     --edge: #b3a98f;
     --desk: #e7dcc3;
     --chair: #cfc4aa;
@@ -2197,8 +2203,6 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .home-devices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; flex-basis: 100%; }
     .home-devices > * { min-width: 0; width: 100%; }
     .home-device { width: 100%; }
-    .home-device.laptop .home-device-screen { width: 100%; height: 78px; }
-    .home-device.phone .home-device-screen { width: 50px; height: 86px; }
     .home-device-label { padding: 6px; gap: 6px; }
     .home-device-intro { width: 100%; }
     .home-action-row { gap: 14px; }
@@ -2265,12 +2269,14 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .luna-what-link:hover { color: var(--ink); }
 
 /* Small windows and phones: tabs and header buttons become icons, everything fits without scrolling */
-.fm-tab-ico, .phone-ico, .fm-tab-name { display: none; }
-@media (max-width: 1080px) {
+.phone-ico, .fm-tab-name { display: none; }
+.fm-tab-ico { display: block; flex: none; width: 19px; height: 19px; }
+.fm-tab { padding-left: 13px; padding-right: 13px; }
+@media (max-width: 1340px) {
     .fm-tabs { flex-wrap: nowrap; overflow: visible; gap: 3px; }
     .fm-tab, .fm-tab.active { position: relative; flex: 1 1 0; min-width: 0; justify-content: center; padding: 9px 2px 7px; min-height: 46px; }
     .fm-tab.active { flex: 0 0 auto; padding: 9px 16px 7px; font-size: 16px; }
-    .fm-tab-ico { display: block; flex: none; }
+    .fm-tab-ico { width: 22px; height: 22px; }
     .fm-tab:not(.active) .fm-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .fm-tab .nav-count { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
 }
@@ -2287,3 +2293,41 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .content > .fm-tab-name { display: block; order: -3; font-family: var(--display); font-size: 24px; font-weight: 800; line-height: 1.1; }
     .content:has(> .page-head) .fm-tab-name { display: none; }
 }
+
+/* Buttons have their own tone, clearly apart from the sheet behind them */
+.btn:not(.btn-primary):not(.btn-danger), .ghost-btn, .icon-btn, .chip:not(.active), .lv-btn, .qc-open-btn, .key-btn:not(.primary):not(.danger), .lang-switch, .dv-pair,
+.loc-summary .btn:not(.btn-primary):not(.btn-danger) { background: var(--btn); border-color: var(--btn-edge); }
+.btn:not(.btn-primary):not(.btn-danger):hover, .ghost-btn:hover, .icon-btn:hover, .chip:not(.active):hover, .qc-open-btn:hover, .key-btn:not(.primary):not(.danger):hover { background: var(--btn-hover); border-color: var(--btn-edge); }
+.seg-btn:not(.active) { background: var(--btn); }
+.seg-group { border-color: var(--btn-edge); }
+
+/* Home: one drawing per device type, always in its real proportions */
+.home-device .home-device-screen { flex: none; max-width: 100%; }
+.home-device.desktop .home-device-screen { width: 172px; height: 102px; }
+.home-device.desktop .home-device-stand { width: 30px; height: 12px; position: relative; }
+.home-device.desktop .home-device-stand::after { content: ""; position: absolute; left: -20px; right: -20px; bottom: 0; height: 4px; border-radius: 3px; background: var(--frame); }
+.home-device.laptop .home-device-screen { width: 156px; height: 102px; border-bottom-width: 3px; border-radius: 8px 8px 0 0; }
+.home-device.laptop .home-device-stand { width: 192px; max-width: 100%; height: 10px; border-radius: 2px 2px 10px 10px; }
+.home-device.tablet .home-device-screen { width: 92px; height: 114px; border-width: 7px; border-radius: 12px; }
+.home-device.phone .home-device-screen { width: 62px; height: 114px; border-radius: 12px; }
+.home-device.tablet .home-device-stand, .home-device.phone .home-device-stand { display: none; }
+@media (max-width: 620px) {
+    .home-device.desktop .home-device-screen { width: 128px; height: 76px; }
+    .home-device.laptop .home-device-screen { width: 116px; height: 76px; }
+    .home-device.laptop .home-device-stand { width: 142px; height: 8px; }
+    .home-device.tablet .home-device-screen { width: 70px; height: 86px; border-width: 5px; }
+    .home-device.phone .home-device-screen { width: 48px; height: 88px; }
+}
+
+/* Choosing the device type */
+.kind-picker { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.kind-picker legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.kind-group { display: flex; flex-direction: column; gap: 6px; }
+.kind-group-title { font-size: 12.5px; color: var(--muted); }
+.kind-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kind-option { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; min-height: 92px; border: 2px solid var(--btn-edge); border-bottom-width: 5px; border-radius: 12px; background: var(--btn); color: var(--ink); font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.kind-option input { position: absolute; opacity: 0; width: 100%; height: 100%; inset: 0; margin: 0; cursor: pointer; }
+.kind-option:has(input:checked) { background: var(--accent); color: var(--on-accent); }
+.kind-option:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.dv-type { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.dv-type select { min-height: 40px; max-width: 100%; }

@@ -158,7 +158,7 @@ else
                         @foreach (var device in _devices)
                         {
                             var selected = !_targetAll && device.Id == _selectedDeviceId;
-                            <button type="button" class="home-device @(device.IsPhone ? "phone" : "laptop")" @key="DeviceKey(device.Id)"
+                            <button type="button" class="home-device @DeviceFormView.CssClass(device.Form)" @key="DeviceKey(device.Id)"
                                     aria-pressed="@(selected ? "true" : "false")" @onclick="() => SelectDevice(device.Id)">
                                 <div class="home-device-screen" aria-hidden="true">
                                     <div class="home-device-screen-inner" style="@BackgroundStyle(DeviceScreenColor(device))">@DeviceScreenText(device)</div>
@@ -472,7 +472,8 @@ else
         DateTime? MetricsUpdatedUtc,
         string? UpdateStatus,
         string? UpdateTargetVersion,
-        string? UpdateDetail)
+        string? UpdateDetail,
+        DeviceFormFactor Form)
     {
         public bool HasMetrics => MetricsUpdatedUtc is not null;
         public bool IsPhone => Platform == DevicePlatform.Android;
@@ -901,7 +902,8 @@ else
                     d.MetricsBatteryPercent, d.MetricsBatteryState, cpu, ram, diskUsed,
                     d.MetricsTemperatureCelsius, d.MetricsTemperatureSource, d.MetricsThermalStatus,
                     d.MetricsConnectionType, d.MetricsUpdatedUtc,
-                    d.UpdateStatus, d.UpdateTargetVersion, updateDetails.GetValueOrDefault(d.Id));
+                    d.UpdateStatus, d.UpdateTargetVersion, updateDetails.GetValueOrDefault(d.Id),
+                    DeviceFormView.Of(d));
             }).ToList();
             _childHasAndroid = _devices.Any(d => d.IsPhone);
 

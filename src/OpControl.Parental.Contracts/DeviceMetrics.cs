@@ -42,7 +42,8 @@ public sealed record DeviceMetricsDto(
     int? ThermalStatus = null,
     int? GpuPercent = null,
     int? AdBlocksToday = null,
-    string? AdBlocksDate = null);
+    string? AdBlocksDate = null,
+    string? FormFactor = null);
 
 public enum DeviceWarningKind
 {

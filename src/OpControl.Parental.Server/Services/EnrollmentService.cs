@@ -101,6 +101,7 @@ public sealed class EnrollmentService
         {
             installLink.UsedUtc = now;
             installLink.UsedDeviceId = device.Id;
+            if (DeviceForm.Fits(device.Platform, installLink.FormFactor)) device.FormFactor = installLink.FormFactor;
             await _db.SaveChangesAsync(ct);
         }
 

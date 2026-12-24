@@ -84,7 +84,7 @@
         @foreach (var device in _devices)
         {
             <button type="button" class="lv-row @(ReferenceEquals(device, _selected) ? "on" : "")" @key="device.DeviceId" @onclick="() => _selected = device">
-                <DeviceIcon Platform="@device.Platform" Online="@device.Online" />
+                <DeviceIcon Form="@device.Form" Online="@device.Online" />
                 <span class="lv-name"><span>@device.Name</span><span class="muted tiny">@DevicePresentation.OsLabel(device.Platform) · @device.ChildName</span></span>
                 <span class="lv-pill @(device.Online ? "" : "bad")">@(device.Online ? L["Common.Online"] : L["Common.Offline"])</span>
             </button>
@@ -124,7 +124,7 @@
 }
 
 @code {
-    private sealed record DeviceRow(Guid DeviceId, string Name, string ChildName, DevicePlatform Platform, bool Online);
+    private sealed record DeviceRow(Guid DeviceId, string Name, string ChildName, DevicePlatform Platform, bool Online, DeviceFormFactor Form);
     private sealed record ConsentStatus(bool Accepted, int Version, string Text);
     [SupplyParameterFromQuery(Name = "device")]
     public Guid? DeviceQuery { get; set; }
@@ -152,9 +152,10 @@
         var rows = await db.Devices.AsNoTracking()
             .Where(d => d.FamilyId == familyId)
             .OrderBy(d => d.Name)
-            .Join(db.Children.AsNoTracking(), d => d.ChildId, c => c.Id, (d, c) => new { d.Id, d.Name, d.Platform, ChildName = c.Name })
+            .Join(db.Children.AsNoTracking(), d => d.ChildId, c => c.Id, (d, c) => new { d.Id, d.Name, d.Platform, d.FormFactor, d.DetectedFormFactor, d.MetricsBatteryState, ChildName = c.Name })
             .ToListAsync();
-        _devices = rows.Select(d => new DeviceRow(d.Id, DeviceDisplayName.Clean(d.Name), d.ChildName, d.Platform, Presence.IsOnline(d.Id))).ToList();
+        _devices = rows.Select(d => new DeviceRow(d.Id, DeviceDisplayName.Clean(d.Name), d.ChildName, d.Platform, Presence.IsOnline(d.Id),
+            DeviceForm.Resolve(d.Platform, d.FormFactor, d.DetectedFormFactor, d.MetricsBatteryState))).ToList();
         _selected = _devices.FirstOrDefault(d => d.DeviceId == DeviceQuery)
             ?? _devices.FirstOrDefault(d => d.DeviceId == _selected?.DeviceId)
             ?? _devices.FirstOrDefault(d => d.Online)

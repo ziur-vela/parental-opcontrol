@@ -54,6 +54,10 @@ public class Device
     public Guid ChildId { get; set; }
     public string Name { get; set; } = "";
     public DevicePlatform Platform { get; set; } = DevicePlatform.Windows;
+    /// <summary>The parent's choice; Auto until someone picks one.</summary>
+    public DeviceFormFactor FormFactor { get; set; }
+    /// <summary>What the client reported about itself.</summary>
+    public DeviceFormFactor DetectedFormFactor { get; set; }
     public string? OsVersion { get; set; }
     public string TimeZoneId { get; set; } = "UTC";
     public string? ReportedTimeZoneId { get; set; }
@@ -541,6 +545,7 @@ public class InstallLink
     public Guid FamilyId { get; set; }
     public Guid ChildId { get; set; }
     public DevicePlatform Platform { get; set; } = DevicePlatform.Windows;
+    public DeviceFormFactor FormFactor { get; set; }
     public string TokenHash { get; set; } = "";
     public string CodeHash { get; set; } = "";
     public string CodeProtected { get; set; } = "";

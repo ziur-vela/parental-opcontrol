@@ -436,7 +436,8 @@ public sealed record InstallLinkDto(
     DateTime ExpiresUtc,
     DateTime? UsedUtc,
     DateTime? RevokedUtc,
-    string? DeviceName);
+    string? DeviceName,
+    DeviceFormFactor FormFactor = DeviceFormFactor.Auto);
 
 public sealed record InstallLinkStatusDto(
     string Status,

@@ -38,7 +38,8 @@ public sealed class InstallService
         }
     }
 
-    public async Task<InstallLinkCreatedDto> CreateAsync(Guid familyId, Guid childId, Guid parentId, DevicePlatform platform, CancellationToken ct = default)
+    public async Task<InstallLinkCreatedDto> CreateAsync(Guid familyId, Guid childId, Guid parentId, DevicePlatform platform, CancellationToken ct = default,
+        DeviceFormFactor formFactor = DeviceFormFactor.Auto)
     {
         if (platform is not (DevicePlatform.Windows or DevicePlatform.Android))
             throw new EnrollmentException(AppText.Get("Error.MobileInstallersSoon"));
@@ -56,6 +57,7 @@ public sealed class InstallService
             FamilyId = familyId,
             ChildId = childId,
             Platform = platform,
+            FormFactor = DeviceForm.Fits(platform, formFactor) ? formFactor : DeviceFormFactor.Auto,
             TokenHash = SecretToken.Hash(SecretToken.NormalizeCode(token)),
             CodeHash = SecretToken.Hash(SecretToken.NormalizeCode(code)),
             CodeProtected = _protector.Protect(code),
@@ -102,7 +104,8 @@ public sealed class InstallService
             r.ExpiresUtc,
             r.UsedUtc,
             r.RevokedUtc,
-            r.UsedDeviceId is { } id ? devices.GetValueOrDefault(id) : null)).ToList();
+            r.UsedDeviceId is { } id ? devices.GetValueOrDefault(id) : null,
+            r.FormFactor)).ToList();
     }
 
     public async Task<bool> RevokeAsync(Guid familyId, Guid linkId, CancellationToken ct = default)

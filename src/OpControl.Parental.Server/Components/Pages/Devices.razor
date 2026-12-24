@@ -52,6 +52,7 @@ else
         : IsOutdatedCurrent(device) ? L["Devices.UpdateAvailable"].Value : L["Devices.UpdateUpToDate"].Value;
     var automaticZone = _reportedZoneDisplay.GetValueOrDefault(device.DeviceId) ?? TimeZoneResolver.DisplayName(device.TimeZoneId);
     var phone = device.Platform == DevicePlatform.Android;
+    var form = FormOf(device);
     var lockActive = IsDeviceLockActive(device);
     var lockFocus = string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
     var option = 0;
@@ -73,7 +74,7 @@ else
                     var on = item.DeviceId == device.DeviceId;
                     <button type="button" class="dv-leaf @(on ? "on" : "") @(item.Online ? "" : "dim")" @key="item.DeviceId" @onclick="() => _selectedId = item.DeviceId">
                         <span class="dv-arrow" aria-hidden="true">@(on ? "▶" : "")</span>
-                        <DeviceIcon Platform="@item.Platform" Online="@item.Online" />
+                        <DeviceIcon Form="@FormOf(item)" Online="@item.Online" />
                         <span class="dv-leaf-name">@DeviceDisplayName.Clean(item.Name)</span>
                     </button>
                 }
@@ -100,11 +101,21 @@ else
                 <div class="dv-intro">
                     <div class="dv-title-row">
                         <div class="dv-badge">
-                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="@(phone ? "M7 2h10v20H7zM11 18h2" : "M4 5h16v11H4zM2 19h20M10 8h4v5h-4z")" /></svg>
+                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="@DeviceFormView.IconPath(form)" /></svg>
                         </div>
                         <div class="dv-name-block">
-                            <span class="dv-os">@OsLabel(device.Platform)</span>
+                            <span class="dv-os">@OsLabel(device.Platform) · @L[DeviceFormView.LabelKey(form)]</span>
                             <h1 class="dv-name">@DeviceDisplayName.Clean(device.Name)</h1>
+                            <label class="dv-type">
+                                <span>@L["AddDevice.DeviceType"]</span>
+                                <select value="@(_formChoices.GetValueOrDefault(device.DeviceId).ToString())" @onchange="e => SetFormFactorAsync(device, e.Value?.ToString())">
+                                    <option value="Auto">@L["Device.Form.Auto", L[DeviceFormView.LabelKey(_automaticForms.GetValueOrDefault(device.DeviceId))].Value]</option>
+                                    @foreach (var choice in DeviceForm.Choices(device.Platform))
+                                    {
+                                        <option value="@choice.ToString()">@L[DeviceFormView.LabelKey(choice)]</option>
+                                    }
+                                </select>
+                            </label>
                         </div>
                     </div>
                     <p class="dv-desc">@L["Devices.FmAbout", ChildName(device.ChildId)]</p>
@@ -221,7 +232,22 @@ else
                 <div class="fm-panel-tab">@L["Devices.FmSettings"]</div>
                 <div class="dv-schematic">
                     <svg class="dv-drawing" width="170" height="250" viewBox="0 0 170 250" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        @if (phone)
+                        @if (form == DeviceFormFactor.Tablet)
+                        {
+                            <rect x="12" y="24" width="146" height="196" rx="14" />
+                            <rect x="25" y="40" width="120" height="158" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <g stroke-dasharray="6 5"><rect x="37" y="54" width="96" height="54" /><rect x="37" y="124" width="96" height="54" /></g>
+                            <circle cx="85" cy="209" r="4" />
+                        }
+                        else if (form == DeviceFormFactor.Desktop)
+                        {
+                            <rect x="5" y="30" width="160" height="116" rx="5" />
+                            <rect x="16" y="41" width="138" height="94" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <rect x="28" y="52" width="48" height="30" stroke-width="3" /><rect x="94" y="52" width="48" height="30" stroke-width="3" /><rect x="28" y="94" width="114" height="30" stroke-width="3" />
+                            <path d="M70 146v36h30v-36M44 190h82" />
+                            <g stroke-dasharray="6 5"><rect x="17" y="204" width="136" height="28" /></g>
+                        }
+                        else if (form == DeviceFormFactor.Phone)
                         {
                             <rect x="40" y="10" width="90" height="190" rx="12" />
                             <rect x="50" y="28" width="70" height="150" fill="currentColor" fill-opacity=".18" stroke="none" />
@@ -507,6 +533,31 @@ else
 
     private string ChildName(Guid childId) => _childNames.GetValueOrDefault(childId, "—");
 
+    private Dictionary<Guid, DeviceFormFactor> _forms = [];
+    private Dictionary<Guid, DeviceFormFactor> _formChoices = [];
+    private Dictionary<Guid, DeviceFormFactor> _automaticForms = [];
+
+    private DeviceFormFactor FormOf(DeviceStatusDto device) =>
+        _forms.GetValueOrDefault(device.DeviceId, DeviceForm.Resolve(device.Platform, DeviceFormFactor.Auto, DeviceFormFactor.Auto, null));
+
+    private async Task SetFormFactorAsync(DeviceStatusDto device, string? value)
+    {
+        try
+        {
+            if (!Enum.TryParse<DeviceFormFactor>(value, out var form)) return;
+            if (form != DeviceFormFactor.Auto && !DeviceForm.Fits(device.Platform, form)) return;
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var row = await db.Devices.FirstOrDefaultAsync(d => d.Id == device.DeviceId && d.FamilyId == _familyId);
+            if (row is null) return;
+            row.FormFactor = form;
+            await db.SaveChangesAsync();
+            _error = null;
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
     private async Task SetLanguageAsync(DeviceStatusDto device, string? language)
     {
         try
@@ -685,6 +736,10 @@ else
         _devices = devices.Select(d => new DeviceStatusDto(d.Id, d.ChildId, d.Name, d.Platform, Presence.IsOnline(d.Id), d.LastSeenUtc, d.TimeZoneId, accounts.GetValueOrDefault(d.Id), d.ClientVersion,
             d.DeviceLockActive, d.DeviceLockUntilUtc, d.DeviceLockKind, d.DeviceLockSetByParentId,
             DeviceLockSuspendedUntilUtc: d.DeviceLockSuspendedUntilUtc)).ToList();
+        _forms = devices.ToDictionary(d => d.Id, DeviceFormView.Of);
+        _formChoices = devices.ToDictionary(d => d.Id, d => d.FormFactor);
+        _automaticForms = devices.ToDictionary(d => d.Id,
+            d => DeviceForm.Resolve(d.Platform, DeviceFormFactor.Auto, d.DetectedFormFactor, d.MetricsBatteryState));
         _parentNames = await db.Users.AsNoTracking()
             .Where(u => u.FamilyId == _familyId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName);

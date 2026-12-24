@@ -36,7 +36,9 @@ public class AddDeviceModel : PageModel
     public Guid ChildId { get; set; }
 
     [BindProperty]
-    public DevicePlatform Platform { get; set; } = DevicePlatform.Windows;
+    public DeviceFormFactor FormFactor { get; set; } = DeviceFormFactor.Laptop;
+
+    public DevicePlatform Platform => DeviceForm.PlatformFor(FormFactor);
 
     public List<Child> Children { get; private set; } = [];
     public List<InstallLinkDto> Links { get; private set; } = [];
@@ -62,7 +64,7 @@ public class AddDeviceModel : PageModel
         await LoadAsync();
         try
         {
-            Created = await _installs.CreateAsync(_family.FamilyId, ChildId, _family.ParentId, Platform);
+            Created = await _installs.CreateAsync(_family.FamilyId, ChildId, _family.ParentId, Platform, formFactor: FormFactor);
             _logger.LogInformation("Install link generated for child {ChildId} by parent {ParentId}", ChildId, _family.ParentId);
             Links = await _installs.ListAsync(_family.FamilyId);
         }

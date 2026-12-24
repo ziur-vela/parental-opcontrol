@@ -9,6 +9,9 @@ package net.opcontrol.parental.core
  * Fast reporting is ignored while the screen is off so the phone keeps the low rate.
  */
 object MetricsPolicy {
+    /** Android's own line between phones and tablets: 600 dp on the short side. */
+    fun formFactor(smallestWidthDp: Int): String = if (smallestWidthDp >= 600) "tablet" else "phone"
+
     const val FAST_INTERVAL_MS = 30_000L
     const val NORMAL_INTERVAL_MS = 300_000L
 
