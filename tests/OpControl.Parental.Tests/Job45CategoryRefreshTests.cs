@@ -11,6 +11,7 @@ using Xunit;
 
 namespace OpControl.Parental.Tests;
 
+[Collection("Category refresh")]
 public class Job45CategoryRefreshTests
 {
     private static string Hosts(params string[] domains)

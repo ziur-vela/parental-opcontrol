@@ -11,6 +11,7 @@ using Xunit;
 
 namespace OpControl.Parental.Tests;
 
+[Collection("Category refresh")]
 public class Job49AdsCategoryTests
 {
     private static string OnlyDomains(IEnumerable<string> domains) =>
