@@ -125,20 +125,21 @@ object DeviceSettings {
         }
     }
 
-    fun requestDeviceAdmin(context: Context) {
-        try {
-            val component = android.content.ComponentName(context, ParentalDeviceAdminReceiver::class.java)
-            val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
-                putExtra(
-                    android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    context.getString(net.opcontrol.parental.R.string.setup_device_admin_explanation)
-                )
-            }
-            start(context, intent)
-        } catch (_: Exception) {
+    /**
+     * Android closes this page at once when it is started as a new task, so the screen that shows the
+     * button has to launch it for a result instead of using [start].
+     */
+    fun deviceAdminIntent(context: Context): Intent =
+        Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(
+                android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                android.content.ComponentName(context, ParentalDeviceAdminReceiver::class.java)
+            )
+            putExtra(
+                android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                context.getString(net.opcontrol.parental.R.string.setup_device_admin_explanation)
+            )
         }
-    }
 
     fun openDigitalAssistantSettings(context: Context) {
         val candidates = listOf(

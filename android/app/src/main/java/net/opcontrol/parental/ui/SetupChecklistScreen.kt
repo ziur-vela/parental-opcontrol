@@ -69,6 +69,9 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             DnsVpnService.start(context.applicationContext)
         }
     }
+    val deviceAdminLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { }
     val phonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -303,7 +306,12 @@ fun SetupChecklistScreen(firstRun: Boolean, onDone: () -> Unit) {
             body = context.getString(R.string.setup_device_admin_body),
             done = status.deviceAdmin,
             buttonText = context.getString(R.string.setup_open_device_admin),
-            onOpen = { DeviceSettings.requestDeviceAdmin(context) }
+            onOpen = {
+                try {
+                    deviceAdminLauncher.launch(DeviceSettings.deviceAdminIntent(context))
+                } catch (_: Exception) {
+                }
+            }
         )
         SetupItem(
             title = context.getString(R.string.setup_media_title),
