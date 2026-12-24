@@ -31,6 +31,7 @@ import net.opcontrol.parental.core.WidgetRowKind
 import net.opcontrol.parental.core.WidgetRowIcon
 import net.opcontrol.parental.core.WidgetRowSpec
 import net.opcontrol.parental.core.WidgetSize
+import net.opcontrol.parental.core.WidgetSky
 import net.opcontrol.parental.core.WidgetState
 import net.opcontrol.parental.core.WidgetTextKey
 import net.opcontrol.parental.core.WidgetTexts
@@ -44,6 +45,7 @@ import net.opcontrol.parental.storage.TimerPrefs
 import net.opcontrol.parental.ui.AppLanguage
 import net.opcontrol.parental.ui.MessageTexts
 import java.time.Instant
+import java.time.LocalTime
 import java.util.Date
 
 class MyOpControlWidgetProvider : AppWidgetProvider() {
@@ -125,8 +127,9 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                             val mapped = mapOf(
                                 SizeF(166f, 166f) to buildViews(appContext, localized, theme, content, WidgetSize.SMALL, result?.isLocked == true),
                                 SizeF(358f, 112f) to buildViews(appContext, localized, theme, content, WidgetSize.ROW, result?.isLocked == true),
-                                SizeF(358f, 250f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true),
-                                SizeF(358f, 310f) to buildViews(appContext, localized, theme, content, WidgetSize.TALL, result?.isLocked == true)
+                                SizeF(358f, 236f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true, 1),
+                                SizeF(358f, 270f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true, 2),
+                                SizeF(358f, 304f) to buildViews(appContext, localized, theme, content, WidgetSize.TALL, result?.isLocked == true, 3)
                             )
                             manager.updateAppWidget(id, RemoteViews(mapped))
                         } else {
@@ -136,7 +139,7 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                             val size = HomeWidgetBuilder.selectSize(width, height)
                             manager.updateAppWidget(
                                 id,
-                                buildViews(appContext, localized, theme, content, size, result?.isLocked == true)
+                                buildViews(appContext, localized, theme, content, size, result?.isLocked == true, WidgetSky.rowsFor(height))
                             )
                         }
                     } catch (_: Exception) {
@@ -204,7 +207,8 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
             themeKey: String,
             content: WidgetContent,
             size: WidgetSize,
-            locked: Boolean
+            locked: Boolean,
+            maxRows: Int = 1
         ): RemoteViews {
             val colors = themeColors(themeKey)
             return when (size) {
@@ -222,7 +226,6 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                     val layout = if (content.showLuna) R.layout.widget_my_opcontrol_large
                     else R.layout.widget_my_opcontrol_large_solo
                     val views = RemoteViews(context.packageName, layout)
-                    val maxRows = if (size == WidgetSize.TALL) 3 else 2
                     populateLarge(views, localized, context, colors, content, locked, maxRows)
                     views
                 }
@@ -292,6 +295,15 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_label, colors.muted)
             views.setTextViewText(R.id.widget_time, content.timeText)
             views.setTextColor(R.id.widget_time, colors.time)
+            views.setImageViewResource(
+                R.id.widget_sky,
+                when (WidgetSky.forHour(LocalTime.now().hour)) {
+                    WidgetSky.MORNING -> R.drawable.widget_sky_morning
+                    WidgetSky.DAY -> R.drawable.widget_sky_day
+                    WidgetSky.EVENING -> R.drawable.widget_sky_evening
+                    WidgetSky.NIGHT -> R.drawable.widget_sky_night
+                }
+            )
             views.setTextViewText(R.id.widget_chip, content.chipText)
             val chip = chipStyle(content, colors)
             views.setInt(R.id.widget_chip, "setBackgroundResource", chip.first)
@@ -305,11 +317,12 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                 views.setProgressBar(R.id.widget_progress, 100, progress, false)
                 applyProgressTint(views, colors, content.progressColor)
             } else {
-                views.setViewVisibility(R.id.widget_progress, View.GONE)
+                // Keep the space so the text beside it stays on the right.
+                views.setViewVisibility(R.id.widget_progress, View.INVISIBLE)
             }
 
             populateRow(views, 1, content.rows.getOrNull(0), colors)
-            populateRow(views, 2, content.rows.getOrNull(1), colors)
+            populateRow(views, 2, if (maxRows >= 2) content.rows.getOrNull(1) else null, colors)
             populateRow(views, 3, if (maxRows >= 3) content.rows.getOrNull(2) else null, colors)
 
             views.setTextViewText(R.id.widget_message_text_button, content.messageButtonText)

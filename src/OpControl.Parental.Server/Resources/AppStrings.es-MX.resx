@@ -2336,11 +2336,18 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.RemoveButton" xml:space="preserve"><value>Quitar dispositivo</value></data>
   <data name="Devices.RemoveConfirmTitle" xml:space="preserve"><value>¿Quitar {0}?</value></data>
   <data name="Devices.RemoveConfirmBody" xml:space="preserve"><value>Sale de los dispositivos de {0} y ya no podrá conectarse. Su actividad pasada se queda en Actividad.</value></data>
-  <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>Si el dispositivo todavía funciona, desinstala también Parental OpControl; mientras tanto conserva las últimas reglas que recibió. Para usarlo de nuevo, agrégalo como dispositivo nuevo.</value></data>
+  <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>Puedes restaurarlo desde esta página durante 30 días. Si el dispositivo todavía funciona, conserva las últimas reglas que recibió hasta que desinstales Parental OpControl.</value></data>
   <data name="Devices.Removed" xml:space="preserve"><value>Se quitó {0}.</value></data>
   <data name="Activity.Option.DeviceRemoved" xml:space="preserve"><value>Dispositivo quitado</value></data>
   <data name="AddDevice.ServerAddress" xml:space="preserve"><value>Dirección del servidor</value></data>
   <data name="AddDevice.PhoneStep1" xml:space="preserve"><value>Escanea este código con el teléfono o la tableta del menor.</value></data>
   <data name="AddDevice.PhoneStep2" xml:space="preserve"><value>Descarga ahí la aplicación e instálala.</value></data>
   <data name="AddDevice.PhoneStep3" xml:space="preserve"><value>Regresa a esa página y toca Conectar este teléfono.</value></data>
+  <data name="Devices.RecentlyRemoved" xml:space="preserve"><value>Quitados recientemente</value></data>
+  <data name="Devices.RestoreHelp" xml:space="preserve"><value>¿Quitaste uno por error? Restáuralo en los siguientes {0} días. Si la aplicación sigue en el dispositivo, se reconecta solo con todo lo que tenía.</value></data>
+  <data name="Devices.RemovedOn" xml:space="preserve"><value>Quitado {0}</value></data>
+  <data name="Devices.Restore" xml:space="preserve"><value>Restaurar</value></data>
+  <data name="Devices.Restored" xml:space="preserve"><value>{0} está de vuelta. Puede tardar unos minutos en aparecer en línea.</value></data>
+  <data name="Devices.RemoveNamed" xml:space="preserve"><value>Quitar {0}</value></data>
+  <data name="Activity.Option.DeviceRestored" xml:space="preserve"><value>Dispositivo restaurado</value></data>
 </root>

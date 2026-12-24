@@ -62,4 +62,36 @@ public sealed class FamilyMembersTests
         Assert.Equal("device-removed", (await db.OverrideEvents.SingleAsync()).Option);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RemoveDeviceAsync(family.Id, device.Id, null));
     }
+
+    [Fact]
+    public async Task A_device_removed_by_mistake_comes_back_with_the_same_access_and_apps()
+    {
+        await using var db = NewDb();
+        var family = new Family { Name = "Family" };
+        var child = new Child { FamilyId = family.Id, Name = "Child" };
+        var token = SecretToken.NewToken();
+        var device = new Device
+        {
+            FamilyId = family.Id, ChildId = child.Id, Name = "Phone",
+            CredentialHash = SecretToken.Hash(token), CredentialExpiresUtc = DateTime.UtcNow.AddDays(5)
+        };
+        db.AddRange(family, child, device,
+            new InstalledApp { FamilyId = family.Id, ChildId = child.Id, DeviceId = device.Id, Identity = "android:kept", DisplayName = "Kept" },
+            new InstalledApp { FamilyId = family.Id, ChildId = child.Id, DeviceId = device.Id, Identity = "android:old", DisplayName = "Old", RemovedUtc = DateTime.UtcNow.AddDays(-9) });
+        await db.SaveChangesAsync();
+        var service = new FamilyMembersService(db);
+        Assert.Empty(await service.RecentlyRemovedAsync(family.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RestoreDeviceAsync(family.Id, device.Id, null));
+
+        await service.RemoveDeviceAsync(family.Id, device.Id, null);
+        Assert.Equal(device.Id, (await service.RecentlyRemovedAsync(family.Id)).Single().Device.Id);
+        Assert.Empty(await service.RecentlyRemovedAsync(Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RestoreDeviceAsync(Guid.NewGuid(), device.Id, null));
+        await service.RestoreDeviceAsync(family.Id, device.Id, null);
+
+        Assert.NotNull(await new DeviceAuthService(db).ValidateAsync(token, default));
+        Assert.Empty(await service.RecentlyRemovedAsync(family.Id));
+        Assert.Null((await db.InstalledApps.SingleAsync(a => a.Identity == "android:kept")).RemovedUtc);
+        Assert.NotNull((await db.InstalledApps.SingleAsync(a => a.Identity == "android:old")).RemovedUtc);
+    }
 }

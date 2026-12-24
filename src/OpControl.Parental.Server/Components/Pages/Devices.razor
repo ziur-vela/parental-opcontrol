@@ -438,11 +438,34 @@ else
     </div>
 }
 
+@if (_removed.Count > 0)
+{
+    <section class="card removed-devices">
+        <h2>@L["Devices.RecentlyRemoved"]</h2>
+        <p class="muted small">@L["Devices.RestoreHelp", FamilyMembersService.RestoreDays]</p>
+        <div class="device-list">
+            @foreach (var item in _removed)
+            {
+                <div class="device-row" @key="item.Device.Id">
+                    <div class="device-main">
+                        <div class="device-name">@DeviceDisplayName.Clean(item.Device.Name)</div>
+                        <div class="muted tiny">@ChildName(item.Device.ChildId) · @L["Devices.RemovedOn", Formats.CompactDateTime(DashboardTime.Convert(item.RemovedUtc, item.Device.TimeZoneId))]</div>
+                    </div>
+                    <div class="device-meta">
+                        <button type="button" class="btn btn-primary" disabled="@_removeBusy" @onclick="() => RestoreAsync(item.Device.Id)">@L["Devices.Restore"]</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+}
+
 @if (_removeDevice is { } leaving)
 {
     <div class="modal-backdrop">
         <section class="card modal power-dialog" role="dialog" aria-modal="true" aria-label="@L["Devices.RemoveConfirmTitle", DeviceDisplayName.Clean(leaving.Name)]">
             <h2>@L["Devices.RemoveConfirmTitle", DeviceDisplayName.Clean(leaving.Name)]</h2>
+            <p><b>@(leaving.Online ? L["Common.Online"].Value : L["Devices.OfflineLastSeen", SeenText(leaving)].Value)</b> · @OsLabel(leaving.Platform) · @(string.IsNullOrWhiteSpace(leaving.ClientVersion) ? L["Common.VersionUnknown"].Value : leaving.ClientVersion)</p>
             <p>@L["Devices.RemoveConfirmBody", ChildName(leaving.ChildId)]</p>
             <p class="muted">@L["Devices.RemoveConfirmApp"]</p>
             @if (_error is not null)
@@ -450,7 +473,7 @@ else
                 <div class="alert danger">@_error</div>
             }
             <div class="button-row">
-                <button type="button" class="btn btn-danger" disabled="@_removeBusy" @onclick="ConfirmRemoveAsync">@L["Devices.RemoveButton"]</button>
+                <button type="button" class="btn btn-danger" disabled="@_removeBusy" @onclick="ConfirmRemoveAsync">@L["Devices.RemoveNamed", DeviceDisplayName.Clean(leaving.Name)]</button>
                 <button type="button" class="btn btn-ghost" disabled="@_removeBusy" @onclick="() => _removeDevice = null">@L["Common.Cancel"]</button>
             </div>
         </section>
@@ -758,6 +781,7 @@ else
         using var scope = Scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
         var devices = await db.Devices.AsNoTracking().Where(d => d.FamilyId == _familyId && !d.IsRevoked).OrderBy(d => d.Name).ToListAsync();
+        _removed = await scope.ServiceProvider.GetRequiredService<FamilyMembersService>().RecentlyRemovedAsync(_familyId);
         var ids = devices.Select(d => d.Id).ToList();
         var accounts = await db.DeviceAccounts.AsNoTracking()
             .Where(a => ids.Contains(a.DeviceId))
@@ -1098,6 +1122,25 @@ else
         _error = null;
         _notice = null;
         _removeDevice = device;
+    }
+
+    private List<RemovedDevice> _removed = [];
+
+    private async Task RestoreAsync(Guid deviceId)
+    {
+        _removeBusy = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var device = await scope.ServiceProvider.GetRequiredService<FamilyMembersService>().RestoreDeviceAsync(_familyId, deviceId, _parentId);
+            _selectedId = device.Id;
+            _notice = L["Devices.Restored", DeviceDisplayName.Clean(device.Name)];
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _removeBusy = false; }
     }
 
     private async Task ConfirmRemoveAsync()

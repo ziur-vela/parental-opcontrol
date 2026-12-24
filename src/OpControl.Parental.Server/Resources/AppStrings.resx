@@ -2336,11 +2336,18 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.RemoveButton" xml:space="preserve"><value>Remove device</value></data>
   <data name="Devices.RemoveConfirmTitle" xml:space="preserve"><value>Remove {0}?</value></data>
   <data name="Devices.RemoveConfirmBody" xml:space="preserve"><value>It leaves {0}'s devices and can no longer connect. Its past activity stays in Activity.</value></data>
-  <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>If the device still works, uninstall Parental OpControl on it too; until then it keeps the last rules it received. To use it again later, add it as a new device.</value></data>
+  <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>You can restore it from this page for 30 days. If the device still works, it keeps the last rules it received until you uninstall Parental OpControl on it.</value></data>
   <data name="Devices.Removed" xml:space="preserve"><value>{0} was removed.</value></data>
   <data name="Activity.Option.DeviceRemoved" xml:space="preserve"><value>Device removed</value></data>
   <data name="AddDevice.ServerAddress" xml:space="preserve"><value>Server address</value></data>
   <data name="AddDevice.PhoneStep1" xml:space="preserve"><value>Scan this code with the child's phone or tablet.</value></data>
   <data name="AddDevice.PhoneStep2" xml:space="preserve"><value>Download the app there and install it.</value></data>
   <data name="AddDevice.PhoneStep3" xml:space="preserve"><value>Go back to that page and tap Connect this phone.</value></data>
+  <data name="Devices.RecentlyRemoved" xml:space="preserve"><value>Recently removed</value></data>
+  <data name="Devices.RestoreHelp" xml:space="preserve"><value>Removed one by mistake? Restore it within {0} days. If the app is still on the device, it reconnects by itself with everything it had.</value></data>
+  <data name="Devices.RemovedOn" xml:space="preserve"><value>Removed {0}</value></data>
+  <data name="Devices.Restore" xml:space="preserve"><value>Restore</value></data>
+  <data name="Devices.Restored" xml:space="preserve"><value>{0} is back. It can take a few minutes to show as online.</value></data>
+  <data name="Devices.RemoveNamed" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="Activity.Option.DeviceRestored" xml:space="preserve"><value>Device restored</value></data>
 </root>

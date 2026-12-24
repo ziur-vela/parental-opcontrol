@@ -11,12 +11,14 @@
     android:gravity="center"
     android:clickable="true">
 
-    <ImageView
-        android:id="@+id/widget_moon"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
-        android:src="@drawable/widget_moon"
-        android:contentDescription="@string/app_name" />
+    <AnalogClock
+            android:id="@+id/widget_moon"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:dial="@drawable/widget_clock_dial"
+            android:hand_hour="@drawable/widget_clock_hour"
+            android:hand_minute="@drawable/widget_clock_minute"
+            android:contentDescription="@string/app_name" />
 
     <TextView
         android:id="@+id/widget_time_small"

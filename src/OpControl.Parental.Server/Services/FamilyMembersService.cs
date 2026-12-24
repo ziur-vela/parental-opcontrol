@@ -75,4 +75,59 @@ public sealed class FamilyMembersService
         _logger?.LogInformation("Device {DeviceId} removed from family {FamilyId} by parent {ParentId}", deviceId, familyId, parentId);
         return device;
     }
+
+    /// <summary>Devices removed lately, newest first, so a mistake can be undone.</summary>
+    public async Task<List<RemovedDevice>> RecentlyRemovedAsync(Guid familyId, CancellationToken ct = default)
+    {
+        var since = DateTime.UtcNow.AddDays(-RestoreDays);
+        var removals = await _db.OverrideEvents.AsNoTracking()
+            .Where(e => e.FamilyId == familyId && e.Option == "device-removed" && e.DeviceId != null && e.CreatedUtc >= since)
+            .GroupBy(e => e.DeviceId!.Value)
+            .Select(g => new { DeviceId = g.Key, RemovedUtc = g.Max(e => e.CreatedUtc) })
+            .ToDictionaryAsync(x => x.DeviceId, x => x.RemovedUtc, ct);
+        if (removals.Count == 0) return [];
+        var ids = removals.Keys.ToList();
+        var devices = await _db.Devices.AsNoTracking()
+            .Where(d => d.FamilyId == familyId && d.IsRevoked && ids.Contains(d.Id))
+            .ToListAsync(ct);
+        return devices.Select(d => new RemovedDevice(d, removals[d.Id])).OrderByDescending(x => x.RemovedUtc).ToList();
+    }
+
+    /// <summary>Undoes a removal. The device kept its own setup, so it reconnects by itself.</summary>
+    public async Task<Device> RestoreDeviceAsync(Guid familyId, Guid deviceId, Guid? parentId, CancellationToken ct = default)
+    {
+        var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && d.IsRevoked, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+        var removedUtc = await _db.OverrideEvents.AsNoTracking()
+            .Where(e => e.FamilyId == familyId && e.DeviceId == deviceId && e.Option == "device-removed")
+            .OrderByDescending(e => e.CreatedUtc)
+            .Select(e => (DateTime?)e.CreatedUtc)
+            .FirstOrDefaultAsync(ct);
+        if (removedUtc is null || removedUtc < DateTime.UtcNow.AddDays(-RestoreDays))
+            throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+        device.IsRevoked = false;
+        device.NotifyOffline = true;
+        // Only the apps hidden by that removal come back, not ones uninstalled earlier.
+        var apps = await _db.InstalledApps
+            .Where(a => a.FamilyId == familyId && a.DeviceId == deviceId && a.RemovedUtc == removedUtc)
+            .ToListAsync(ct);
+        foreach (var app in apps) app.RemovedUtc = null;
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = device.ChildId,
+            DeviceId = device.Id,
+            CreatedByParentId = parentId,
+            Option = "device-restored",
+            Detail = device.Name,
+            CreatedUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(ct);
+        _logger?.LogInformation("Device {DeviceId} restored to family {FamilyId} by parent {ParentId}", deviceId, familyId, parentId);
+        return device;
+    }
+
+    public const int RestoreDays = 30;
 }
+
+public sealed record RemovedDevice(Device Device, DateTime RemovedUtc);
