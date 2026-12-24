@@ -123,43 +123,28 @@ else
                                 </div>
                                 <span class="perm-pill @WebsitePillClass(row)">@WebsitePillText(row)</span>
                                 <div class="perm-change-wrap">
+                                    <button type="button" class="key-btn small quick" disabled="@(!_canWebsites || _busy)" @onclick="() => QuickSiteAsync(row)">
+                                        @L[row.BonusUntilUtc is not null ? "RulePanel.EndNow" : row.IsBlocked ? "Websites.Unblock" : "Common.Block"]
+                                    </button>
                                     <button type="button" class="key-btn small" disabled="@(!_canWebsites)"
-                                            aria-haspopup="menu" aria-expanded="@(_openSiteMenu == row.Domain ? "true" : "false")"
+                                            aria-expanded="@(_openSiteMenu == row.Domain ? "true" : "false")"
                                             aria-label="@L["Permissions.ChangeFor", row.Domain]"
                                             @onclick="() => ToggleSiteMenu(row)">
-                                        @L["Permissions.Change"]
+                                        @L["RulePanel.Options"]
                                     </button>
                                     @if (_openSiteMenu == row.Domain)
                                     {
-                                        <div class="perm-menu" role="menu">
-                                            <button type="button" class="perm-menu-item block" role="menuitem" disabled="@_busy" @onclick="() => BlockSiteMenuAsync(row)">@L["Permissions.BlockAlways"]</button>
-                                            <div class="perm-menu-note">@L["Permissions.BlockOnSchedule"]</div>
-                                            @if (_schedules.Count == 0)
-                                            {
-                                                <div class="perm-menu-note">@L["Schedules.None"]</div>
-                                            }
-                                            else
-                                            {
-                                                <div class="perm-menu-row">
-                                                    <select class="tab-select" aria-label="@L["Permissions.SchedulePickAria", row.Domain]" @bind="_menuScheduleId">
-                                                        <option value="">@L["Permissions.PickSchedule"]</option>
-                                                        @foreach (var schedule in _schedules)
-                                                        {
-                                                            <option value="@schedule.Id">@schedule.Name</option>
-                                                        }
-                                                    </select>
-                                                    <button type="button" class="key-btn small" disabled="@(_busy || string.IsNullOrEmpty(_menuScheduleId))" @onclick="() => BlockSiteScheduleAsync(row)">@L["Common.Block"]</button>
-                                                </div>
-                                            }
-                                            <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => AllowSiteMenuAsync(row)">@L["Common.Allow"]</button>
-                                            @if (row.HasRule)
-                                            {
-                                                <div class="perm-menu-sep"></div>
-                                                <button type="button" class="perm-menu-item danger" role="menuitem" disabled="@_busy" @onclick="() => RemoveSiteMenuAsync(row)">@L["Common.Remove"]</button>
-                                            }
-                                            <div class="perm-menu-sep"></div>
-                                            <button type="button" class="perm-menu-item" role="menuitem" @onclick="() => OpenSiteMenuReviewAsync(row)">@L["Permissions.Details"]</button>
-                                        </div>
+                                        <RulePanel IsSite="true" Name="@row.Domain" Busy="_busy" Schedules="_schedules"
+                                                   StateText="@SiteState(row)" StateClass="@WebsitePillClass(row)"
+                                                   HasRule="row.HasRule" AlwaysAllowed="row.AllowedRule"
+                                                   AlwaysBlocked="row.HasRule && row.IsBlocked && !row.BlockedOnSchedule"
+                                                   ScheduleId="row.ScheduleId"
+                                                   CanGiveTime="row.IsBlocked" TimeActive="row.BonusUntilUtc is not null"
+                                                   OnBlock="() => BlockSiteMenuAsync(row)" OnAllow="() => AllowSiteMenuAsync(row)"
+                                                   OnRemove="() => RemoveSiteMenuAsync(row)"
+                                                   OnGiveTime="minutes => GiveSiteTimeAsync(row.Domain, minutes)" OnEndTime="() => EndSiteTimeAsync(row.Domain)"
+                                                   OnSchedule="id => BlockSiteScheduleAsync(row, id)"
+                                                   OnDetails="() => OpenSiteMenuReviewAsync(row)" OnClose="CloseMenus" />
                                     }
                                 </div>
                             </div>
@@ -220,49 +205,28 @@ else
                             </div>
                             <span class="perm-pill @AppPillClass(app)">@AppPillText(app)</span>
                             <div class="perm-change-wrap">
+                                <button type="button" class="key-btn small quick" disabled="@(!_canApps || _busy)" @onclick="() => QuickAppAsync(app)">
+                                    @L[app.BonusUntilUtc is not null ? "RulePanel.EndNow" : app.Blocked ? "Websites.Unblock" : "Common.Block"]
+                                </button>
                                 <button type="button" class="key-btn small" disabled="@(!_canApps)"
-                                        aria-haspopup="menu" aria-expanded="@(_openAppMenu == app.Identity ? "true" : "false")"
+                                        aria-expanded="@(_openAppMenu == app.Identity ? "true" : "false")"
                                         aria-label="@L["Permissions.ChangeFor", app.DisplayName]"
                                         @onclick="() => ToggleAppMenu(app)">
-                                    @L["Permissions.Change"]
+                                    @L["RulePanel.Options"]
                                 </button>
                                 @if (_openAppMenu == app.Identity)
                                 {
-                                    <div class="perm-menu" role="menu">
-                                        <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => AllowAppAsync(app)">@L["Common.Allow"]</button>
-                                        <button type="button" class="perm-menu-item" role="menuitem" disabled="@_busy" @onclick="() => AlwaysAllowAppAsync(app)">@L["Common.AlwaysAllowed"]</button>
-                                        <div class="perm-menu-sep"></div>
-                                        <div class="perm-menu-note">@L["Permissions.DailyLimitAction"]</div>
-                                        <div class="perm-menu-row">
-                                            <input class="tab-input" type="number" min="1" max="1440" aria-label="@L["Permissions.DailyLimitMinutes"]" @bind="_limitAppMinutes" />
-                                            <button type="button" class="key-btn small" disabled="@_busy" @onclick="() => SetAppLimitAsync(app)">@L["Permissions.Apply"]</button>
-                                        </div>
-                                        <div class="perm-menu-sep"></div>
-                                        <button type="button" class="perm-menu-item block" role="menuitem" disabled="@_busy" @onclick="() => BlockAppAsync(app)">@L["Permissions.BlockAlways"]</button>
-                                        <div class="perm-menu-note">@L["Permissions.BlockOnSchedule"]</div>
-                                        @if (_schedules.Count == 0)
-                                        {
-                                            <div class="perm-menu-note">@L["Schedules.None"]</div>
-                                        }
-                                        else
-                                        {
-                                            <div class="perm-menu-row">
-                                                <select class="tab-select" aria-label="@L["Permissions.SchedulePickAria", app.DisplayName]" @bind="_menuScheduleId">
-                                                    <option value="">@L["Permissions.PickSchedule"]</option>
-                                                    @foreach (var schedule in _schedules)
-                                                    {
-                                                        <option value="@schedule.Id">@schedule.Name</option>
-                                                    }
-                                                </select>
-                                                <button type="button" class="key-btn small" disabled="@(_busy || string.IsNullOrEmpty(_menuScheduleId))" @onclick="() => BlockAppScheduleAsync(app)">@L["Common.Block"]</button>
-                                            </div>
-                                        }
-                                        @if (app.HasRule)
-                                        {
-                                            <div class="perm-menu-sep"></div>
-                                            <button type="button" class="perm-menu-item danger" role="menuitem" disabled="@_busy" @onclick="() => RemoveAppRuleAsync(app)">@L["Common.Remove"]</button>
-                                        }
-                                    </div>
+                                    <RulePanel Name="@app.DisplayName" Busy="_busy" Schedules="_schedules"
+                                               StateText="@AppState(app)" StateClass="@AppPillClass(app)"
+                                               HasRule="app.HasRule" AlwaysAllowed="app.AlwaysAllowed"
+                                               AlwaysBlocked="app.Blocked && !app.BlockedOnSchedule"
+                                               ScheduleId="app.ScheduleId" LimitMinutes="@(app.LimitMinutes ?? 60)"
+                                               CanGiveTime="app.Blocked || app.LimitMinutes is not null" TimeActive="app.BonusUntilUtc is not null"
+                                               OnBlock="() => BlockAppAsync(app)" OnAllow="() => AlwaysAllowAppAsync(app)"
+                                               OnRemove="() => RemoveAppRuleAsync(app)"
+                                               OnGiveTime="minutes => GiveAppTimeAsync(app, minutes)" OnEndTime="() => EndAppTimeAsync(app)"
+                                               OnLimit="minutes => SetAppLimitAsync(app, minutes)"
+                                               OnSchedule="id => BlockAppScheduleAsync(app, id)" OnClose="CloseMenus" />
                                 }
                             </div>
                         </div>
@@ -548,6 +512,7 @@ else
         public bool IsNewThisWeek { get; init; }
         public string? BlockReason { get; init; }
         public string? OverrideCategory { get; init; }
+        public DateTime? BonusUntilUtc { get; init; }
     }
 
     private sealed class AppRow
@@ -571,6 +536,7 @@ else
         public int? LimitMinutes { get; init; }
         public bool BlockedOnSchedule { get; init; }
         public Guid? ScheduleId { get; init; }
+        public DateTime? BonusUntilUtc { get; init; }
     }
 
     private sealed class RelatedChoice
@@ -609,8 +575,6 @@ else
     private string _newDomain = "";
     private string? _openSiteMenu;
     private string? _openAppMenu;
-    private string _menuScheduleId = "";
-    private int _limitAppMinutes = 60;
     private Guid? _appDeviceId;
     private string _appSearch = "";
     private bool _showSystem;
@@ -883,7 +847,8 @@ else
                     UsedTodaySeconds = usageTodaySites.GetValueOrDefault(domain),
                     IsNewThisWeek = visitRow?.IsNewThisWeek ?? false,
                     BlockReason = visitRow?.BlockReason,
-                    OverrideCategory = overrideByDomain.TryGetValue(domain, out var categoryKey) ? categoryKey : null
+                    OverrideCategory = overrideByDomain.TryGetValue(domain, out var categoryKey) ? categoryKey : null,
+                    BonusUntilUtc = isBlocked ? BonusUntil(policy.Bonuses, "site", b => PolicyRules.Matches(b, domain)) : null
                 });
             }
             websiteRows = websiteRows
@@ -940,7 +905,10 @@ else
                     AlwaysAllowed = rule?.AlwaysAllowed ?? false,
                     LimitMinutes = rule?.DailyLimitMinutes,
                     BlockedOnSchedule = rule is { IsBlocked: true, Mode: RuleMode.Scheduled },
-                    ScheduleId = rule?.ScheduleId
+                    ScheduleId = rule?.ScheduleId,
+                    BonusUntilUtc = rule is { IsBlocked: true } or { DailyLimitMinutes: not null }
+                        ? BonusUntil(policy.Bonuses, "app", b => PolicyRules.MatchesIdentity(b, identity))
+                        : null
                 };
             }
             var appList = apps.Values.OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
@@ -1028,7 +996,6 @@ else
             return;
         }
         _openSiteMenu = row.Domain;
-        _menuScheduleId = row.ScheduleId?.ToString() ?? "";
     }
 
     private void ToggleAppMenu(AppRow app)
@@ -1040,8 +1007,6 @@ else
             return;
         }
         _openAppMenu = app.Identity;
-        _menuScheduleId = app.ScheduleId?.ToString() ?? "";
-        _limitAppMinutes = app.LimitMinutes ?? 60;
     }
 
     private void CloseMenus()
@@ -1081,10 +1046,11 @@ else
     }
 
     private string WebsitePillClass(WebsiteRow row) =>
-        row.BlockedOnSchedule ? "schedule" : row.IsBlocked ? "blocked" : row.AllowedRule ? "allowed" : "none";
+        row.BonusUntilUtc is not null ? "timed" : row.BlockedOnSchedule ? "schedule" : row.IsBlocked ? "blocked" : row.AllowedRule ? "allowed" : "none";
 
     private string WebsitePillText(WebsiteRow row) =>
-        row.BlockedOnSchedule ? L["Permissions.OnSchedule"]
+        row.BonusUntilUtc is { } until ? L["RulePanel.Until", FormatTime(until)]
+        : row.BlockedOnSchedule ? L["Permissions.OnSchedule"]
         : row.IsBlocked ? L["Common.Blocked"]
         : row.AllowedRule ? L["Common.Allowed"]
         : L["Permissions.NoRule"];
@@ -1101,13 +1067,15 @@ else
     }
 
     private string AppPillClass(AppRow app) =>
-        app.BlockedOnSchedule ? "schedule"
+        app.BonusUntilUtc is not null ? "timed"
+        : app.BlockedOnSchedule ? "schedule"
         : app.Blocked ? "blocked"
         : app.Allowed ? (app.LimitMinutes is not null ? "limited" : "allowed")
         : "none";
 
     private string AppPillText(AppRow app) =>
-        app.BlockedOnSchedule ? L["Permissions.OnSchedule"]
+        app.BonusUntilUtc is { } until ? L["RulePanel.Until", FormatTime(until)]
+        : app.BlockedOnSchedule ? L["Permissions.OnSchedule"]
         : app.Blocked ? L["Common.Blocked"]
         : app.Allowed && app.LimitMinutes is { } minutes ? L["Permissions.StatusLimit", DashboardActivity.ShortDuration(minutes * 60)]
         : app.Allowed ? L["Common.Allowed"]
@@ -1145,6 +1113,11 @@ else
         var success = L[blocked ? "Websites.BlockedToast" : "Websites.AllowedToast", domain];
         var ok = await RunAsync(async (db, rules, locks, parentId) =>
         {
+            if (blocked && !exactHost)
+            {
+                foreach (var value in ServiceDomains(domain))
+                    await rules.EndItemBonusAsync(_familyId, _childId, "site", value);
+            }
             await rules.UpsertWebsiteRuleAsync(_familyId, _childId, parentId, domain, blocked, mode, scheduleId,
                 exactHost: exactHost);
             await db.SaveChangesAsync();
@@ -1159,9 +1132,8 @@ else
         return UpsertSiteAsync(row.Domain, true, RuleMode.Always, null);
     }
 
-    private Task BlockSiteScheduleAsync(WebsiteRow row)
+    private Task BlockSiteScheduleAsync(WebsiteRow row, Guid scheduleId)
     {
-        if (!Guid.TryParse(_menuScheduleId, out var scheduleId)) return Task.CompletedTask;
         CloseMenus();
         return UpsertSiteAsync(row.Domain, true, RuleMode.Scheduled, scheduleId);
     }
@@ -1204,14 +1176,97 @@ else
         return ok;
     }
 
-    private async Task BonusAsync(string domain, int minutes)
+    /// <summary>One click on the row: the opposite of what happens now.</summary>
+    private Task QuickSiteAsync(WebsiteRow row) =>
+        row.BonusUntilUtc is not null ? EndSiteTimeAsync(row.Domain)
+        : row.IsBlocked ? AllowSiteMenuAsync(row)
+        : BlockSiteMenuAsync(row);
+
+    private Task QuickAppAsync(AppRow app) =>
+        app.BonusUntilUtc is not null ? EndAppTimeAsync(app)
+        : app.Blocked ? RemoveAppRuleAsync(app)
+        : BlockAppAsync(app);
+
+    /// <summary>A service such as YouTube needs its video and image servers too, or the timed access would not work.</summary>
+    private static IEnumerable<string> ServiceDomains(string domain) =>
+        KnownSites.RelatedDomains(domain).Prepend(domain).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private int MinutesOrRestOfToday(int minutes)
     {
+        if (minutes > 0) return minutes;
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, _tz));
+        return Math.Clamp((int)Math.Ceiling((UsageService.LocalDayBounds(_tz, today).EndUtc - now).TotalMinutes), 1, 1440);
+    }
+
+    private Task BonusAsync(string domain, int minutes) => GiveSiteTimeAsync(domain, minutes);
+
+    private async Task GiveSiteTimeAsync(string domain, int minutes)
+    {
+        CloseMenus();
+        var value = MinutesOrRestOfToday(minutes);
         await RunAsync(async (db, rules, locks, parentId) =>
         {
-            await rules.AddItemBonusAsync(_familyId, _childId, parentId, "site", domain, minutes);
-            await db.SaveChangesAsync();
-        }, L["Websites.BonusToast", minutes, domain]);
+            var first = true;
+            foreach (var item in ServiceDomains(domain))
+            {
+                await rules.EndItemBonusAsync(_familyId, _childId, "site", item);
+                await rules.AddItemBonusAsync(_familyId, _childId, parentId, "site", item, value, record: first);
+                first = false;
+            }
+        }, L["RulePanel.TimeToast", domain, FormatTime(DateTime.UtcNow.AddMinutes(value))]);
     }
+
+    private async Task EndSiteTimeAsync(string domain)
+    {
+        CloseMenus();
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            foreach (var item in ServiceDomains(domain))
+                await rules.EndItemBonusAsync(_familyId, _childId, "site", item);
+        }, L["RulePanel.TimeEndedToast", domain]);
+    }
+
+    private async Task GiveAppTimeAsync(AppRow app, int minutes)
+    {
+        CloseMenus();
+        var value = MinutesOrRestOfToday(minutes);
+        await RunAsync(async (db, rules, locks, parentId) =>
+        {
+            await rules.EndItemBonusAsync(_familyId, _childId, "app", app.Identity);
+            await rules.AddItemBonusAsync(_familyId, _childId, parentId, "app", app.Identity, value);
+        }, L["RulePanel.TimeToast", app.DisplayName, FormatTime(DateTime.UtcNow.AddMinutes(value))]);
+    }
+
+    private async Task EndAppTimeAsync(AppRow app)
+    {
+        CloseMenus();
+        await RunAsync(async (db, rules, locks, parentId) =>
+            await rules.EndItemBonusAsync(_familyId, _childId, "app", app.Identity),
+            L["RulePanel.TimeEndedToast", app.DisplayName]);
+    }
+
+    private static DateTime? BonusUntil(IEnumerable<ItemBonusDto> bonuses, string type, Func<string, bool> matches) =>
+        bonuses.Where(b => b.RuleType == type && matches(b.Identity)).Select(b => (DateTime?)b.UntilUtc).Max();
+
+    private string SiteState(WebsiteRow row) =>
+        row.BonusUntilUtc is { } until ? L["RulePanel.StateUntil", row.Domain, FormatTime(until)]
+        : row.BlockedOnSchedule ? L["RulePanel.StateSchedule", row.Domain, ScheduleName(row.ScheduleId)]
+        : row.IsBlocked && !row.HasRule ? L["RulePanel.StateCategory", row.Domain]
+        : row.IsBlocked ? L["RulePanel.StateBlocked", row.Domain]
+        : row.AllowedRule ? L["RulePanel.StateAllowed", row.Domain]
+        : L["RulePanel.StateNone", row.Domain];
+
+    private string AppState(AppRow app) =>
+        app.BonusUntilUtc is { } until ? L["RulePanel.StateUntil", app.DisplayName, FormatTime(until)]
+        : app.BlockedOnSchedule ? L["RulePanel.StateSchedule", app.DisplayName, ScheduleName(app.ScheduleId)]
+        : app.Blocked ? L["RulePanel.StateBlocked", app.DisplayName]
+        : app.Allowed && app.LimitMinutes is { } limit ? L["RulePanel.StateLimit", app.DisplayName, DashboardActivity.ShortDuration(limit * 60)]
+        : app.Allowed ? L["RulePanel.StateAllowed", app.DisplayName]
+        : L["RulePanel.StateNone", app.DisplayName];
+
+    private string FormatTime(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _tz).ToString("t", CultureInfo.CurrentUICulture);
 
     private async Task<bool> AllowAppAsync(AppRow app)
     {
@@ -1235,14 +1290,13 @@ else
         }, L["Apps.SavedToast"]);
     }
 
-    private async Task<bool> SetAppLimitAsync(AppRow app)
+    private async Task<bool> SetAppLimitAsync(AppRow app, int minutes)
     {
-        if (_limitAppMinutes is < 1 or > 1440)
+        if (minutes is < 1 or > 1440)
         {
             _error = L["Permissions.LimitInvalid"];
             return false;
         }
-        var minutes = _limitAppMinutes;
         CloseMenus();
         return await RunAsync(async (db, rules, locks, parentId) =>
         {
@@ -1257,18 +1311,19 @@ else
         CloseMenus();
         return await RunAsync(async (db, rules, locks, parentId) =>
         {
+            await rules.EndItemBonusAsync(_familyId, _childId, "app", app.Identity);
             await rules.UpsertAppRuleAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
                 blocked: true, RuleMode.Always, null);
             await MarkReviewedAsync(db, app.Identity);
         }, L["Apps.BlockedToast", app.DisplayName]);
     }
 
-    private async Task BlockAppScheduleAsync(AppRow app)
+    private async Task BlockAppScheduleAsync(AppRow app, Guid scheduleId)
     {
-        if (!Guid.TryParse(_menuScheduleId, out var scheduleId)) return;
         CloseMenus();
         await RunAsync(async (db, rules, locks, parentId) =>
         {
+            await rules.EndItemBonusAsync(_familyId, _childId, "app", app.Identity);
             await rules.UpsertAppRuleAsync(_familyId, _childId, parentId, app.Identity, app.DisplayName, app.Publisher,
                 blocked: true, RuleMode.Scheduled, scheduleId);
             await MarkReviewedAsync(db, app.Identity);

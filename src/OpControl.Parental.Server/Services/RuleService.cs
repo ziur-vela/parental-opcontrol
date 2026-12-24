@@ -336,7 +336,7 @@ public sealed class RuleService
         }
     }
 
-    public async Task AddItemBonusAsync(Guid familyId, Guid childId, Guid? parentId, string ruleType, string identity, int minutes, DateTime? appliedUtc = null, CancellationToken ct = default)
+    public async Task AddItemBonusAsync(Guid familyId, Guid childId, Guid? parentId, string ruleType, string identity, int minutes, DateTime? appliedUtc = null, CancellationToken ct = default, bool record = true)
     {
         if (ruleType is not ("site" or "app"))
             throw new InvalidOperationException(AppText.Get("Error.UnknownRuleType"));
@@ -373,7 +373,7 @@ public sealed class RuleService
             });
         }
 
-        _db.OverrideEvents.Add(new OverrideEvent
+        if (record) _db.OverrideEvents.Add(new OverrideEvent
         {
             FamilyId = familyId,
             ChildId = childId,
@@ -386,6 +386,22 @@ public sealed class RuleService
         await _db.SaveChangesAsync(ct);
         _logger?.LogInformation("Item bonus {Minutes}m added for {Type} {Identity} by parent {ParentId}, child {ChildId}, family {FamilyId}",
             minutes, ruleType, identity, parentId, childId, familyId);
+    }
+
+    /// <summary>Ends timed access before its time, so the normal rule applies again.</summary>
+    public async Task EndItemBonusAsync(Guid familyId, Guid childId, string ruleType, string identity, CancellationToken ct = default)
+    {
+        if (ruleType is not ("site" or "app"))
+            throw new InvalidOperationException(AppText.Get("Error.UnknownRuleType"));
+        await EnsureChildAsync(familyId, childId, ct);
+        identity = ruleType == "site" ? NormalizeDomain(identity) : NormalizeAppIdentity(identity);
+        var active = await _db.ItemBonuses
+            .Where(b => b.FamilyId == familyId && b.ChildId == childId && b.RuleType == ruleType && b.Identity == identity && b.UntilUtc > DateTime.UtcNow)
+            .ToListAsync(ct);
+        if (active.Count == 0) return;
+        _db.ItemBonuses.RemoveRange(active);
+        await _db.SaveChangesAsync(ct);
+        _logger?.LogInformation("Timed access ended for {Type} {Identity}, child {ChildId}, family {FamilyId}", ruleType, identity, childId, familyId);
     }
 
     public async Task ToggleCategoryAsync(Guid familyId, Guid childId, Guid? parentId, string key, bool enabled, CancellationToken ct = default)

@@ -2294,4 +2294,33 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Permissions.DeviceFilterAria" xml:space="preserve"><value>Device filter</value></data>
   <data name="Schedule.PageTitle" xml:space="preserve"><value>Schedule · Parental OpControl</value></data>
   <data name="Permissions.PageTitle" xml:space="preserve"><value>Permissions · Parental OpControl</value></data>
+  <data name="RulePanel.Options" xml:space="preserve"><value>Options</value></data>
+  <data name="RulePanel.Rule" xml:space="preserve"><value>Rule</value></data>
+  <data name="RulePanel.AlwaysAllow" xml:space="preserve"><value>Always allow</value></data>
+  <data name="RulePanel.SiteHelp" xml:space="preserve"><value>No rule means it only follows the categories you block.</value></data>
+  <data name="RulePanel.AppHelp" xml:space="preserve"><value>Always allow does not count toward screen time. No rule does.</value></data>
+  <data name="RulePanel.ForAWhile" xml:space="preserve"><value>Allow for a while</value></data>
+  <data name="RulePanel.ForAWhileHelp" xml:space="preserve"><value>It is blocked or limited again by itself when the time ends. Device locks still apply.</value></data>
+  <data name="RulePanel.Minutes" xml:space="preserve"><value>{0} min</value></data>
+  <data name="RulePanel.OneHour" xml:space="preserve"><value>1 hour</value></data>
+  <data name="RulePanel.Hours" xml:space="preserve"><value>{0} hours</value></data>
+  <data name="RulePanel.RestOfToday" xml:space="preserve"><value>Rest of today</value></data>
+  <data name="RulePanel.EndNow" xml:space="preserve"><value>End time now</value></data>
+  <data name="RulePanel.MinutesADay" xml:space="preserve"><value>minutes a day</value></data>
+  <data name="RulePanel.SetLimit" xml:space="preserve"><value>Set limit</value></data>
+  <data name="RulePanel.DuringSchedule" xml:space="preserve"><value>Block only during a schedule</value></data>
+  <data name="RulePanel.DuringScheduleHelp" xml:space="preserve"><value>Tap a schedule. Outside those hours it is not blocked by this rule.</value></data>
+  <data name="RulePanel.NoSchedules" xml:space="preserve"><value>You have no schedules yet.</value></data>
+  <data name="RulePanel.CreateSchedule" xml:space="preserve"><value>Create one</value></data>
+  <data name="RulePanel.SiteDetails" xml:space="preserve"><value>See details about this website</value></data>
+  <data name="RulePanel.Until" xml:space="preserve"><value>Until {0}</value></data>
+  <data name="RulePanel.StateUntil" xml:space="preserve"><value>{0} is allowed until {1}</value></data>
+  <data name="RulePanel.StateSchedule" xml:space="preserve"><value>{0} is blocked during {1}</value></data>
+  <data name="RulePanel.StateCategory" xml:space="preserve"><value>{0} is blocked by a category</value></data>
+  <data name="RulePanel.StateBlocked" xml:space="preserve"><value>{0} is blocked</value></data>
+  <data name="RulePanel.StateAllowed" xml:space="preserve"><value>{0} is always allowed</value></data>
+  <data name="RulePanel.StateLimit" xml:space="preserve"><value>{0} is limited to {1} a day</value></data>
+  <data name="RulePanel.StateNone" xml:space="preserve"><value>{0} has no rule</value></data>
+  <data name="RulePanel.TimeToast" xml:space="preserve"><value>{0} is allowed until {1}.</value></data>
+  <data name="RulePanel.TimeEndedToast" xml:space="preserve"><value>Extra time for {0} ended.</value></data>
 </root>

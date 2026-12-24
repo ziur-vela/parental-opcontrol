@@ -1,0 +1,117 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@* The one place where a parent decides what happens with a website or an app. *@
+@using OpControl.Parental.Server.Data
+@using ScheduleEntity = OpControl.Parental.Server.Data.Schedule
+@inject IStringLocalizer<AppStrings> L
+
+<div class="perm-menu rule-panel" role="group" aria-label="@L["Permissions.ChangeFor", Name]">
+    <div class="rule-now @StateClass">
+        <span>@StateText</span>
+        <button type="button" class="rule-close" aria-label="@L["Common.Close"]" @onclick="OnClose">×</button>
+    </div>
+
+    <div class="rule-part">
+        <div class="rule-title">@L["RulePanel.Rule"]</div>
+        <div class="rule-choices">
+            <button type="button" class="rule-btn block @(AlwaysBlocked ? "current" : "")" aria-pressed="@(AlwaysBlocked ? "true" : "false")" disabled="@Busy" @onclick="OnBlock">@L["Permissions.BlockAlways"]</button>
+            <button type="button" class="rule-btn allow @(AlwaysAllowed ? "current" : "")" aria-pressed="@(AlwaysAllowed ? "true" : "false")" disabled="@Busy" @onclick="OnAllow">@L["RulePanel.AlwaysAllow"]</button>
+            <button type="button" class="rule-btn @(HasRule ? "" : "current")" aria-pressed="@(HasRule ? "false" : "true")" disabled="@Busy" @onclick="OnRemove">@L["Permissions.NoRule"]</button>
+        </div>
+        <div class="rule-help">@L[IsSite ? "RulePanel.SiteHelp" : "RulePanel.AppHelp"]</div>
+    </div>
+
+    @if (CanGiveTime)
+    {
+        <div class="rule-part">
+            <div class="rule-title">@L["RulePanel.ForAWhile"]</div>
+            <div class="rule-choices">
+                @foreach (var minutes in Times)
+                {
+                    <button type="button" class="rule-btn time" disabled="@Busy" @onclick="() => OnGiveTime.InvokeAsync(minutes)">@TimeLabel(minutes)</button>
+                }
+                <button type="button" class="rule-btn time" disabled="@Busy" @onclick="() => OnGiveTime.InvokeAsync(0)">@L["RulePanel.RestOfToday"]</button>
+                @if (TimeActive)
+                {
+                    <button type="button" class="rule-btn block" disabled="@Busy" @onclick="OnEndTime">@L["RulePanel.EndNow"]</button>
+                }
+            </div>
+            <div class="rule-help">@L["RulePanel.ForAWhileHelp"]</div>
+        </div>
+    }
+
+    @if (!IsSite)
+    {
+        <div class="rule-part">
+            <div class="rule-title">@L["Permissions.DailyLimitAction"]</div>
+            <div class="rule-line">
+                <input class="tab-input" type="number" min="1" max="1440" aria-label="@L["Permissions.DailyLimitMinutes"]" @bind="_limit" />
+                <span class="rule-unit">@L["RulePanel.MinutesADay"]</span>
+                <button type="button" class="rule-btn" disabled="@Busy" @onclick="() => OnLimit.InvokeAsync(_limit)">@L["RulePanel.SetLimit"]</button>
+            </div>
+        </div>
+    }
+
+    <div class="rule-part">
+        <div class="rule-title">@L["RulePanel.DuringSchedule"]</div>
+        @if (Schedules.Count == 0)
+        {
+            <div class="rule-help">@L["RulePanel.NoSchedules"] <a href="/schedule">@L["RulePanel.CreateSchedule"]</a></div>
+        }
+        else
+        {
+            <div class="rule-choices">
+                @foreach (var schedule in Schedules)
+                {
+                    var on = ScheduleId == schedule.Id;
+                    <button type="button" class="rule-btn time @(on ? "current" : "")" aria-pressed="@(on ? "true" : "false")" disabled="@Busy" @onclick="() => OnSchedule.InvokeAsync(schedule.Id)">@schedule.Name</button>
+                }
+            </div>
+            <div class="rule-help">@L["RulePanel.DuringScheduleHelp"]</div>
+        }
+    </div>
+
+    @if (IsSite)
+    {
+        <button type="button" class="rule-link" @onclick="OnDetails">@L["RulePanel.SiteDetails"]</button>
+    }
+</div>
+
+@code {
+    private static readonly int[] Times = [15, 30, 60, 120];
+
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public bool IsSite { get; set; }
+    [Parameter] public string StateText { get; set; } = "";
+    [Parameter] public string StateClass { get; set; } = "";
+    [Parameter] public bool HasRule { get; set; }
+    [Parameter] public bool AlwaysBlocked { get; set; }
+    [Parameter] public bool AlwaysAllowed { get; set; }
+    [Parameter] public bool CanGiveTime { get; set; }
+    [Parameter] public bool TimeActive { get; set; }
+    [Parameter] public int LimitMinutes { get; set; } = 60;
+    [Parameter] public Guid? ScheduleId { get; set; }
+    [Parameter] public IReadOnlyList<ScheduleEntity> Schedules { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnBlock { get; set; }
+    [Parameter] public EventCallback OnAllow { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+    /// <summary>Minutes, or 0 for the rest of the child's day.</summary>
+    [Parameter] public EventCallback<int> OnGiveTime { get; set; }
+    [Parameter] public EventCallback OnEndTime { get; set; }
+    [Parameter] public EventCallback<int> OnLimit { get; set; }
+    [Parameter] public EventCallback<Guid> OnSchedule { get; set; }
+    [Parameter] public EventCallback OnDetails { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private int _limit = 60;
+
+    // Only once: the page refreshes every 30 seconds and must not undo what the parent is typing.
+    protected override void OnInitialized() => _limit = LimitMinutes;
+
+    private string TimeLabel(int minutes) =>
+        minutes < 60 ? L["RulePanel.Minutes", minutes]
+        : minutes == 60 ? L["RulePanel.OneHour"]
+        : L["RulePanel.Hours", minutes / 60];
+}
