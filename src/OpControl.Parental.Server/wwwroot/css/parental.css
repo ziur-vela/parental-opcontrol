@@ -2353,3 +2353,8 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .act-toolbar { gap: 12px; }
 }
 @media (max-width: 1270px) { .fm-tab.active .nav-count { top: -7px; right: -5px; z-index: 2; } }
+@media (max-width: 560px) {
+    /* Any filter that has to wrap becomes separate buttons too */
+    .tab-head-right .seg-group { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; border: 0; border-radius: 0; background: transparent; }
+    .tab-head-right .seg-group .seg-btn { border: 2px solid var(--btn-edge); border-bottom-width: 4px; border-radius: 10px; }
+}
