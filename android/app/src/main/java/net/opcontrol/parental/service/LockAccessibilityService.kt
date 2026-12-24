@@ -78,6 +78,7 @@ class LockAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var overlay: LockOverlayController? = null
     private var blockOverlay: BlockOverlayController? = null
+    private var pendingBlockAction: (() -> Unit)? = null
     private var timerPill: TimerPillController? = null
     private var remoteNotice: RemoteNoticeController? = null
     private var callMonitor: CallStateMonitor? = null
@@ -156,9 +157,16 @@ class LockAccessibilityService : AccessibilityService() {
                 handler.post { updateOverlay(forceReattach = true) }
             }
         )
-        blockOverlay = BlockOverlayController(this) {
-            performSafely(GLOBAL_ACTION_HOME)
-        }
+        blockOverlay = BlockOverlayController(
+            this,
+            onHome = { afterForceStop { leaveBlockScreen() } },
+            onAskParent = {
+                afterForceStop {
+                    leaveBlockScreen()
+                    LockedChatLauncher.openMessagesFromOverlay(applicationContext)
+                }
+            }
+        )
         timerPill = TimerPillController(this)
         remoteNotice = RemoteNoticeController(this)
         audioFocus = AudioFocusSuppressor(this)
@@ -187,6 +195,10 @@ class LockAccessibilityService : AccessibilityService() {
                     updateOverlay(forceReattach = true)
                 } catch (_: Exception) {
                 }
+                pendingBlockAction?.let { action ->
+                    pendingBlockAction = null
+                    action()
+                }
             }, FORCE_STOP_FINISH_MS)
         }
         ensureBlockedChannel()
@@ -195,7 +207,11 @@ class LockAccessibilityService : AccessibilityService() {
         })
         callMonitor = CallStateMonitor(this) { status ->
             callTracker?.update(status)
-            handler.post { updateOverlay(forceReattach = false) }
+            handler.post {
+                // A call always wins over the blocked-app screen.
+                if (status != net.opcontrol.parental.core.CallStatus.IDLE) blockOverlay?.hide()
+                updateOverlay(forceReattach = false)
+            }
         }
         callMonitor?.start()
         callTracker?.refresh()
@@ -597,6 +613,7 @@ class LockAccessibilityService : AccessibilityService() {
             return
         }
         val label = AppInventoryReporter.appLabel(this, blockedPkg)
+        blockOverlay?.blockedPackage = blockedPkg
         val kind = if (decision.reason == AppBlockReason.TIME_LIMIT) {
             BlockOverlayKind.TIME_LIMIT
         } else {
@@ -640,6 +657,16 @@ class LockAccessibilityService : AccessibilityService() {
         } else if (fallbackBlockedPackage == blockedPkg) {
             blockOverlay?.render(kind, label, shouldShow = true, forceReattach = forceReattach)
         }
+    }
+
+    /** The app is still being closed behind the screen: run the tapped button once that ends. */
+    private fun afterForceStop(action: () -> Unit) {
+        if (forceStop?.isRunning() == true) pendingBlockAction = action else action()
+    }
+
+    private fun leaveBlockScreen() {
+        performSafely(GLOBAL_ACTION_HOME)
+        blockOverlay?.hide()
     }
 
     private fun verifyLeftBlocked(blockedPkg: String, kind: BlockOverlayKind, label: String?) {
@@ -926,7 +953,8 @@ class LockAccessibilityService : AccessibilityService() {
             private set
         private const val BLOCKED_CHANNEL_ID = "blocked_apps"
         private const val BLOCKED_NOTIFICATION_ID = 2001
-        private const val BRIEF_OVERLAY_MS = 2_500L
+        /** Long enough to read the blocked screen and reach its buttons. */
+        private const val BRIEF_OVERLAY_MS = 8_000L
         private const val LEFT_VERIFY_MS = 900L
         private const val TAMPER_BACK_RECHECK_MS = 400L
         private const val FORCE_STOP_FINISH_MS = 350L

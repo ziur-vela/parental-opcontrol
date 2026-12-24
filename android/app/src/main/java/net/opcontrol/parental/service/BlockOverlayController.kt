@@ -4,8 +4,10 @@
 package net.opcontrol.parental.service
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -15,6 +17,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
@@ -33,15 +36,20 @@ enum class BlockOverlayKind {
 
 /**
  * Full-screen accessibility overlay for blocked apps, per-app time limits and
- * the uninstall tamper warning. Same window type and styling as the lock overlay.
+ * the uninstall tamper warning. Same window type and Luna look as the lock overlay.
  */
 class BlockOverlayController(
     private val context: Context,
-    private val onHome: () -> Unit
+    private val onHome: () -> Unit,
+    private val onAskParent: () -> Unit
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
+    /** Package shown on the shop sign; set before rendering a blocked app. */
+    var blockedPackage: String? = null
     private var root: FrameLayout? = null
+    private var contentColumn: LinearLayout? = null
+    private var bottomInset = 0
     private var attached = false
     private var currentKey: String? = null
     private var lastLanguage: String? = null
@@ -63,7 +71,7 @@ class BlockOverlayController(
         val language = AppRepository.deviceState.value?.language ?: ""
         val languageChanged = language != lastLanguage
         lastLanguage = language
-        val key = "${kind.name}|${label.orEmpty()}"
+        val key = "${kind.name}|${label.orEmpty()}|${blockedPackage.orEmpty()}"
         if (!attached) {
             currentKey = key
             attach()
@@ -106,6 +114,14 @@ class BlockOverlayController(
         root = FrameLayout(context).apply {
             setBackgroundColor(BG)
             isClickable = true
+            setOnApplyWindowInsetsListener { _, insets ->
+                val bottom = readBottomInset(insets)
+                if (bottom != bottomInset) {
+                    bottomInset = bottom
+                    contentColumn?.setPadding(dp(24), dp(24), dp(24), dp(20) + maxOf(bottom, dp(24)))
+                }
+                insets
+            }
         }
     }
 
@@ -162,91 +178,121 @@ class BlockOverlayController(
         AppLanguage.localizedContext(context, AppRepository.deviceState.value?.language)
 
     private fun rebuild(kind: BlockOverlayKind, label: String?) {
+        val container = root ?: return
         if (!attached) return
         val ctx = localized()
-        val column = newColumn(ctx)
+        val appName = label?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.app_unknown_name)
+        val sceneKind = when (kind) {
+            BlockOverlayKind.APP_BLOCKED -> BlockedSceneKind.APP
+            BlockOverlayKind.TIME_LIMIT -> BlockedSceneKind.TIME_LIMIT
+            BlockOverlayKind.TAMPER -> BlockedSceneKind.PROTECTED
+        }
         val (titleText, bodyText) = when (kind) {
-            BlockOverlayKind.APP_BLOCKED -> ctx.getString(R.string.app_blocked_title) to
-                ctx.getString(R.string.app_blocked_body)
-            BlockOverlayKind.TIME_LIMIT -> ctx.getString(
-                R.string.app_time_limit_title,
-                label?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.app_unknown_name)
-            ) to ctx.getString(R.string.app_time_limit_body)
-            BlockOverlayKind.TAMPER -> if (label == "location") {
-                ctx.getString(R.string.tamper_location_title) to ctx.getString(R.string.tamper_location_body)
-            } else {
-                ctx.getString(R.string.tamper_remove_title) to ctx.getString(R.string.tamper_remove_body)
-            }
+            BlockOverlayKind.APP_BLOCKED ->
+                ctx.getString(R.string.block_title_app) to ctx.getString(R.string.block_body_app, appName)
+            BlockOverlayKind.TIME_LIMIT ->
+                ctx.getString(R.string.block_title_time) to ctx.getString(R.string.block_body_time, appName)
+            BlockOverlayKind.TAMPER -> ctx.getString(R.string.block_title_parent) to ctx.getString(
+                if (label == "location") R.string.tamper_location_body else R.string.tamper_remove_body
+            )
         }
-        column.addView(textView(ctx, titleText, 42f, TEXT, true))
-        column.addView(textView(ctx, bodyText, 22f, MINT, false), marginParams(top = 18))
-        if (!label.isNullOrBlank() && kind == BlockOverlayKind.APP_BLOCKED) {
-            column.addView(textView(ctx, label, 20f, PALE, false), marginParams(top = 12))
-        }
-        column.addView(space(36))
-        column.addView(actionButton(ctx, ctx.getString(R.string.app_blocked_home), true) {
-            onHome()
-        }, widthParams())
-    }
 
-    private fun newColumn(ctx: Context): LinearLayout {
+        container.removeAllViews()
+        val icon = if (kind == BlockOverlayKind.TAMPER) null else appIcon()
+        container.addView(BlockedSceneView(ctx, sceneKind, icon), FrameLayout.LayoutParams(MATCH, MATCH))
+        container.addView(View(ctx).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.TRANSPARENT, Color.TRANSPARENT, Color.TRANSPARENT, Color.TRANSPARENT,
+                    Color.TRANSPARENT, BG, BG, BG
+                )
+            )
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+
         val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(26), dp(34), dp(26), dp(34))
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(24), dp(24), dp(20) + maxOf(bottomInset, dp(24)))
         }
+        contentColumn = column
+        column.addView(textView(ctx, titleText, 29f, TEXT, font(R.font.fredoka, Typeface.DEFAULT_BOLD), true), marginParams())
+        column.addView(textView(ctx, bodyText, 16f, PALE, font(R.font.nunito, Typeface.DEFAULT), false), marginParams(top = 8, bottom = 18))
+        if (kind != BlockOverlayKind.TAMPER) {
+            column.addView(actionButton(ctx, ctx.getString(R.string.block_ask_parent), true) { onAskParent() }, marginParams(bottom = 10))
+        }
+        column.addView(
+            actionButton(ctx, ctx.getString(R.string.app_blocked_home), kind == BlockOverlayKind.TAMPER) { onHome() },
+            marginParams()
+        )
         val scroll = ScrollView(ctx).apply {
             isFillViewport = true
-            setBackgroundColor(BG)
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
-        scroll.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
-        val container = root ?: return column
-        container.removeAllViews()
+        scroll.addView(column, FrameLayout.LayoutParams(MATCH, WRAP))
         container.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
-        return column
+        container.requestApplyInsets()
     }
 
-    private fun textView(ctx: Context, text: String, sizeSp: Float, color: Int, bold: Boolean): TextView {
-        return TextView(ctx).apply {
+    private fun appIcon(): Drawable? {
+        val pkg = blockedPackage ?: return null
+        return try {
+            context.packageManager.getApplicationIcon(pkg)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun font(id: Int, fallback: Typeface): Typeface = try {
+        context.resources.getFont(id)
+    } catch (_: Exception) {
+        fallback
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readBottomInset(insets: WindowInsets): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            insets.getInsets(WindowInsets.Type.systemBars()).bottom
+        } else {
+            insets.systemWindowInsetBottom
+        }
+
+    private fun textView(ctx: Context, text: String, sizeSp: Float, color: Int, face: Typeface, bold: Boolean): TextView =
+        TextView(ctx).apply {
             this.text = text
             setTextColor(color)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
             gravity = Gravity.CENTER
-            if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = if (bold) Typeface.create(face, Typeface.BOLD) else face
+            if (!bold) fontVariationSettings = "'wght' 600"
         }
-    }
 
-    private fun actionButton(ctx: Context, label: String, primary: Boolean, onClick: () -> Unit): Button {
-        return Button(ctx).apply {
+    private fun actionButton(ctx: Context, label: String, primary: Boolean, onClick: () -> Unit): Button =
+        Button(ctx).apply {
             text = label
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (primary) 19f else 17f)
-            setTextColor(if (primary) BG else TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(if (primary) DEEP_INK else TEXT)
+            typeface = font(R.font.nunito, Typeface.DEFAULT)
+            fontVariationSettings = "'wght' 800"
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(if (primary) PRIMARY else SURFACE_VARIANT)
-                if (!primary) setStroke(dp(1).coerceAtLeast(1), OUTLINE)
+                cornerRadius = dp(26).toFloat()
+                setColor(if (primary) GOLD else 0xCC141A38.toInt())
+                if (!primary) setStroke(dp(2).coerceAtLeast(1), OUTLINE)
             }
-            minHeight = dp(54)
-            minimumHeight = dp(54)
-            setPadding(dp(22), dp(10), dp(22), dp(10))
+            minHeight = dp(52)
+            minimumHeight = dp(52)
+            setPadding(dp(22), dp(8), dp(22), dp(8))
             stateListAnimator = null
             setOnClickListener { onClick() }
         }
-    }
-
-    private fun space(dpValue: Int): View = View(context).apply {
-        layoutParams = LinearLayout.LayoutParams(1, dp(dpValue))
-    }
 
     private fun marginParams(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(MATCH, WRAP).apply {
             setMargins(0, dp(top), 0, dp(bottom))
         }
-
-    private fun widthParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(0, dp(2), 0, dp(2)) }
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
@@ -254,12 +300,11 @@ class BlockOverlayController(
         private const val TAG = "OpControlBlockOverlay"
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-        private const val BG = 0xFF0B1026.toInt()
-        private const val SURFACE_VARIANT = 0xFF1E2952.toInt()
-        private const val OUTLINE = 0xFF334170.toInt()
-        private const val PRIMARY = 0xFF8FB4FF.toInt()
-        private const val TEXT = 0xFFEDF2FF.toInt()
-        private const val PALE = 0xFFC8EADF.toInt()
-        private const val MINT = 0xFF7EE8C4.toInt()
+        private const val BG = 0xFF141A38.toInt()
+        private const val OUTLINE = 0xFF9AA6E8.toInt()
+        private const val GOLD = 0xFFF6DC7E.toInt()
+        private const val DEEP_INK = 0xFF23241C.toInt()
+        private const val TEXT = 0xFFFFFFFF.toInt()
+        private const val PALE = 0xFFDFE3FF.toInt()
     }
 }

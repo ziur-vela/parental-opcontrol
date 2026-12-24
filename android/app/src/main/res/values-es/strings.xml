@@ -133,10 +133,8 @@
 
     <string name="lock_call_button">Emergencia / llamar</string>
     <string name="app_blocked_title">Esta aplicación está bloqueada</string>
-    <string name="app_blocked_body">Pide a un papá o mamá si necesitas esta aplicación.</string>
     <string name="app_blocked_home">Ir al inicio</string>
     <string name="app_time_limit_title">Se alcanzó el límite de tiempo para %1$s</string>
-    <string name="app_time_limit_body">El tiempo de esta aplicación terminó por hoy.</string>
     <string name="app_unknown_name">esta aplicación</string>
     <string name="tamper_remove_title">Pide a un papá o mamá que quite Parental OpControl</string>
     <string name="tamper_remove_body">Este dispositivo está supervisado. Quitarlo requiere a un papá o mamá.</string>
@@ -514,4 +512,10 @@
     <string name="update_ready_body_generic">Toca para terminar de actualizar Parental OpControl.</string>
     <string name="update_play_protect_title">Toca Analizar app para terminar la actualización</string>
     <string name="update_play_protect_body">Google Play Protect pregunta sobre la actualización %1$s. Toca "Analizar app" para seguir instalando Parental OpControl.</string>
+    <string name="block_title_app">Esta aplicación está cerrada</string>
+    <string name="block_body_app">%1$s no está disponible en este momento. Puedes preguntarles a tus papás.</string>
+    <string name="block_title_time">Es todo por hoy</string>
+    <string name="block_body_time">Tu tiempo con %1$s ya se terminó por hoy.</string>
+    <string name="block_title_parent">Esto necesita a un papá o mamá</string>
+    <string name="block_ask_parent">Preguntar a mis papás</string>
 </resources>
