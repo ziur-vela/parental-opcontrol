@@ -119,9 +119,8 @@ else
                                 <span class="perm-icon" aria-hidden="true">@DashboardFilters.Initial(row.Domain)</span>
                                 <div class="perm-item-main">
                                     <div class="perm-item-name">@row.Domain</div>
-                                    <div class="perm-sub">@WebsiteSubtitle(row)</div>
+                                    <div class="perm-status"><span class="perm-pill @WebsitePillClass(row)">@WebsitePillText(row)</span><span class="perm-sub">@WebsiteSubtitle(row)</span></div>
                                 </div>
-                                <span class="perm-pill @WebsitePillClass(row)">@WebsitePillText(row)</span>
                                 <div class="perm-change-wrap">
                                     <button type="button" class="key-btn small quick" disabled="@(!_canWebsites || _busy)" @onclick="() => QuickSiteAsync(row)">
                                         @L[row.BonusUntilUtc is not null ? "RulePanel.EndNow" : row.IsBlocked ? "Websites.Unblock" : "Common.Block"]
@@ -201,9 +200,8 @@ else
                             </span>
                             <div class="perm-item-main">
                                 <div class="perm-item-name">@app.DisplayName</div>
-                                <div class="perm-sub">@AppSubtitle(app)</div>
+                                <div class="perm-status"><span class="perm-pill @AppPillClass(app)">@AppPillText(app)</span><span class="perm-sub">@AppSubtitle(app)</span></div>
                             </div>
-                            <span class="perm-pill @AppPillClass(app)">@AppPillText(app)</span>
                             <div class="perm-change-wrap">
                                 <button type="button" class="key-btn small quick" disabled="@(!_canApps || _busy)" @onclick="() => QuickAppAsync(app)">
                                     @L[app.BonusUntilUtc is not null ? "RulePanel.EndNow" : app.Blocked ? "Websites.Unblock" : "Common.Block"]

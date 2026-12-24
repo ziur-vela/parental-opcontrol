@@ -144,7 +144,7 @@ public class LocalizationTests
             "Layout.Beta", "AboutPage.BetaBadge", "Devices.Capacity",
             "Devices.UptimeDays", "Devices.UptimeHours", "Devices.UptimeMinutes",
             "Devices.WarningCpu", "Devices.WarningRam", "Devices.WarningMinutes",
-            "Devices.PowerResultDetail", "Activity.Power.Detail", "Activity.Power.DetailReason", "Location.Coordinates", "Devices.ConnectionWifi"
+            "Devices.PowerResultDetail", "Activity.Power.Detail", "Activity.Power.DetailReason", "Location.Coordinates", "Devices.ConnectionWifi", "RulePanel.Minutes"
         };
         Assert.All(identical, key => Assert.Contains(key, allowed));
     }

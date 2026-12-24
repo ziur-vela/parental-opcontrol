@@ -2385,9 +2385,13 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .rule-btn:disabled { opacity: .5; cursor: not-allowed; }
 .rule-btn:focus-visible, .rule-link:focus-visible, .rule-close:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .rule-link { align-self: flex-start; min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--blue); font: 700 13px var(--sans); cursor: pointer; text-decoration: underline; }
-.key-btn.small.quick { min-width: 84px; justify-content: center; }
+.key-btn.small.quick { min-width: 80px; justify-content: center; }
+.perm-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; }
+.perm-status .perm-pill { padding: 1px 8px; font-size: 12px; }
 @media (max-width: 900px) {
     .perm-change-wrap { display: flex; gap: 8px; }
     .rule-panel { max-height: 82vh; }
+    .perm-site-scroll > .perm-item, .perm-app-scroll > .perm-item { grid-template-areas: "icon main main" ". change change"; }
+    .perm-site-scroll .perm-change-wrap .key-btn, .perm-app-scroll .perm-change-wrap .key-btn { flex: 1 1 0; justify-content: center; }
     .rule-now { position: sticky; top: 0; z-index: 1; }
 }

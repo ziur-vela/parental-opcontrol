@@ -2305,7 +2305,7 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="RulePanel.OneHour" xml:space="preserve"><value>1 hora</value></data>
   <data name="RulePanel.Hours" xml:space="preserve"><value>{0} horas</value></data>
   <data name="RulePanel.RestOfToday" xml:space="preserve"><value>Resto del día</value></data>
-  <data name="RulePanel.EndNow" xml:space="preserve"><value>Terminar ahora</value></data>
+  <data name="RulePanel.EndNow" xml:space="preserve"><value>Terminar</value></data>
   <data name="RulePanel.MinutesADay" xml:space="preserve"><value>minutos al día</value></data>
   <data name="RulePanel.SetLimit" xml:space="preserve"><value>Fijar límite</value></data>
   <data name="RulePanel.DuringSchedule" xml:space="preserve"><value>Bloquear solo durante un horario</value></data>

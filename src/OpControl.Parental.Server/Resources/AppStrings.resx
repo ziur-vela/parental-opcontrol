@@ -2305,7 +2305,7 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="RulePanel.OneHour" xml:space="preserve"><value>1 hour</value></data>
   <data name="RulePanel.Hours" xml:space="preserve"><value>{0} hours</value></data>
   <data name="RulePanel.RestOfToday" xml:space="preserve"><value>Rest of today</value></data>
-  <data name="RulePanel.EndNow" xml:space="preserve"><value>End time now</value></data>
+  <data name="RulePanel.EndNow" xml:space="preserve"><value>End now</value></data>
   <data name="RulePanel.MinutesADay" xml:space="preserve"><value>minutes a day</value></data>
   <data name="RulePanel.SetLimit" xml:space="preserve"><value>Set limit</value></data>
   <data name="RulePanel.DuringSchedule" xml:space="preserve"><value>Block only during a schedule</value></data>
