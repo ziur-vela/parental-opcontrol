@@ -55,7 +55,7 @@ public static class DashboardTime
             return new FamilyZoneInfo(Resolve(explicitId), explicitId, null, null, false);
 
         var device = await db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == familyId)
+            .Where(d => d.FamilyId == familyId && !d.IsRevoked)
             .OrderByDescending(d => d.LastSeenUtc ?? DateTime.MinValue)
             .Select(d => new { d.Id, d.Name, d.TimeZoneId })
             .FirstOrDefaultAsync(ct);

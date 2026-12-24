@@ -150,7 +150,7 @@
         using var scope = Scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
         var rows = await db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == familyId)
+            .Where(d => d.FamilyId == familyId && !d.IsRevoked)
             .OrderBy(d => d.Name)
             .Join(db.Children.AsNoTracking(), d => d.ChildId, c => c.Id, (d, c) => new { d.Id, d.Name, d.Platform, d.FormFactor, d.DetectedFormFactor, d.MetricsBatteryState, ChildName = c.Name })
             .ToListAsync();

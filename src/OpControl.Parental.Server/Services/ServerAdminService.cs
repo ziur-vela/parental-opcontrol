@@ -31,7 +31,7 @@ public sealed class ServerAdminService
                 .FirstOrDefaultAsync(ct);
             var owner = new { Email = ownerRow?.Email ?? "", DisplayName = ownerRow?.DisplayName ?? "" };
             var children = await _db.Children.AsNoTracking().CountAsync(c => c.FamilyId == family.Id, ct);
-            var devices = await _db.Devices.AsNoTracking().CountAsync(d => d.FamilyId == family.Id, ct);
+            var devices = await _db.Devices.AsNoTracking().CountAsync(d => d.FamilyId == family.Id && !d.IsRevoked, ct);
             var lastDevice = await _db.Devices.AsNoTracking().Where(d => d.FamilyId == family.Id)
                 .MaxAsync(d => (DateTime?)d.LastSeenUtc, ct);
             var lastAlert = await _db.Alerts.AsNoTracking().Where(a => a.FamilyId == family.Id)

@@ -744,7 +744,7 @@ else
                 .OrderBy(r => r.DisplayName)
                 .ToListAsync();
             var deviceRows = await db.Devices.AsNoTracking()
-                .Where(d => d.FamilyId == _familyId && d.ChildId == childId)
+                .Where(d => d.FamilyId == _familyId && d.ChildId == childId && !d.IsRevoked)
                 .OrderBy(d => d.Name)
                 .ToListAsync();
             var devices = deviceRows.Select(d => new DevicePick { Id = d.Id, Name = DeviceDisplayName.Clean(d.Name), Platform = d.Platform }).ToList();

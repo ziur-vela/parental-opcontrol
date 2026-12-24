@@ -2323,4 +2323,20 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="RulePanel.StateNone" xml:space="preserve"><value>{0} no tiene regla</value></data>
   <data name="RulePanel.TimeToast" xml:space="preserve"><value>{0} está permitido hasta las {1}.</value></data>
   <data name="RulePanel.TimeEndedToast" xml:space="preserve"><value>Terminó el tiempo extra de {0}.</value></data>
+  <data name="Children.AddTitle" xml:space="preserve"><value>Agregar un hijo</value></data>
+  <data name="Children.Name" xml:space="preserve"><value>Nombre</value></data>
+  <data name="Children.DateOptional" xml:space="preserve"><value>Fecha de nacimiento (opcional)</value></data>
+  <data name="Children.AddButton" xml:space="preserve"><value>Agregar hijo</value></data>
+  <data name="Children.AddedNext" xml:space="preserve"><value>Se agregó a {0}. Ahora agrega su dispositivo:</value></data>
+  <data name="Children.NameRequired" xml:space="preserve"><value>Escribe el nombre del hijo.</value></data>
+  <data name="Children.NameTaken" xml:space="preserve"><value>Ya hay un hijo llamado {0}.</value></data>
+  <data name="Children.TooMany" xml:space="preserve"><value>Una familia puede tener hasta {0} hijos.</value></data>
+  <data name="Devices.RemoveTitle" xml:space="preserve"><value>¿Ya no usas este dispositivo?</value></data>
+  <data name="Devices.RemoveHint" xml:space="preserve"><value>Quita de tu familia un dispositivo roto, vendido o reemplazado.</value></data>
+  <data name="Devices.RemoveButton" xml:space="preserve"><value>Quitar dispositivo</value></data>
+  <data name="Devices.RemoveConfirmTitle" xml:space="preserve"><value>¿Quitar {0}?</value></data>
+  <data name="Devices.RemoveConfirmBody" xml:space="preserve"><value>Sale de los dispositivos de {0} y ya no podrá conectarse. Su actividad pasada se queda en Actividad.</value></data>
+  <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>Si el dispositivo todavía funciona, desinstala también Parental OpControl; mientras tanto conserva las últimas reglas que recibió. Para usarlo de nuevo, agrégalo como dispositivo nuevo.</value></data>
+  <data name="Devices.Removed" xml:space="preserve"><value>Se quitó {0}.</value></data>
+  <data name="Activity.Option.DeviceRemoved" xml:space="preserve"><value>Dispositivo quitado</value></data>
 </root>

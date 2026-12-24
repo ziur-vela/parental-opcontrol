@@ -2323,4 +2323,20 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="RulePanel.StateNone" xml:space="preserve"><value>{0} has no rule</value></data>
   <data name="RulePanel.TimeToast" xml:space="preserve"><value>{0} is allowed until {1}.</value></data>
   <data name="RulePanel.TimeEndedToast" xml:space="preserve"><value>Extra time for {0} ended.</value></data>
+  <data name="Children.AddTitle" xml:space="preserve"><value>Add a child</value></data>
+  <data name="Children.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Children.DateOptional" xml:space="preserve"><value>Date of birth (optional)</value></data>
+  <data name="Children.AddButton" xml:space="preserve"><value>Add child</value></data>
+  <data name="Children.AddedNext" xml:space="preserve"><value>{0} was added. Next, add their device:</value></data>
+  <data name="Children.NameRequired" xml:space="preserve"><value>Enter the child's name.</value></data>
+  <data name="Children.NameTaken" xml:space="preserve"><value>There is already a child named {0}.</value></data>
+  <data name="Children.TooMany" xml:space="preserve"><value>A family can have up to {0} children.</value></data>
+  <data name="Devices.RemoveTitle" xml:space="preserve"><value>No longer using this device?</value></data>
+  <data name="Devices.RemoveHint" xml:space="preserve"><value>Take a broken, sold or replaced device out of your family.</value></data>
+  <data name="Devices.RemoveButton" xml:space="preserve"><value>Remove device</value></data>
+  <data name="Devices.RemoveConfirmTitle" xml:space="preserve"><value>Remove {0}?</value></data>
+  <data name="Devices.RemoveConfirmBody" xml:space="preserve"><value>It leaves {0}'s devices and can no longer connect. Its past activity stays in Activity.</value></data>
+  <data name="Devices.RemoveConfirmApp" xml:space="preserve"><value>If the device still works, uninstall Parental OpControl on it too; until then it keeps the last rules it received. To use it again later, add it as a new device.</value></data>
+  <data name="Devices.Removed" xml:space="preserve"><value>{0} was removed.</value></data>
+  <data name="Activity.Option.DeviceRemoved" xml:space="preserve"><value>Device removed</value></data>
 </root>

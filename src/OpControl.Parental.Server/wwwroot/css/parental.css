@@ -2395,3 +2395,7 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
     .perm-site-scroll .perm-change-wrap .key-btn, .perm-app-scroll .perm-change-wrap .key-btn { flex: 1 1 0; justify-content: center; }
     .rule-now { position: sticky; top: 0; z-index: 1; }
 }
+/* Devices: taking a device out of the family */
+.device-remove { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px dashed var(--line); padding-top: 14px; margin-top: 4px; }
+.device-remove > div { display: flex; flex-direction: column; gap: 3px; flex: 1 1 220px; }
+.add-child { align-items: flex-end; }

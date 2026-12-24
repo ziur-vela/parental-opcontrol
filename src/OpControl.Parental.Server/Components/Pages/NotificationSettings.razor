@@ -149,7 +149,7 @@
         _pref = await push.EnsurePreferenceAsync(FamilyId, ParentId);
         _devices = await push.ListAsync(ParentId);
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var tzId = await db.Devices.AsNoTracking().Where(d => d.FamilyId == FamilyId).Select(d => d.TimeZoneId).FirstOrDefaultAsync();
+        var tzId = await db.Devices.AsNoTracking().Where(d => d.FamilyId == FamilyId && !d.IsRevoked).Select(d => d.TimeZoneId).FirstOrDefaultAsync();
         _tz = TimeZoneResolver.Resolve(tzId);
     }
 

@@ -33,7 +33,7 @@ public sealed class RemoteSessionService
 
     public async Task<RemoteSessionCreatedDto> CreateAsync(Guid familyId, Guid parentId, Guid deviceId, RemoteSessionKind kind, CancellationToken ct = default, string? facing = null)
     {
-        var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId, ct)
+        var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
             ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
         if (kind == RemoteSessionKind.Camera && !await _consent.HasAcceptedAsync(parentId, ct))
             throw new InvalidOperationException(AppText.Get("Error.CameraConsent"));

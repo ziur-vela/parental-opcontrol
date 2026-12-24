@@ -34,6 +34,11 @@
     <div class="alert danger">@_error</div>
 }
 
+@if (_notice is not null)
+{
+    <div class="alert ok">@_notice</div>
+}
+
 @if (_devices.Count == 0)
 {
     <div class="card">
@@ -420,9 +425,35 @@ else
                             <button type="button" class="ghost-btn" onclick="ocpRequestUpdate(this, '@device.DeviceId')">@L["Devices.UpdateNow"]</button>
                         }
                     </div>
+                    <div class="device-remove">
+                        <div>
+                            <b>@L["Devices.RemoveTitle"]</b>
+                            <span class="muted tiny">@L["Devices.RemoveHint"]</span>
+                        </div>
+                        <button type="button" class="btn btn-danger" @onclick="() => OpenRemove(device)">@L["Devices.RemoveButton"]</button>
+                    </div>
                 </section>
             </div>
         </div>
+    </div>
+}
+
+@if (_removeDevice is { } leaving)
+{
+    <div class="modal-backdrop">
+        <section class="card modal power-dialog" role="dialog" aria-modal="true" aria-label="@L["Devices.RemoveConfirmTitle", DeviceDisplayName.Clean(leaving.Name)]">
+            <h2>@L["Devices.RemoveConfirmTitle", DeviceDisplayName.Clean(leaving.Name)]</h2>
+            <p>@L["Devices.RemoveConfirmBody", ChildName(leaving.ChildId)]</p>
+            <p class="muted">@L["Devices.RemoveConfirmApp"]</p>
+            @if (_error is not null)
+            {
+                <div class="alert danger">@_error</div>
+            }
+            <div class="button-row">
+                <button type="button" class="btn btn-danger" disabled="@_removeBusy" @onclick="ConfirmRemoveAsync">@L["Devices.RemoveButton"]</button>
+                <button type="button" class="btn btn-ghost" disabled="@_removeBusy" @onclick="() => _removeDevice = null">@L["Common.Cancel"]</button>
+            </div>
+        </section>
     </div>
 }
 
@@ -726,7 +757,7 @@ else
     {
         using var scope = Scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
-        var devices = await db.Devices.AsNoTracking().Where(d => d.FamilyId == _familyId).OrderBy(d => d.Name).ToListAsync();
+        var devices = await db.Devices.AsNoTracking().Where(d => d.FamilyId == _familyId && !d.IsRevoked).OrderBy(d => d.Name).ToListAsync();
         var ids = devices.Select(d => d.Id).ToList();
         var accounts = await db.DeviceAccounts.AsNoTracking()
             .Where(a => ids.Contains(a.DeviceId))
@@ -1056,6 +1087,38 @@ else
             return;
         }
         await LockDeviceAsync(device, null, untilUtc);
+    }
+
+    private DeviceStatusDto? _removeDevice;
+    private bool _removeBusy;
+    private string? _notice;
+
+    private void OpenRemove(DeviceStatusDto device)
+    {
+        _error = null;
+        _notice = null;
+        _removeDevice = device;
+    }
+
+    private async Task ConfirmRemoveAsync()
+    {
+        if (_removeDevice is not { } device) return;
+        _removeBusy = true;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            // A device that is on must not be left locked with nobody able to unlock it.
+            if (IsDeviceLockActive(device))
+                await scope.ServiceProvider.GetRequiredService<LockService>().UnlockDeviceAsync(_familyId, device.DeviceId, _parentId);
+            await scope.ServiceProvider.GetRequiredService<FamilyMembersService>().RemoveDeviceAsync(_familyId, device.DeviceId, _parentId);
+            _removeDevice = null;
+            _selectedId = null;
+            _notice = L["Devices.Removed", DeviceDisplayName.Clean(device.Name)];
+            await RefreshAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _removeBusy = false; }
     }
 
     private async Task UnlockDeviceAsync(DeviceStatusDto device)

@@ -309,7 +309,7 @@ public sealed class AlertService
             .Select(d => new { d.Id, d.Name, d.TimeZoneId })
             .ToDictionaryAsync(d => d.Id, ct);
         var familyTimeZone = await _db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == familyId)
+            .Where(d => d.FamilyId == familyId && !d.IsRevoked)
             .Select(d => d.TimeZoneId)
             .FirstOrDefaultAsync(ct);
 
@@ -438,7 +438,7 @@ public sealed class AlertService
     private async Task<DateTime?> NextEmailDueAsync(AlertPreference preference, DateTime nowUtc, CancellationToken ct)
     {
         var tzId = await _db.Devices.AsNoTracking()
-            .Where(d => d.FamilyId == preference.FamilyId)
+            .Where(d => d.FamilyId == preference.FamilyId && !d.IsRevoked)
             .Select(d => d.TimeZoneId)
             .FirstOrDefaultAsync(ct);
         var tz = TimeZoneResolver.Resolve(tzId);

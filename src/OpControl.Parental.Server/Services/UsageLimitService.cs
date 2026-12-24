@@ -58,7 +58,7 @@ public sealed class UsageLimitService : BackgroundService
             var alerts = scope.ServiceProvider.GetRequiredService<AlertService>();
             var locks = scope.ServiceProvider.GetRequiredService<LockService>();
 
-            var tzId = await db.Devices.AsNoTracking().Where(d => d.ChildId == child.Id).Select(d => d.TimeZoneId).FirstOrDefaultAsync(ct);
+            var tzId = await db.Devices.AsNoTracking().Where(d => d.ChildId == child.Id && !d.IsRevoked).Select(d => d.TimeZoneId).FirstOrDefaultAsync(ct);
             var tz = TimeZoneResolver.Resolve(tzId);
             var daily = await usage.BuildDailyLimitAsync(child.FamilyId, child.Id, tz, now, ct);
             var appUsage = await usage.AppUsageTodayAsync(child.FamilyId, child.Id, tz, now, ct);

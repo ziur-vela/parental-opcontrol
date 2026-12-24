@@ -78,12 +78,15 @@ public sealed class ParentalHub : Hub
         await base.OnDisconnectedAsync(exception);
     }
 
-    public Task Heartbeat(DateTime utc, string? timeZoneId, string? clientVersion)
+    public async Task Heartbeat(DateTime utc, string? timeZoneId, string? clientVersion)
     {
-        var value = Context.User?.FindFirstValue(ParentalClaims.DeviceId);
-        return Guid.TryParse(value, out var deviceId)
-            ? _presence.HeartbeatAsync(deviceId, utc, timeZoneId, clientVersion)
-            : Task.CompletedTask;
+        // A device that a parent removed loses its live connection at the next heartbeat.
+        if (await CurrentDeviceAsync() is not { } device)
+        {
+            Context.Abort();
+            return;
+        }
+        await _presence.HeartbeatAsync(device.Id, utc, timeZoneId, clientVersion);
     }
 
     public async Task ReportMetrics(DeviceMetricsDto metrics)

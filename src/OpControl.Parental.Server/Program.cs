@@ -184,6 +184,7 @@ builder.Services.AddScoped<InstallService>();
 builder.Services.AddScoped<UpdateService>();
 builder.Services.AddScoped<LockService>();
 builder.Services.AddScoped<RuleService>();
+builder.Services.AddScoped<FamilyMembersService>();
 builder.Services.AddScoped<UsageService>();
 builder.Services.AddScoped<AlertService>();
 builder.Services.AddSingleton<OpControl.Parental.Server.Services.Push.PushQueue>();

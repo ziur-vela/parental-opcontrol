@@ -57,6 +57,28 @@ else
     }
 }
 
+@if (!_loading && _canAdd)
+{
+    <section class="card" id="add-child">
+        <h2>@L["Children.AddTitle"]</h2>
+        <form class="inline-add add-child" @onsubmit="AddAsync" @onsubmit:preventDefault>
+            <label class="field" style="flex: 1 1 200px">
+                <span>@L["Children.Name"]</span>
+                <input maxlength="120" autocomplete="off" @bind="_newName" />
+            </label>
+            <label class="field" style="flex: 1 1 200px">
+                <span>@L["Children.DateOptional"]</span>
+                <input type="date" min="1900-01-01" max="@TodayText" @bind="_newDate" />
+            </label>
+            <button type="submit" class="btn btn-primary" disabled="@_adding">@L["Children.AddButton"]</button>
+        </form>
+        @if (_added is not null)
+        {
+            <p>@L["Children.AddedNext", _added] <a href="/add-device">@L["Nav.AddDevice"]</a></p>
+        }
+    </section>
+}
+
 @code {
     private sealed class ChildRow
     {
@@ -71,6 +93,11 @@ else
     private string? _error;
     private string? _notice;
     private List<ChildRow> _children = [];
+    private bool _canAdd;
+    private bool _adding;
+    private string? _newName = "";
+    private DateOnly? _newDate;
+    private string? _added;
 
     private static string TodayText => DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -84,6 +111,15 @@ else
             return;
         }
 
+        _canAdd = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase)
+            || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var permissions)
+                && ((ParentPermissions)permissions & ParentPermissions.ManageDevices) == ParentPermissions.ManageDevices);
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
         using var scope = Scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
         _children = await db.Children.AsNoTracking()
@@ -97,7 +133,26 @@ else
                 DateOfBirthText = c.DateOfBirth == null ? "" : c.DateOfBirth.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             })
             .ToListAsync();
-        _loading = false;
+    }
+
+    private async Task AddAsync()
+    {
+        if (!_canAdd || _adding) return;
+        _error = null;
+        _notice = null;
+        _added = null;
+        _adding = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var child = await scope.ServiceProvider.GetRequiredService<FamilyMembersService>().AddChildAsync(_familyId, _newName, _newDate);
+            _added = child.Name;
+            _newName = "";
+            _newDate = null;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { _error = ex.Message; }
+        finally { _adding = false; }
     }
 
     private void SetDate(ChildRow child, string? value)
