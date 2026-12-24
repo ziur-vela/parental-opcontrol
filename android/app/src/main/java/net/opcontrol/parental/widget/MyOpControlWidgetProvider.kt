@@ -126,10 +126,10 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             val mapped = mapOf(
                                 SizeF(166f, 166f) to buildViews(appContext, localized, theme, content, WidgetSize.SMALL, result?.isLocked == true),
-                                SizeF(358f, 112f) to buildViews(appContext, localized, theme, content, WidgetSize.ROW, result?.isLocked == true),
-                                SizeF(358f, 236f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true, 1),
-                                SizeF(358f, 270f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true, 2),
-                                SizeF(358f, 304f) to buildViews(appContext, localized, theme, content, WidgetSize.TALL, result?.isLocked == true, 3)
+                                SizeF(300f, 112f) to buildViews(appContext, localized, theme, content, WidgetSize.ROW, result?.isLocked == true),
+                                SizeF(300f, 236f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true, 1),
+                                SizeF(300f, 270f) to buildViews(appContext, localized, theme, content, WidgetSize.LARGE, result?.isLocked == true, 2),
+                                SizeF(300f, 304f) to buildViews(appContext, localized, theme, content, WidgetSize.TALL, result?.isLocked == true, 3)
                             )
                             manager.updateAppWidget(id, RemoteViews(mapped))
                         } else {
