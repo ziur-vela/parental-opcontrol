@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 using Microsoft.EntityFrameworkCore;
+using OpControl.Parental.Contracts;
 using OpControl.Parental.Server.Data;
 
 namespace OpControl.Parental.Server.Services;
