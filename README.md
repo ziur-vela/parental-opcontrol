@@ -4,7 +4,7 @@
 
 Self-hosted parental control for families: a web dashboard for parents, a Windows client and an Android app for the child's devices, and Luna, a study helper that parents can supervise. Everything is available in English and Spanish.
 
-**Status: beta.** Features may change before the stable release. Get the newest version from [Releases](https://github.com/ziur-vela/parental-opcontrol/releases/latest).
+**Status: beta. The Android app is experimental.** Features may change before the stable release. Get the newest version from [Releases](https://github.com/ziur-vela/parental-opcontrol/releases/latest).
 
 ![Parent dashboard with the Android app beside it](assets/media/hero.webp)
 
@@ -100,7 +100,7 @@ The video was recorded with an earlier version: it shows the previous dashboard 
 
 ## Supported devices
 
-| | Windows | Android |
+| | Windows (beta) | Android (experimental beta) |
 |---|---|---|
 | Version | Windows PC, 64-bit | Android 8.0 or newer |
 | Screen time, schedules and locks | Yes | Yes |
@@ -111,6 +111,9 @@ The video was recorded with an earlier version: it shows the previous dashboard 
 | Location and saved places | No | Yes |
 | Luna | Yes, with games | Yes |
 | Updates from your own server | Yes | Yes |
+
+> [!WARNING]
+> **The Android app is experimental.** It has only been tested on two phones, and other brands and Android versions may behave differently. Try the locks yourself before relying on them, and do not make it your only protection.
 
 The Android app is installed from your own server, not from Google Play. No factory reset is needed. An installation without a reset is harder to remove but not impossible, so the app also alerts parents when someone tries.
 

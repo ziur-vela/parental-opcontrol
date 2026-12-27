@@ -4,7 +4,7 @@
 
 Control parental autoalojado para familias: un panel web para los padres, un cliente de Windows y una aplicación de Android para los dispositivos de los niños, y Luna, una ayudante de estudio que los padres pueden supervisar. Todo está disponible en español y en inglés.
 
-**Estado: beta.** Las funciones pueden cambiar antes de la versión estable. Descarga la versión más reciente en [Releases](https://github.com/ziur-vela/parental-opcontrol/releases/latest).
+**Estado: beta. La aplicación de Android es experimental.** Las funciones pueden cambiar antes de la versión estable. Descarga la versión más reciente en [Releases](https://github.com/ziur-vela/parental-opcontrol/releases/latest).
 
 ![Panel para padres junto a la aplicación de Android](assets/media/hero.webp)
 
@@ -100,7 +100,7 @@ El video está en inglés y se grabó con una versión anterior: muestra el dise
 
 ## Dispositivos compatibles
 
-| | Windows | Android |
+| | Windows (beta) | Android (beta experimental) |
 |---|---|---|
 | Versión | PC con Windows de 64 bits | Android 8.0 o posterior |
 | Tiempo de pantalla, horarios y bloqueos | Sí | Sí |
@@ -111,6 +111,9 @@ El video está en inglés y se grabó con una versión anterior: muestra el dise
 | Ubicación y lugares guardados | No | Sí |
 | Luna | Sí, con juegos | Sí |
 | Actualizaciones desde tu propio servidor | Sí | Sí |
+
+> [!WARNING]
+> **La aplicación de Android es experimental.** Solo se ha probado en dos teléfonos, y otras marcas y versiones de Android pueden comportarse de otra manera. Prueba los bloqueos antes de confiar en ellos y no la uses como única protección.
 
 La aplicación de Android se instala desde tu propio servidor, no desde Google Play. No hace falta restablecer el teléfono. Sin restablecerlo, la aplicación es más difícil de quitar, pero no imposible; por eso también avisa a los padres cuando alguien lo intenta.
 
