@@ -2424,4 +2424,13 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="AddDevice.TvMakeMain" xml:space="preserve"><value>Después, en el televisor abre Parental OpControl, entra a Papás, Esta TV y toca Hacer esta la pantalla principal.</value></data>
   <data name="AddDevice.TvUndoTitle" xml:space="preserve"><value>Cómo deshacer todo</value></data>
   <data name="AddDevice.TvUndoHelp" xml:space="preserve"><value>Estos comandos detienen la app, restauran el inicio original, apagan los permisos y quitan la app.</value></data>
+  <data name="Devices.TvPin" xml:space="preserve"><value>PIN de la TV</value></data>
+  <data name="Devices.TvPinOwn" xml:space="preserve"><value>Esta TV tiene su propio PIN. Los teléfonos y computadoras siguen con el PIN normal de los padres.</value></data>
+  <data name="Devices.TvPinShared" xml:space="preserve"><value>Esta TV usa el PIN normal de los padres. Puedes darle uno más corto, más fácil con el control remoto.</value></data>
+  <data name="Devices.TvPinUseShared" xml:space="preserve"><value>Usar el PIN de los padres</value></data>
+  <data name="Devices.TvPinSaved" xml:space="preserve"><value>PIN de la TV guardado. Solo funciona en esta TV.</value></data>
+  <data name="Devices.TvPinCleared" xml:space="preserve"><value>Esta TV vuelve a usar el PIN normal de los padres.</value></data>
+  <data name="Error.TvPinOnly" xml:space="preserve"><value>Solo una TV puede tener su propio PIN.</value></data>
+  <data name="Activity.Option.TvPinSet" xml:space="preserve"><value>Se cambió el PIN de la TV</value></data>
+  <data name="Activity.Option.TvPinCleared" xml:space="preserve"><value>Se quitó el PIN de la TV</value></data>
 </root>

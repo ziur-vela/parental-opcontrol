@@ -2424,4 +2424,13 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="AddDevice.TvMakeMain" xml:space="preserve"><value>Then on the TV open Parental OpControl, go to Parents, This TV, and press Make this the main screen.</value></data>
   <data name="AddDevice.TvUndoTitle" xml:space="preserve"><value>How to undo everything</value></data>
   <data name="AddDevice.TvUndoHelp" xml:space="preserve"><value>These commands stop the app, restore the original launcher, turn off the permissions and remove the app.</value></data>
+  <data name="Devices.TvPin" xml:space="preserve"><value>TV PIN</value></data>
+  <data name="Devices.TvPinOwn" xml:space="preserve"><value>This TV has its own PIN. Phones and computers keep the normal parent PIN.</value></data>
+  <data name="Devices.TvPinShared" xml:space="preserve"><value>This TV uses the normal parent PIN. You can give it a shorter one that is easier with the remote.</value></data>
+  <data name="Devices.TvPinUseShared" xml:space="preserve"><value>Use the parent PIN</value></data>
+  <data name="Devices.TvPinSaved" xml:space="preserve"><value>TV PIN saved. It works on this TV only.</value></data>
+  <data name="Devices.TvPinCleared" xml:space="preserve"><value>This TV uses the normal parent PIN again.</value></data>
+  <data name="Error.TvPinOnly" xml:space="preserve"><value>Only a TV can have its own PIN.</value></data>
+  <data name="Activity.Option.TvPinSet" xml:space="preserve"><value>TV PIN changed</value></data>
+  <data name="Activity.Option.TvPinCleared" xml:space="preserve"><value>TV PIN removed</value></data>
 </root>

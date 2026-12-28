@@ -78,7 +78,7 @@ else
                 @foreach (var item in group)
                 {
                     var on = item.DeviceId == device.DeviceId;
-                    <button type="button" class="dv-leaf @(on ? "on" : "") @(item.Online ? "" : "dim")" @key="item.DeviceId" @onclick="() => _selectedId = item.DeviceId">
+                    <button type="button" class="dv-leaf @(on ? "on" : "") @(item.Online ? "" : "dim")" @key="item.DeviceId" @onclick="() => SelectDevice(item.DeviceId)">
                         <span class="dv-arrow" aria-hidden="true">@(on ? "▶" : "")</span>
                         <DeviceIcon Form="@FormOf(item)" Online="@item.Online" />
                         <span class="dv-leaf-name">@DeviceDisplayName.Clean(item.Name)</span>
@@ -336,6 +336,34 @@ else
 
 
             <div class="fm-lower">
+                @if (tv && _tvPins.TryGetValue(device.DeviceId, out var ownPin))
+                {
+                    @* A shorter PIN for the remote control, for this TV only *@
+                    <section class="fm-panel tv-pin">
+                        <div class="fm-panel-tab">@L["Devices.TvPin"]</div>
+                        <p class="muted small">@(ownPin ? L["Devices.TvPinOwn"] : L["Devices.TvPinShared"])</p>
+                        @if (_canTvPin)
+                        {
+                            <form class="tv-pin-form" @onsubmit="() => SaveTvPinAsync(device.DeviceId)">
+                                <label class="field"><span>@L["Pin.New"]</span><input type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" @bind="_tvPinNew" /></label>
+                                <label class="field"><span>@L["Pin.Confirm"]</span><input type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" @bind="_tvPinConfirm" /></label>
+                                <div class="tv-pin-actions">
+                                    <button type="submit" class="btn btn-primary" disabled="@_tvPinBusy">@L["Pin.Save"]</button>
+                                    @if (ownPin)
+                                    {
+                                        <button type="button" class="btn btn-ghost" disabled="@_tvPinBusy" @onclick="() => ClearTvPinAsync(device.DeviceId)">@L["Devices.TvPinUseShared"]</button>
+                                    }
+                                </div>
+                            </form>
+                            <p class="muted tiny">@L["Pin.Rule"]</p>
+                            @if (_tvPinMessage is not null)
+                            {
+                                <p class="tv-pin-message @(_tvPinError ? "bad" : "good")" role="status">@_tvPinMessage</p>
+                            }
+                        }
+                    </section>
+                }
+
                 @* Time zone and language *@
                 <details class="fm-panel dv-collapse">
                     <summary>@L["Devices.FmTimeLang"]</summary>
@@ -556,6 +584,13 @@ else
     private Dictionary<Guid, bool> _reduceMicrosoft = [];
     private Dictionary<Guid, bool> _forceStopBlockedApps = [];
     private Dictionary<Guid, string> _timerPillOnPhones = [];
+    private Dictionary<Guid, bool> _tvPins = [];
+    private bool _canTvPin;
+    private bool _tvPinBusy;
+    private bool _tvPinError;
+    private string _tvPinNew = "";
+    private string _tvPinConfirm = "";
+    private string? _tvPinMessage;
     private Dictionary<Guid, string> _childNames = [];
     private Dictionary<Guid, string?> _timeZoneOverrides = [];
     private Dictionary<Guid, string> _reportedZoneDisplay = [];
@@ -739,6 +774,50 @@ else
         catch (Exception ex) { _error = ex.Message; }
     }
 
+    private Task SaveTvPinAsync(Guid deviceId)
+    {
+        if (_tvPinNew != _tvPinConfirm)
+        {
+            _tvPinError = true;
+            _tvPinMessage = L["Pin.Mismatch"];
+            return Task.CompletedTask;
+        }
+        return ChangeTvPinAsync(deviceId, _tvPinNew.Trim(), "Devices.TvPinSaved");
+    }
+
+    private Task ClearTvPinAsync(Guid deviceId) => ChangeTvPinAsync(deviceId, null, "Devices.TvPinCleared");
+
+    private async Task ChangeTvPinAsync(Guid deviceId, string? pin, string doneKey)
+    {
+        if (_tvPinBusy || !_canTvPin) return;
+        _tvPinBusy = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<LockService>().SetTvPinAsync(_familyId, deviceId, _parentId, pin);
+            _tvPinError = false;
+            _tvPinMessage = L[doneKey];
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _tvPinError = true;
+            _tvPinMessage = ex.Message;
+        }
+        finally
+        {
+            _tvPinNew = _tvPinConfirm = "";
+            _tvPinBusy = false;
+        }
+    }
+
+    private void SelectDevice(Guid deviceId)
+    {
+        _selectedId = deviceId;
+        _tvPinNew = _tvPinConfirm = "";
+        _tvPinMessage = null;
+    }
+
     private async Task SetTimeZoneAsync(DeviceStatusDto device, string? zoneId)
     {
         try
@@ -775,6 +854,8 @@ else
         _isOwner = string.Equals(auth.User.FindFirst("family_role")?.Value, "Owner", StringComparison.OrdinalIgnoreCase);
         _canLock = _isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var lockPermissions)
             && (lockPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.LockUnlockBonus) != 0);
+        _canTvPin = _isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var pinPermissions)
+            && (pinPermissions & (int)OpControl.Parental.Contracts.ParentPermissions.ManageDevices) != 0);
         _canMessage = _isOwner || (int.TryParse(auth.User.FindFirst("permissions")?.Value, out var messagePermissions)
             && (messagePermissions & (int)OpControl.Parental.Contracts.ParentPermissions.Messaging) != 0);
         Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
@@ -836,6 +917,7 @@ else
         _notifyOnline = devices.ToDictionary(d => d.Id, d => d.NotifyOnline);
         _reduceMicrosoft = devices.ToDictionary(d => d.Id, d => d.ReduceMicrosoftBackgroundConnections);
         _forceStopBlockedApps = devices.ToDictionary(d => d.Id, d => d.ForceStopBlockedApps);
+        _tvPins = devices.Where(DeviceDailyLimitRules.IsTv).ToDictionary(d => d.Id, d => !string.IsNullOrWhiteSpace(d.OwnPinHash));
         _timerPillOnPhones = devices.ToDictionary(d => d.Id, d => TimerPillPolicies.Normalize(d.TimerPillOnPhones));
         _timeZoneOverrides = devices.ToDictionary(d => d.Id, d => d.TimeZoneOverrideId);
         _reportedZoneDisplay = devices.ToDictionary(d => d.Id, d => TimeZoneResolver.DisplayName(d.ReportedTimeZoneId ?? d.TimeZoneId));

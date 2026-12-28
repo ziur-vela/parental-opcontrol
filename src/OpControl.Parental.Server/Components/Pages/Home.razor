@@ -1243,6 +1243,8 @@ else
             "focus-end" => L["Activity.Option.FocusEnd"].Value,
             "device-lock-expired" => L["Activity.Option.DeviceLockExpired"].Value,
             "pin-lock-now" => L["Activity.Option.PinLockNow"].Value,
+            "tv-pin-set" => L["Activity.Option.TvPinSet"].Value,
+            "tv-pin-cleared" => L["Activity.Option.TvPinCleared"].Value,
             _ => item.Option
         };
         return item.Minutes is { } minutes ? $"{label} · {L["Common.Minutes", minutes].Value}" : label;

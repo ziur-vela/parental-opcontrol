@@ -78,6 +78,8 @@ public class Device
     public string TimerPillOnPhones { get; set; } = TimerPillPolicies.On;
     /// <summary>TVs have their own daily limit instead of the shared one. True by default on a TV only.</summary>
     public bool UsesOwnDailyLimit { get; set; }
+    /// <summary>A TV can have a shorter PIN of its own; empty means the child's normal parent PIN.</summary>
+    public string? OwnPinHash { get; set; }
     public bool HasCameraLightOrShutter { get; set; }
     public bool DeviceLockActive { get; set; }
     public DateTime? DeviceLockUntilUtc { get; set; }

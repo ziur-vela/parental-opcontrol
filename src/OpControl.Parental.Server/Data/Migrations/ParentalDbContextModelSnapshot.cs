@@ -1010,6 +1010,10 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("OwnPinHash")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<int?>("PinBonusMinutes")
                         .HasColumnType("integer");
 

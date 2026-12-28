@@ -594,4 +594,15 @@ public class Job52TvServerTests
             null, null, includeSystem: false).Select(r => r.Identity).ToList();
         Assert.Equal(["android:com.google.android.youtube", "win32:notepad.exe"], shown);
     }
+
+    [Fact]
+    public void A_tv_pin_only_ever_changes_the_tv()
+    {
+        var tv = new Device { Platform = DevicePlatform.Android, DetectedFormFactor = DeviceFormFactor.Tv, OwnPinHash = "tv" };
+        var phone = new Device { Platform = DevicePlatform.Android, DetectedFormFactor = DeviceFormFactor.Phone, FormFactor = DeviceFormFactor.Tv, OwnPinHash = "tv" };
+        Assert.Equal("tv", DeviceDailyLimitRules.PinHashFor(tv, "shared"));
+        Assert.Equal("shared", DeviceDailyLimitRules.PinHashFor(phone, "shared"));
+        tv.OwnPinHash = null;
+        Assert.Equal("shared", DeviceDailyLimitRules.PinHashFor(tv, "shared"));
+    }
 }

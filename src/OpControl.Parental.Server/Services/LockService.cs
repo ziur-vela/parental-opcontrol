@@ -137,6 +137,7 @@ public sealed class LockService
         var legacyManualLock = (state.ManualLock && !pinBonusActive && !pinUnlockActive) || deviceLockEffective;
         return dto with
         {
+            OverridePinHash = DeviceDailyLimitRules.PinHashFor(device, state.OverridePinHash),
             ManualLock = legacyManualLock,
             BaseManualLock = state.ManualLock,
             ReduceMicrosoftBackground = device.ReduceMicrosoftBackgroundConnections,
@@ -685,6 +686,30 @@ public sealed class LockService
         state.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         await PublishDeviceStateAsync(familyId, childId, ct);
+    }
+
+    /// <summary>Sets a PIN for one TV only, or goes back to the shared parent PIN with a null pin.</summary>
+    public async Task SetTvPinAsync(Guid familyId, Guid deviceId, Guid? parentId, string? pin, CancellationToken ct = default)
+    {
+        var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+        if (!DeviceDailyLimitRules.IsTv(device))
+            throw new InvalidOperationException(AppText.Get("Error.TvPinOnly"));
+        if (pin is not null && (pin.Length is < 4 or > 12 || !pin.All(char.IsAsciiDigit)))
+            throw new InvalidOperationException(AppText.Get("Error.PinFormat"));
+        device.OwnPinHash = pin is null ? null : PinHasher.Hash(pin);
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = device.ChildId,
+            DeviceId = device.Id,
+            CreatedByParentId = parentId,
+            Option = pin is null ? "tv-pin-cleared" : "tv-pin-set",
+            Detail = device.Name,
+            CreatedUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(ct);
+        await PublishDeviceStateAsync(familyId, device.ChildId, ct);
     }
 
     public async Task ClearPinAsync(Guid familyId, Guid childId, CancellationToken ct = default)

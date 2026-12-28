@@ -112,6 +112,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
 
         builder.Entity<Device>(e =>
         {
+            e.Property(x => x.OwnPinHash).HasMaxLength(256);
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(120).IsRequired();
             e.Property(x => x.Platform).HasConversion<string>().HasMaxLength(16);

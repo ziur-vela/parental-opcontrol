@@ -2474,3 +2474,11 @@ body:has(.legal-text) .auth-card { width: min(880px, 100%); }
 .tv-add-help .copy-row input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .tv-add-help h3 { margin: 6px 0 0; font-size: 15px; }
 .kind-group-title .pill-soft { margin-left: 6px; vertical-align: middle; }
+
+/* Devices: the PIN of one TV */
+.tv-pin-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.tv-pin-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.tv-pin-message { margin: 8px 0 0; font-weight: 700; }
+.tv-pin-message.good { color: var(--ok); }
+.tv-pin-message.bad { color: var(--danger); }
+@media (max-width: 520px) { .tv-pin-form { grid-template-columns: 1fr; } }

@@ -965,7 +965,7 @@ else
             ("Activity.BadgeBonus", "accent", true),
         "schedule-added" or "schedule-toggled" or "schedule-removed" or "screen-time-limit-set"
             or "screen-time-limit-disabled" or "category-toggled" or "app-limit-set" or "app-limit-removed"
-            or "app-always-allowed" or "remote-notice-changed" or "device-daily-limit-set"
+            or "app-always-allowed" or "remote-notice-changed" or "tv-pin-set" or "tv-pin-cleared" or "device-daily-limit-set"
             or "device-daily-limit-disabled" or "device-daily-limit-shared" =>
             ("Activity.BadgeChanged", "accent", true),
         _ => ("Activity.BadgeChanged", "accent", false)
@@ -1006,6 +1006,8 @@ else
         "device-daily-limit-disabled" => L["Activity.Option.DeviceDailyLimitDisabled"],
         "device-daily-limit-shared" => L["Activity.Option.DeviceDailyLimitShared"],
         "pin-lock-now" => L["Activity.Option.PinLockNow"],
+        "tv-pin-set" => L["Activity.Option.TvPinSet"],
+        "tv-pin-cleared" => L["Activity.Option.TvPinCleared"],
         "item-bonus-site" => L["Activity.Option.SiteBonus"],
         "item-bonus-app" => L["Activity.Option.AppBonus"],
         "device-lock" => L["Activity.Option.DeviceLock"],
