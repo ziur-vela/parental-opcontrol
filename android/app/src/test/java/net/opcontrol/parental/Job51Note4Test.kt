@@ -119,7 +119,7 @@ class Job51Note4Test {
     }
 
     @Test
-    fun longer_pins_verify_at_four_and_then_only_on_idle_or_submit() {
+    fun a_six_digit_pin_opens_at_its_last_digit_without_counting_a_wrong_attempt() {
         val lockout = FakeLockout(now)
         val events = ArrayList<TvPinEvent>()
         val s = session("246810", lockout, events)
@@ -129,13 +129,12 @@ class Job51Note4Test {
         assertEquals(TvPinVerifyReason.PREFIX_FOUR, requests[0].reason)
         assertFalse(s.onVerifyResult(requests[0].version, false))
         assertEquals(0, lockout.registerCount)
-        // More digits do not verify one by one.
-        assertEquals(0, typing(s, "10").size)
-        val submit = s.idleSubmit()
-        assertNotNull(submit)
-        assertEquals("246810", submit?.input)
-        assertEquals(TvPinVerifyReason.SUBMIT, submit?.reason)
-        assertTrue(s.onVerifyResult(submit!!.version, true))
+        val fifth = typing(s, "1").single()
+        assertFalse(s.onVerifyResult(fifth.version, false))
+        assertEquals(0, lockout.registerCount)
+        val sixth = typing(s, "0").single()
+        assertEquals("246810", sixth.input)
+        assertTrue(s.onVerifyResult(sixth.version, true))
         assertTrue(events.last() == TvPinEvent.Verified)
         assertEquals(1, lockout.resetCount)
         assertEquals("", s.currentInput())
@@ -143,7 +142,7 @@ class Job51Note4Test {
     }
 
     @Test
-    fun twelve_digits_give_at_most_two_verifications_not_nine_free_guesses() {
+    fun twelve_digits_only_try_the_usual_lengths_not_nine_free_guesses() {
         val lockout = FakeLockout(now)
         val events = ArrayList<TvPinEvent>()
         val s = session("123456789012", lockout, events)
@@ -151,11 +150,10 @@ class Job51Note4Test {
         for (digit in "123456789012") {
             s.append(digit.toString())?.let { requests.add(it) }
         }
-        assertEquals(2, requests.size)
-        assertEquals(TvPinVerifyReason.PREFIX_FOUR, requests[0].reason)
-        assertEquals(TvPinVerifyReason.SUBMIT, requests[1].reason)
-        assertEquals("123456789012", requests[1].input)
-        assertTrue(s.onVerifyResult(requests[1].version, true))
+        assertEquals(listOf(4, 5, 6, 8, 12), requests.map { it.input.length })
+        assertEquals(TvPinVerifyReason.PREFIX_FOUR, requests.first().reason)
+        assertEquals(TvPinVerifyReason.SUBMIT, requests.last().reason)
+        assertTrue(s.onVerifyResult(requests.last().version, true))
         assertTrue(events.last() == TvPinEvent.Verified)
     }
 
@@ -165,16 +163,15 @@ class Job51Note4Test {
         val events = ArrayList<TvPinEvent>()
         val s = session("246810", lockout, events)
         val first = typing(s, "2468").single()
-        assertNull(s.append("1"))
+        assertNotNull(s.append("1"))
         // Old four-digit result arrives after the input changed: ignore both success and failure.
         assertFalse(s.onVerifyResult(first.version, true))
         assertFalse(s.onVerifyResult(first.version, false))
         assertTrue(events.isEmpty())
         assertEquals("24681", s.currentInput())
-        val submit = s.idleSubmit()
-        assertNotNull(submit)
-        assertEquals("24681", submit?.input)
-        assertFalse(s.onVerifyResult(submit!!.version, false))
+        // The pause ends the entry while its check still runs: the wrong result counts once.
+        assertNull(s.idleSubmit())
+        assertFalse(s.onVerifyResult(s.currentVersion(), false))
         assertEquals(1, lockout.registerCount)
         assertEquals("", s.currentInput())
     }

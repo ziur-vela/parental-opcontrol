@@ -2078,6 +2078,8 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Home.DevicesOnMany" xml:space="preserve"><value>{0} devices on</value></data>
   <data name="Home.ActingOn" xml:space="preserve"><value>Acting on</value></data>
   <data name="Home.Screen" xml:space="preserve"><value>Screen</value></data>
+  <data name="Page.Stopped" xml:space="preserve"><value>This page stopped working.</value></data>
+  <data name="Page.Reload" xml:space="preserve"><value>Reload</value></data>
   <data name="Home.BonusTime" xml:space="preserve"><value>Bonus time</value></data>
   <data name="Home.SaySomething" xml:space="preserve"><value>Say something</value></data>
   <data name="Home.LookIn" xml:space="preserve"><value>Look in</value></data>

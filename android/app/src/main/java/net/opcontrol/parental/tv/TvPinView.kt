@@ -100,7 +100,8 @@ class TvPinView(
         val hash = hashProvider()
         if (hash.isNullOrBlank()) return
         latestVersion = request.version
-        checking = true
+        // Quiet while still typing: "Checking" made people stop before the last digits.
+        checking = request.reason == net.opcontrol.parental.core.TvPinVerifyReason.SUBMIT
         invalidate()
         verifyExecutor.execute {
             if (released || request.version != latestVersion) return@execute

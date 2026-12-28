@@ -2078,6 +2078,8 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Home.DevicesOnMany" xml:space="preserve"><value>{0} dispositivos encendidos</value></data>
   <data name="Home.ActingOn" xml:space="preserve"><value>Actuando en</value></data>
   <data name="Home.Screen" xml:space="preserve"><value>Pantalla</value></data>
+  <data name="Page.Stopped" xml:space="preserve"><value>Esta página dejó de funcionar.</value></data>
+  <data name="Page.Reload" xml:space="preserve"><value>Recargar</value></data>
   <data name="Home.BonusTime" xml:space="preserve"><value>Tiempo extra</value></data>
   <data name="Home.SaySomething" xml:space="preserve"><value>Decir algo</value></data>
   <data name="Home.LookIn" xml:space="preserve"><value>Mirar</value></data>

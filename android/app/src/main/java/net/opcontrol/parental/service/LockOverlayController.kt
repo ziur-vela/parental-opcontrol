@@ -181,6 +181,17 @@ class LockOverlayController(
         applyInsetsAction = null
     }
 
+    private fun relayoutAfterTurn() {
+        val result = currentResult ?: return
+        if (!attached) return
+        val key = configKey()
+        if (key == lastConfigKey) return
+        lastConfigKey = key
+        lockedViews = null
+        sceneView = null
+        rebuild(result)
+    }
+
     private fun configKey(): String {
         val cfg = service.resources.configuration
         val locale = if (cfg.locales.size() > 0) cfg.locales.get(0).toString() else ""
@@ -189,7 +200,13 @@ class LockOverlayController(
 
     private fun ensureRoot() {
         if (root != null) return
-        root = FrameLayout(service).apply {
+        root = object : FrameLayout(service) {
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+                super.onConfigurationChanged(newConfig)
+                // The screen turned under the lock: lay it out again now, not at the next check.
+                post { relayoutAfterTurn() }
+            }
+        }.apply {
             setBackgroundColor(BG)
             isClickable = true
             setOnApplyWindowInsetsListener { _, windowInsets ->
@@ -237,6 +254,7 @@ class LockOverlayController(
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.TOP or Gravity.START
+        UprightOverlay.apply(service, params)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             params.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS

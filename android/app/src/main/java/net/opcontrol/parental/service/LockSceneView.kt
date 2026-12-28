@@ -134,6 +134,8 @@ class LockSceneView @JvmOverloads constructor(
         val scale = minOf(width / DESIGN_W, height / DESIGN_H)
         val dx = (width - DESIGN_W * scale) / 2f
         val dy = (height - DESIGN_H * scale) / 2f
+        val sideways = dx > width * 0.1f
+        if (sideways) canvas.saveLayer(dx, 0f, width - dx, height, null)
         canvas.save()
         canvas.translate(dx, dy)
         canvas.scale(scale, scale)
@@ -144,6 +146,16 @@ class LockSceneView @JvmOverloads constructor(
             LockScene.PARENT -> drawBedtime(canvas, sleepingLuna = false, peeking = true)
         }
         canvas.restore()
+        if (sideways) {
+            val clear = Color.TRANSPARENT
+            val solid = Color.BLACK
+            canvas.drawRect(dx, 0f, width - dx, height, Paint().apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                shader = LinearGradient(dx, 0f, width - dx, 0f,
+                    intArrayOf(clear, solid, solid, clear), floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            })
+            canvas.restore()
+        }
     }
 
     private fun paintFill(color: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

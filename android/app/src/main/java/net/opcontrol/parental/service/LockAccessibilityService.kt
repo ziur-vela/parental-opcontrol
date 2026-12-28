@@ -131,6 +131,10 @@ class LockAccessibilityService : AccessibilityService() {
     private var tvGuardIme: Set<String> = emptySet()
     private var tvGuardLastClosedPkg: String? = null
     private var tvGuardLastClosedMs: Long = 0L
+    private var tvWindowPkg: String? = null
+    private var tvWindowClass: String? = null
+    private var tvSettingsSeenMs = 0L
+    private var tvSettingsReturnedMs = 0L
     private var tvOverlayIsGlobal = false
     private var tvBlockedPackage: String? = null
     private var tvBlockedEventKey: String? = null
@@ -307,7 +311,14 @@ class LockAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString()
         if (pkg.isNullOrBlank()) return
         if (TvMode.isTv(applicationContext)) {
-            if (pkg != lastForegroundPackage) {
+            var launcherWindowChanged = false
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                val windowClass = event.className?.toString()
+                launcherWindowChanged = pkg == TvSettingsGuard.GOOGLE_TV_LAUNCHER && windowClass != tvWindowClass
+                tvWindowPkg = pkg
+                tvWindowClass = windowClass
+            }
+            if (pkg != lastForegroundPackage || launcherWindowChanged) {
                 lastForegroundPackage = pkg
                 handler.post { updateOverlay(forceReattach = true) }
             }
@@ -1029,7 +1040,9 @@ class LockAccessibilityService : AccessibilityService() {
             nowMs = nowMs,
             homeApps = homeApps,
             imePackages = tvGuardIme,
-            homeLauncherPackages = tvGuardHomeLaunchers
+            homeLauncherPackages = tvGuardHomeLaunchers,
+            windowClass = tvWindowClass.takeIf { tvWindowPkg == pkg },
+            cameFromSettings = nowMs - tvSettingsSeenMs < TV_SETTINGS_RETURN_MS && nowMs - tvSettingsReturnedMs > TV_SETTINGS_RETURN_GAP_MS
         )
     }
 
@@ -1050,10 +1063,20 @@ class LockAccessibilityService : AccessibilityService() {
             if (pkg != tvGuardLastClosedPkg || nowMs - tvGuardLastClosedMs > 2_000L) {
                 tvGuardLastClosedPkg = pkg
                 tvGuardLastClosedMs = nowMs
-                goToTvHome(app)
+                if (decision.returnToSettings) {
+                    tvSettingsReturnedMs = nowMs
+                    returnToTvSettings(app)
+                } else {
+                    goToTvHome(app)
+                }
             }
         } else {
             tvGuardLastClosedPkg = null
+            if (decision.reason == "settings-permit" || decision.reason == "settings-permit-google-window") {
+                tvSettingsSeenMs = nowMs
+            } else if (decision.reason == "our-package") {
+                tvSettingsSeenMs = 0L
+            }
         }
 
         val result = AppRepository.lockResult.value
@@ -1181,6 +1204,19 @@ class LockAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Brings the open settings task back with whatever was on top of it, such as Google's PIN window. */
+    private fun returnToTvSettings(app: android.content.Context) {
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                .setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings")
+                .setPackage("com.android.tv.settings")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            goToTvHome(app)
+        }
+    }
+
     /**
      * Opens our screen directly. Asking Android for Home as well would let the maker's launcher
      * come back on top of it.
@@ -1301,6 +1337,8 @@ class LockAccessibilityService : AccessibilityService() {
         /** Long enough to read the blocked screen and reach its buttons. */
         private const val BRIEF_OVERLAY_MS = 8_000L
         private const val LEFT_VERIFY_MS = 900L
+        private const val TV_SETTINGS_RETURN_MS = 5_000L
+        private const val TV_SETTINGS_RETURN_GAP_MS = 10_000L
         private const val TAMPER_BACK_RECHECK_MS = 400L
         private const val FORCE_STOP_FINISH_MS = 350L
         private const val FULLSCREEN_TAG = "OpControlPill"

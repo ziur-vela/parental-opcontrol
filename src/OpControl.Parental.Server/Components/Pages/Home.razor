@@ -237,7 +237,7 @@ else
                         var maxUsed = Math.Max(1, MostUsed.Max(row => row.Seconds));
                         @foreach (var row in MostUsed)
                         {
-                            <div class="home-used-row" @key="row.KindKey + row.Name">
+                            <div class="home-used-row">
                                 <div class="home-used-name">
                                     <b>@row.Name</b>
                                     <div class="home-used-kind">@L[row.KindKey]</div>
@@ -349,7 +349,7 @@ else
                         <div class="home-log-lines">
                             @foreach (var row in logRows)
                             {
-                                <div class="home-log-line" @key="row.WhenUtc.Ticks + row.Text">
+                                <div class="home-log-line">
                                     <span class="home-log-time">@FormatLocalTime(row.WhenUtc)</span>
                                     <span class="home-log-text">@row.Text</span>
                                 </div>
@@ -1201,9 +1201,10 @@ else
 
     private List<LogRow> VisibleLog()
     {
-        if (_targetAll) return _logRows;
+        // A schedule starts once per time zone, so devices in two zones log the same line at the same moment.
         var id = _selectedDeviceId;
-        return _logRows.Where(row => row.DeviceId is null || row.DeviceId == id).ToList();
+        return _logRows.Where(row => _targetAll || row.DeviceId is null || row.DeviceId == id)
+            .DistinctBy(row => (row.WhenUtc, row.Text)).ToList();
     }
 
     private string OverrideLogText(OverrideEvent item)

@@ -255,4 +255,51 @@ class Job51Note6Test {
         val connect = source("tv/TvConnectActivity.kt")
         assertTrue(connect.indexOf("ConnectionService.stop(") in 0 until connect.indexOf("ConnectionService.start("))
     }
+
+    @Test
+    fun a_six_digit_pin_opens_at_the_last_digit_even_with_pauses() {
+        val events = mutableListOf<net.opcontrol.parental.core.TvPinEvent>()
+        var failures = 0
+        val clear = net.opcontrol.parental.storage.LockoutCheck(false, 0, 5)
+        val session = net.opcontrol.parental.core.TvPinSession(
+            hasPin = { true }, checkLockout = { clear }, registerFailure = { failures++; clear }, resetLockout = {}, onEvent = { events.add(it) }
+        )
+        for (digit in "135790") {
+            val request = session.append(digit.toString())
+            // Each check finishes before the next digit, like a parent who waits.
+            if (request != null) session.onVerifyResult(request.version, request.input == "135790")
+        }
+        assertEquals(listOf<net.opcontrol.parental.core.TvPinEvent>(net.opcontrol.parental.core.TvPinEvent.Verified), events)
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun google_pin_windows_stay_open_only_during_a_settings_permit() {
+        val google = "com.google.android.apps.tv.launcherx"
+        val input = net.opcontrol.parental.core.TvGuardInput(
+            packageName = google, ourPackage = "net.opcontrol.parental", tvMode = true, enrolled = true,
+            crashGuardActive = false, mainScreenActive = true, settingsPermitUntilMs = 2_000L, nowMs = 1_000L,
+            homeLauncherPackages = setOf(google), windowClass = "com.google.android.libraries.tv.reauth.ReauthActivity"
+        )
+        fun decide(i: net.opcontrol.parental.core.TvGuardInput) = net.opcontrol.parental.core.TvSettingsGuard.decide(i)
+        assertEquals(false, decide(input).closeAndShowHome)
+        // Without the parent's permit the same window is closed.
+        assertEquals(true, decide(input.copy(settingsPermitUntilMs = 0L)).closeAndShowHome)
+        // Google's own Home is never left open; over the settings it gives way to them again.
+        val home = input.copy(windowClass = "$google.home.HomeActivity")
+        assertEquals(true, decide(home).closeAndShowHome)
+        assertEquals(false, decide(home).returnToSettings)
+        assertEquals(true, decide(home.copy(cameFromSettings = true)).returnToSettings)
+        assertEquals(false, decide(home.copy(cameFromSettings = true, settingsPermitUntilMs = 0L)).returnToSettings)
+        // Other launchers stay closed even with the permit.
+        assertEquals(true, decide(input.copy(packageName = "com.google.android.tvlauncher")).closeAndShowHome)
+    }
+
+    @Test
+    fun lock_screens_turn_phones_upright_and_leave_tablets_alone() {
+        val upright = net.opcontrol.parental.service.UprightOverlay
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, upright.orientationFor(393))
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, upright.orientationFor(800))
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, upright.orientationFor(0))
+    }
 }

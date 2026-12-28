@@ -168,7 +168,7 @@ else
                     @for (var evIndex = 0; evIndex < upcoming.Count; evIndex++)
                     {
                         var ev = upcoming[evIndex];
-                        <div class="next-line @(evIndex > 0 || IsScheduleLocked ? "then" : "")" @key="@($"{ev.WhenUtc.Ticks}-{ev.ScheduleName}")">
+                        <div class="next-line @(evIndex > 0 || IsScheduleLocked ? "then" : "")">
                             @if (evIndex > 0 || IsScheduleLocked)
                             {
                                 @L["Schedule.NextThen", NextEventLine(ev)]

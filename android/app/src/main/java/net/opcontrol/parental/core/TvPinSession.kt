@@ -59,11 +59,14 @@ class TvPinSession(
         version++
         failedFourVersion = -1L
         pendingSubmitVersion = -1L
-        if (input.length == 4) {
-            return startVerify(TvPinVerifyReason.PREFIX_FOUR)
-        }
         if (input.length >= TvPinPolicy.MAX_LENGTH) {
             return startVerify(TvPinVerifyReason.SUBMIT)
+        }
+        // The TV does not know how long the PIN is, so the usual lengths are tried quietly. Not matching
+        // yet is not a wrong attempt; the parent may still be typing. Not every length is tried, or one
+        // long entry would give a child nine free guesses.
+        if (input.length in TvPinPolicy.QUIET_LENGTHS) {
+            return startVerify(TvPinVerifyReason.PREFIX_FOUR)
         }
         return null
     }
@@ -82,7 +85,7 @@ class TvPinSession(
             onEvent(TvPinEvent.NoPin)
             return null
         }
-        if (input.length == 4 && failedFourVersion == version) {
+        if (failedFourVersion == version) {
             registerFailureAndClear()
             return null
         }

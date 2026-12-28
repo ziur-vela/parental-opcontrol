@@ -5,7 +5,12 @@ package net.opcontrol.parental.core
 
 import java.util.Locale
 
-data class TvGuardDecision(val closeAndShowHome: Boolean, val reason: String)
+data class TvGuardDecision(
+    val closeAndShowHome: Boolean,
+    val reason: String,
+    /** Google's Home covered the settings screens the parent is using: bring those back instead. */
+    val returnToSettings: Boolean = false
+)
 
 data class TvGuardInput(
     val packageName: String?,
@@ -18,7 +23,11 @@ data class TvGuardInput(
     val nowMs: Long,
     val homeApps: Set<String> = emptySet(),
     val imePackages: Set<String> = emptySet(),
-    val homeLauncherPackages: Set<String> = emptySet()
+    val homeLauncherPackages: Set<String> = emptySet(),
+    /** Class of the window on screen, when known. */
+    val windowClass: String? = null,
+    /** The parent was in the TV settings (or a Google PIN window) a moment ago. */
+    val cameFromSettings: Boolean = false
 )
 
 /**
@@ -61,6 +70,17 @@ object TvSettingsGuard {
         "com.android.launcher3",
         "com.google.android.apps.nexuslauncher"
     )
+
+    /**
+     * Google TV shows its account and profile PIN windows from its own launcher app. With a parent's
+     * settings permit those stay open; only the launcher's Home screens are still closed.
+     */
+    const val GOOGLE_TV_LAUNCHER = "com.google.android.apps.tv.launcherx"
+
+    fun isGoogleHomeScreen(windowClass: String?): Boolean {
+        val name = windowClass?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return name.startsWith("$GOOGLE_TV_LAUNCHER.home.") || name.startsWith("$GOOGLE_TV_LAUNCHER.dashboard.")
+    }
 
     /** Packages that must keep working: system UI, permission dialogs, sign-in and Cast. */
     val ALWAYS_ALLOWED_PACKAGES = setOf(
@@ -110,6 +130,10 @@ object TvSettingsGuard {
         if (permitActive && pkg in INSTALLER_PACKAGES) return allow("settings-permit-installer")
         if (pkg in INSTALLER_PACKAGES) return close("installer")
         if (pkg in PLAY_STORE_PACKAGES) return close("play-store")
+        if (permitActive && pkg == GOOGLE_TV_LAUNCHER) {
+            if (!isGoogleHomeScreen(input.windowClass)) return allow("settings-permit-google-window")
+            if (input.cameFromSettings) return TvGuardDecision(true, "google-home-over-settings", returnToSettings = true)
+        }
         if (isLauncher(pkg, input.homeLauncherPackages)) {
             return if (pkg == input.ourPackage.trim().lowercase(Locale.ROOT)) allow("our-launcher") else close("other-launcher")
         }

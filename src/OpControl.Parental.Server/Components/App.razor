@@ -23,7 +23,27 @@
 </head>
 <body class="@BodyClass">
     <Routes />
+    <div id="blazor-error-ui" class="page-stopped" role="alert" data-permanent>
+        <span>@L["Page.Stopped"]</span>
+        <button type="button" class="btn btn-primary" onclick="location.reload()">@L["Page.Reload"]</button>
+    </div>
     <script src="/_framework/blazor.web.js" autostart="false"></script>
+    <script>
+        // A page error on the server leaves a page that looks alive but ignores every tap. Load it again
+        // by itself; if that happened less than a minute ago, leave the message and its button instead.
+        (() => {
+            const box = document.getElementById('blazor-error-ui');
+            if (!box) return;
+            new MutationObserver(() => {
+                if (getComputedStyle(box).display === 'none') return;
+                let last = 0;
+                try { last = Number(sessionStorage.getItem('ocp.stopped')) || 0; } catch { return; }
+                if (Date.now() - last < 60000) return;
+                try { sessionStorage.setItem('ocp.stopped', String(Date.now())); } catch { return; }
+                location.reload();
+            }).observe(box, { attributes: true, attributeFilter: ['style'] });
+        })();
+    </script>
     <script>
         // Reconnect quickly after sleep, Wi-Fi drops or a server update. With the default backoff,
         // page-to-page navigation can stall for many seconds while the live connection is down.
