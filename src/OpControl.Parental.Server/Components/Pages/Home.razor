@@ -91,7 +91,7 @@ else
                 </div>
             </div>
         }
-        @if (_canMessage)
+        @if (_canMessage && TargetCanMessage)
         {
             <div class="home-action-group">
                 <span class="cap">@L["Home.SaySomething"]</span>
@@ -195,8 +195,8 @@ else
                     </div>
                     <div class="home-status-barwrap">
                         <div class="home-status-topline">
-                            <span>@L["Home.UsedText", Compact(_usedTodaySeconds)]</span>
-                            <span>@(HasLimit ? L["Home.DailyLimitAll", Compact(_limitMinutes * 60)] : L["Home.NoLimit"])</span>
+                            <span>@L["Home.UsedText", Compact(DisplayUsedSeconds)]</span>
+                            <span>@(HasLimit ? L["Home.DailyLimitAll", Compact(DisplayLimitMinutes * 60)] : L["Home.NoLimit"])</span>
                         </div>
                         <div class="home-status-bar" role="img" aria-label="@StatusBarAria">
                             @foreach (var segment in StatusSegments)
@@ -473,10 +473,12 @@ else
         string? UpdateStatus,
         string? UpdateTargetVersion,
         string? UpdateDetail,
-        DeviceFormFactor Form)
+        DeviceFormFactor Form,
+        DailyLimitDto? OwnDaily = null)
     {
         public bool HasMetrics => MetricsUpdatedUtc is not null;
-        public bool IsPhone => Platform == DevicePlatform.Android;
+        public bool IsPhone => Platform == DevicePlatform.Android && Form != DeviceFormFactor.Tv;
+        public bool IsTv => Form == DeviceFormFactor.Tv;
         public bool IsComputer => Platform != DevicePlatform.Android;
     }
 
@@ -559,6 +561,10 @@ else
         ? _devices.Any(d => d.IsPhone)
         : SelectedDevice?.IsPhone == true;
 
+    private bool TargetCanMessage => _targetAll
+        ? _devices.Any(d => !d.IsTv)
+        : SelectedDevice?.IsTv != true;
+
     private bool TargetLocked =>
         (_targetAll ? _state?.IsLocked == true : SelectedDevice is { } target ? IsDeviceBlocked(target) : _state?.IsLocked == true)
         || (_targetAll ? _devices.Count > 0 && _devices.All(IsEffectivelyLocked) : SelectedDevice is { } d && IsEffectivelyLocked(d))
@@ -572,7 +578,11 @@ else
         ? L["Home.FocusScopeHint", _childName].Value
         : L["Home.FocusNeedsPhone"].Value;
 
-    private bool HasLimit => _limitEnabled && _limitMinutes > 0;
+    private bool IsSelectedOwnTv => !_targetAll && SelectedDevice?.OwnDaily is not null;
+    private int DisplayUsedSeconds => IsSelectedOwnTv ? SelectedDevice!.UsedTodaySeconds : _usedTodaySeconds;
+    private bool DisplayLimitEnabled => IsSelectedOwnTv ? SelectedDevice!.OwnDaily!.Enabled : _limitEnabled;
+    private int DisplayLimitMinutes => IsSelectedOwnTv ? SelectedDevice!.OwnDaily!.TodayMinutes : _limitMinutes;
+    private bool HasLimit => DisplayLimitEnabled && DisplayLimitMinutes > 0;
 
     private string LiveViewHref => _targetAll || SelectedDevice is null ? "/remote" : $"/remote?device={SelectedDevice.Id}";
 
@@ -596,7 +606,7 @@ else
                 parts.Add($"{segment.Name} {Compact(segment.Seconds)}");
             if (HasLimit)
             {
-                var remaining = Math.Max(0, _limitMinutes * 60 - _usedTodaySeconds);
+                var remaining = Math.Max(0, DisplayLimitMinutes * 60 - DisplayUsedSeconds);
                 parts.Add($"{L["Home.Left"].Value} {Compact(remaining)}");
             }
             return string.Join(", ", parts);
@@ -608,14 +618,16 @@ else
         get
         {
             if (_devices.Count == 0) return [];
+            var source = IsSelectedOwnTv && SelectedDevice is { } only ? [only] : _devices;
             var rows = _devices.Select((device, index) => new
             {
                 device.Name,
                 Seconds = device.UsedTodaySeconds,
-                Color = DevicePalette[index % DevicePalette.Length]
-            }).ToList();
+                Color = DevicePalette[index % DevicePalette.Length],
+                Included = source.Any(s => s.Id == device.Id)
+            }).Where(row => row.Included).ToList();
             var total = rows.Sum(row => row.Seconds);
-            var denominator = HasLimit ? Math.Max(1.0, _limitMinutes * 60.0) : Math.Max(1.0, total);
+            var denominator = HasLimit ? Math.Max(1.0, DisplayLimitMinutes * 60.0) : Math.Max(1.0, total);
             var segments = new List<StatusSegment>();
             foreach (var row in rows)
             {
@@ -884,6 +896,9 @@ else
                 .GroupBy(e => e.DeviceId)
                 .ToDictionary(g => g.Key, g => g.First().Detail);
 
+            var ownDailies = new Dictionary<Guid, DailyLimitDto>();
+            foreach (var ownDevice in devices.Where(DeviceDailyLimitRules.UsesOwn))
+                ownDailies[ownDevice.Id] = await usage.BuildDailyLimitForDeviceAsync(ownDevice, _timeZone, now);
             _devices = devices.Select(d =>
             {
                 var schedule = LockService.ScheduleStatus(d, schedules, zoneInfo.ExplicitId, now);
@@ -903,7 +918,7 @@ else
                     d.MetricsTemperatureCelsius, d.MetricsTemperatureSource, d.MetricsThermalStatus,
                     d.MetricsConnectionType, d.MetricsUpdatedUtc,
                     d.UpdateStatus, d.UpdateTargetVersion, updateDetails.GetValueOrDefault(d.Id),
-                    DeviceFormView.Of(d));
+                    DeviceFormView.Of(d), ownDailies.GetValueOrDefault(d.Id));
             }).ToList();
             _childHasAndroid = _devices.Any(d => d.IsPhone);
 
@@ -1063,21 +1078,47 @@ else
         var deviceParent = device?.DeviceLockSetByParentId is { } setBy && _parentNames.TryGetValue(setBy, out var byName)
             ? byName
             : _parentName;
+        var own = device?.OwnDaily;
+        var childLocked = _state?.IsLocked == true;
+        var reason = _state?.Reason;
+        var childEnds = _state?.EndsUtc;
+        var remaining = _state?.LimitRemainingSeconds;
+        if (own is not null)
+        {
+            if (string.Equals(reason, "daily-limit", StringComparison.OrdinalIgnoreCase))
+            {
+                childLocked = false;
+                reason = null;
+                childEnds = null;
+                remaining = null;
+            }
+            if (LockRules.DailyLimitReached(own, DateTime.UtcNow))
+            {
+                childLocked = true;
+                reason = "daily-limit";
+                childEnds = own.DayEndUtc;
+                remaining = 0;
+            }
+            else
+            {
+                remaining = LockRules.DailyLimitRemainingSeconds(own, DateTime.UtcNow);
+            }
+        }
         return new HomeStatusInput(
-            _state?.IsLocked == true,
-            _state?.Reason,
+            childLocked,
+            reason,
             _state?.ScheduleName,
-            _state?.EndsUtc,
+            childEnds,
             _state?.BonusUntilUtc,
             _state?.BonusMinutes,
             _state?.UnlockedUntilUtc ?? (_state?.Reason == "override" ? _state?.EndsUtc : null),
             device is null ? null : ToDeviceLock(device),
             _devices.Select(ToDeviceLock).ToList(),
             _targetAll,
-            _limitEnabled,
-            _limitMinutes,
-            _usedTodaySeconds,
-            _state?.LimitRemainingSeconds,
+            DisplayLimitEnabled,
+            DisplayLimitMinutes,
+            DisplayUsedSeconds,
+            remaining,
             device is not null && device.Online ? device.ActiveApp : null,
             deviceParent,
             _state?.NextScheduleLockUtc,
@@ -1188,6 +1229,10 @@ else
             "app-always-allowed" => L["Common.AlwaysAllowed"].Value,
             "remote-notice-changed" => L["Activity.Option.NoticeChanged"].Value,
             "daily-limit-reached" => L["Home.StatusDailyLimit"].Value,
+            "device-daily-limit-reached" => L["Home.StatusDailyLimit"].Value,
+            "device-daily-limit-set" => L["Activity.Option.DeviceDailyLimitSet"].Value,
+            "device-daily-limit-disabled" => L["Activity.Option.DeviceDailyLimitDisabled"].Value,
+            "device-daily-limit-shared" => L["Activity.Option.DeviceDailyLimitShared"].Value,
             "item-bonus-site" => L["Activity.Option.SiteBonus"].Value,
             "item-bonus-app" => L["Activity.Option.AppBonus"].Value,
             "device-lock" => L["Activity.Option.DeviceLock"].Value,
@@ -1197,6 +1242,7 @@ else
             "focus-start" => L["Activity.Option.FocusStart"].Value,
             "focus-end" => L["Activity.Option.FocusEnd"].Value,
             "device-lock-expired" => L["Activity.Option.DeviceLockExpired"].Value,
+            "pin-lock-now" => L["Activity.Option.PinLockNow"].Value,
             _ => item.Option
         };
         return item.Minutes is { } minutes ? $"{label} · {L["Common.Minutes", minutes].Value}" : label;
@@ -1237,7 +1283,7 @@ else
     private List<MetricView> MetricsFor(DeviceRow device)
     {
         var rows = new List<MetricView>();
-        if (device.BatteryPercent is int battery)
+        if (!device.IsTv && device.BatteryPercent is int battery)
         {
             var stateText = device.BatteryState switch
             {
@@ -1536,10 +1582,10 @@ else
         var actions = device.Platform switch
         {
             DevicePlatform.Windows => new[] { DevicePowerAction.Restart, DevicePowerAction.Sleep, DevicePowerAction.PowerOff },
-            DevicePlatform.Android => new[] { DevicePowerAction.ScreenOff },
+            DevicePlatform.Android => device.IsTv ? new[] { DevicePowerAction.Restart } : new[] { DevicePowerAction.ScreenOff },
             _ => Array.Empty<DevicePowerAction>()
         };
-        return actions.Where(action => DevicePowerRules.Supports(device.Platform, action)).ToList();
+        return actions.Where(action => DevicePowerRules.Supports(device.Platform, action, device.IsTv)).ToList();
     }
 
     private bool CanUsePowerMenu => _canManageDevices && !_targetAll && SelectedDevice is { Online: true } device && PowerOptions().Count > 0;

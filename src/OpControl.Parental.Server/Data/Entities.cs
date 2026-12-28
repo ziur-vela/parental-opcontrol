@@ -76,6 +76,8 @@ public class Device
     public bool ReduceMicrosoftBackgroundConnections { get; set; }
     public bool ForceStopBlockedApps { get; set; } = true;
     public string TimerPillOnPhones { get; set; } = TimerPillPolicies.On;
+    /// <summary>TVs have their own daily limit instead of the shared one. True by default on a TV only.</summary>
+    public bool UsesOwnDailyLimit { get; set; }
     public bool HasCameraLightOrShutter { get; set; }
     public bool DeviceLockActive { get; set; }
     public DateTime? DeviceLockUntilUtc { get; set; }
@@ -471,6 +473,68 @@ public class ScreenTimeLimit
     public int SaturdayMinutes { get; set; } = 240;
     public int SundayMinutes { get; set; } = 240;
     public Guid? UpdatedByParentId { get; set; }
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Daily limit for one TV device, separate from the shared child limit.</summary>
+public class DeviceDailyLimit
+{
+    public Guid DeviceId { get; set; }
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public bool Enabled { get; set; }
+    public int MondayMinutes { get; set; } = 120;
+    public int TuesdayMinutes { get; set; } = 120;
+    public int WednesdayMinutes { get; set; } = 120;
+    public int ThursdayMinutes { get; set; } = 120;
+    public int FridayMinutes { get; set; } = 120;
+    public int SaturdayMinutes { get; set; } = 240;
+    public int SundayMinutes { get; set; } = 240;
+    public Guid? UpdatedByParentId { get; set; }
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>The TV home layout per device, with its revision and who changed it.</summary>
+public class DeviceTvConfig
+{
+    public Guid DeviceId { get; set; }
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public int Revision { get; set; }
+    public string ConfigJson { get; set; } = "";
+    public string UpdatedBy { get; set; } = "";
+    public Guid? UpdatedByParentId { get; set; }
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>One processed picture owned by a TV (app tile or background), stored by content hash.</summary>
+public class TvPicture
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public Guid DeviceId { get; set; }
+    public string Kind { get; set; } = "app";
+    public string Hash { get; set; } = "";
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int Bytes { get; set; }
+    public Guid? UploadedByParentId { get; set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Apps a TV reported as openable there, with an optional banner per app version.</summary>
+public class TvInstalledApp
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FamilyId { get; set; }
+    public Guid ChildId { get; set; }
+    public Guid DeviceId { get; set; }
+    public string PackageName { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string? Version { get; set; }
+    public byte[]? BannerWebp { get; set; }
+    public string? BannerHash { get; set; }
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 }
 

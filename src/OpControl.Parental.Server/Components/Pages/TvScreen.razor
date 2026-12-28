@@ -1,0 +1,591 @@
+@* Copyright (c) 2026 Ziur / OpControl IT Solutions
+   SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 *@
+
+@page "/devices/{DeviceId:guid}/tv"
+@attribute [Authorize(Policy = ParentalPolicies.ManageDevices)]
+@rendermode InteractiveServer
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@using OpControl.Parental.Contracts
+@using OpControl.Parental.Server.Auth
+@using OpControl.Parental.Server.Data
+@using OpControl.Parental.Server.Services
+@inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory Scopes
+@inject DashboardEventBus Events
+@inject IJSRuntime JS
+@inject IStringLocalizer<AppStrings> L
+@implements IDisposable
+
+<PageTitle>@L["TvScreen.PageTitle"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">@L["Nav.Devices"]</div>
+        <h1>@L["TvScreen.Title"]</h1>
+        <p class="muted">@(_deviceName.Length > 0 ? L["TvScreen.Subtitle", _deviceName] : L["TvScreen.SubtitlePlain"])</p>
+    </div>
+    <a class="btn btn-ghost" href="/devices">@L["TvScreen.Back"]</a>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert danger" role="alert">@_error</div>
+}
+@if (_notice is not null)
+{
+    <div class="alert ok" role="status">@_notice</div>
+}
+@if (_loading)
+{
+    <div class="card"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+}
+else if (_notTv)
+{
+    <div class="card"><p class="muted">@L["TvScreen.NotTv"]</p></div>
+}
+else if (_layout is not null)
+{
+    <div class="tvs-layout">
+        <section class="tvs-preview-col">
+            <div class="tvs-preview-wrap">
+                <div class="tvs-preview @ThemeClass() @(_layout.MovingBackground ? "moving" : "")">
+                    @if (WallpaperUrl() is { } wallpaper)
+                    {
+                        <div class="tvs-bg-image" style="@($"background-image:url('{wallpaper}')")"></div>
+                    }
+                    <div class="tvs-bg-art" aria-hidden="true"></div>
+                    <div class="tvs-head">
+                        @if (_layout.ShowClock)
+                        {
+                            <div class="tvs-clock">@DateTime.Now.ToString("H:mm")</div>
+                        }
+                        @if (_layout.ShowTimeLeft)
+                        {
+                            <div class="tvs-left">@L["TvScreen.PreviewLeft"]</div>
+                        }
+                    </div>
+                    <div class="tvs-tiles">
+                        @for (var i = 0; i < _layout.Apps.Count; i++)
+                        {
+                            var app = _layout.Apps[i];
+                            var index = i;
+                            <div class="tvs-tile @(index == 0 ? "focused" : "")" @key="app.PackageName">
+                                <div class="tvs-tile-art" style="@TileStyle(app)">
+                                    @if (app.PictureMode == "custom" && ServerHash(app.CustomPictureUri) is { } appHash)
+                                    {
+                                        <img src="@PictureUrl(appHash)" alt="" />
+                                    }
+                                    else if (app.PictureMode == "custom")
+                                    {
+                                        <span class="tvs-tile-label">@L["TvScreen.PictureFromTv"]</span>
+                                    }
+                                    else if (app.PictureMode == "color")
+                                    {
+                                        <span class="tvs-tile-label">@DisplayName(app)</span>
+                                    }
+                                    else if (BannerUrl(app.PackageName) is { } banner)
+                                    {
+                                        <img src="@banner" alt="" />
+                                    }
+                                    else
+                                    {
+                                        <span class="tvs-tile-label">@DisplayName(app)</span>
+                                    }
+                                </div>
+                                @if (_layout.ShowAppNames)
+                                {
+                                    <div class="tvs-tile-name">@DisplayName(app)</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="tvs-focus-note">@L["TvScreen.FocusFirst"]</div>
+                </div>
+            </div>
+            <p class="muted small">@L["TvScreen.PreviewHelp"]</p>
+
+            <section class="tab-card tvs-card">
+                <div class="tab-card-head"><span class="tab-card-title">@L["TvScreen.Theme"]</span></div>
+                <div class="tvs-themes">
+                    @foreach (var theme in new[] { ("space", "TvScreen.ThemeSpace"), ("treehouse", "TvScreen.ThemeTreehouse"), ("picture", "TvScreen.ThemePicture"), ("show", "TvScreen.ThemeShow") })
+                    {
+                        <button type="button" class="tvs-theme @(_layout.Theme == theme.Item1 ? "on" : "")" @onclick="() => SetTheme(theme.Item1)">
+                            <span class="tvs-theme-art @theme.Item1"></span>
+                            <span>@L[theme.Item2]</span>
+                        </button>
+                    }
+                </div>
+                <div class="tvs-upload-row">
+                    <label class="btn btn-ghost tvs-file">
+                        @L["TvScreen.UploadWallpaper"]
+                        <InputFile OnChange="UploadWallpaperAsync" accept="image/jpeg,image/png,image/webp" />
+                    </label>
+                    @if (!string.IsNullOrWhiteSpace(_layout.CustomWallpaperUri))
+                    {
+                        <button type="button" class="ghost-btn" @onclick="() => _layout.CustomWallpaperUri = null">@L["TvScreen.ClearWallpaper"]</button>
+                    }
+                </div>
+                <div class="tvs-toggles">
+                    <label class="check"><input type="checkbox" checked="@_layout.MovingBackground" @onchange="e => { _layout.MovingBackground = (bool)(e.Value ?? false); _dirty = true; }" /> @L["TvScreen.MovingBackground"]</label>
+                    <label class="check"><input type="checkbox" checked="@_layout.ShowClock" @onchange="e => { _layout.ShowClock = (bool)(e.Value ?? false); _dirty = true; }" /> @L["TvScreen.Clock"]</label>
+                    <label class="check"><input type="checkbox" checked="@_layout.ShowTimeLeft" @onchange="e => { _layout.ShowTimeLeft = (bool)(e.Value ?? false); _dirty = true; }" /> @L["TvScreen.TimeLeft"]</label>
+                    <label class="check"><input type="checkbox" checked="@_layout.ShowAppNames" @onchange="e => { _layout.ShowAppNames = (bool)(e.Value ?? false); _dirty = true; }" /> @L["TvScreen.AppNames"]</label>
+                    <label class="check"><input type="checkbox" checked="@_layout.Sounds" @onchange="e => { _layout.Sounds = (bool)(e.Value ?? false); _dirty = true; }" /> @L["TvScreen.Sounds"]</label>
+                </div>
+            </section>
+        </section>
+
+        <section class="tvs-edit-col">
+            <section class="tab-card tvs-card">
+                <div class="tab-card-head">
+                    <span class="tab-card-title">@L["TvScreen.AppsOnHome"]</span>
+                    <span class="tab-card-sub">@L["TvScreen.DragHelp"]</span>
+                </div>
+                @if (_layout.Apps.Count == 0)
+                {
+                    <p class="muted small">@L["TvScreen.NoApps"]</p>
+                }
+                <div id="tv-tiles-editor" class="tvs-app-list">
+                    @for (var i = 0; i < _layout.Apps.Count; i++)
+                    {
+                        var app = _layout.Apps[i];
+                        var index = i;
+                        <div class="tvs-app-row" @key="app.PackageName" data-pkg="@app.PackageName">
+                            <div class="tvs-app-head">
+                                <span class="tvs-drag" aria-hidden="true">⋮⋮</span>
+                                <b title="@app.PackageName">@DisplayName(app)</b>
+                                <span class="tvs-row-actions">
+                                    <button type="button" class="key-btn small" disabled="@(index == 0)" aria-label="@L["TvScreen.MoveUp"]" @onclick="() => MoveApp(index, -1)">↑</button>
+                                    <button type="button" class="key-btn small" disabled="@(index == _layout.Apps.Count - 1)" aria-label="@L["TvScreen.MoveDown"]" @onclick="() => MoveApp(index, 1)">↓</button>
+                                    <button type="button" class="key-btn small danger" @onclick="() => RemoveApp(app)">@L["TvScreen.Remove"]</button>
+                                </span>
+                            </div>
+                            <label class="field">
+                                <span>@L["TvScreen.Name"]</span>
+                                <input class="tab-input" value="@app.Name" placeholder="@app.Label" @onchange="e => SetAppName(app, e.Value?.ToString())" />
+                            </label>
+                            <div class="tvs-picture-row">
+                                <button type="button" class="key-btn small @(app.PictureMode == "app" ? "primary" : "")" @onclick='() => SetPictureMode(app, "app")'>@L["TvScreen.PictureFromApp"]</button>
+                                <button type="button" class="key-btn small @(app.PictureMode == "color" ? "primary" : "")" @onclick='() => SetPictureMode(app, "color")'>@L["TvScreen.PictureColor"]</button>
+                                <button type="button" class="key-btn small @(app.PictureMode == "custom" ? "primary" : "")" @onclick='() => SetPictureMode(app, "custom")'>@L["TvScreen.PictureOwn"]</button>
+                            </div>
+                            @if (app.PictureMode == "color")
+                            {
+                                <div class="tvs-colors">
+                                    @foreach (var hex in TvAppColors)
+                                    {
+                                        <button type="button" class="tvs-color @(string.Equals(app.Color, hex, StringComparison.OrdinalIgnoreCase) ? "on" : "")" style="@($"background:{hex}")" aria-label="@hex" @onclick="() => { app.Color = hex; _dirty = true; }"></button>
+                                    }
+                                </div>
+                            }
+                            @if (app.PictureMode == "custom")
+                            {
+                                <div class="tvs-upload-row">
+                                    <label class="btn btn-ghost tvs-file">
+                                        @L["TvScreen.UploadPicture"]
+                                        <InputFile OnChange="e => UploadAppPictureAsync(app, e)" accept="image/jpeg,image/png,image/webp" />
+                                    </label>
+                                    @if (ServerHash(app.CustomPictureUri) is { } hash)
+                                    {
+                                        <img class="tvs-thumb" src="@PictureUrl(hash)" alt="" />
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section class="tab-card tvs-card">
+                <div class="tab-card-head"><span class="tab-card-title">@L["TvScreen.AddApps"]</span></div>
+                @if (AddableApps.Count == 0)
+                {
+                    <p class="muted small">@L["TvScreen.NoInstalledApps"]</p>
+                }
+                else
+                {
+                    <div class="tvs-add-grid">
+                        @foreach (var installed in AddableApps)
+                        {
+                            <button type="button" class="tvs-add-app" @onclick="() => AddApp(installed)">
+                                @if (installed.BannerWebp is not null)
+                                {
+                                    <img src="@BannerUrl(installed.PackageName, installed.BannerHash)" alt="" />
+                                }
+                                <span>@installed.Label</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <div class="tvs-save-row">
+                <button type="button" class="btn btn-primary" disabled="@(_busy || !_dirty)" @onclick="SaveAsync">@L["Common.Save"]</button>
+                <button type="button" class="btn btn-ghost" disabled="@(_busy || !_dirty)" @onclick="DiscardAsync">@L["TvScreen.Discard"]</button>
+                @if (_dirty)
+                {
+                    <span class="limit-unsaved" role="status">@L["Schedule.Unsaved"]</span>
+                }
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid DeviceId { get; set; }
+
+    private sealed class LayoutModel
+    {
+        public int Version { get; set; } = 1;
+        public bool Initialized { get; set; } = true;
+        public List<AppModel> Apps { get; set; } = [];
+        public string Theme { get; set; } = "space";
+        public string? CustomWallpaperUri { get; set; }
+        public bool MovingBackground { get; set; } = true;
+        public bool ShowClock { get; set; } = true;
+        public bool ShowTimeLeft { get; set; } = true;
+        public bool ShowAppNames { get; set; } = true;
+        public bool Sounds { get; set; } = true;
+        public bool MainScreenChosen { get; set; }
+    }
+
+    private sealed class AppModel
+    {
+        public string PackageName { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string PictureMode { get; set; } = "app";
+        public string Color { get; set; } = "#ff8fb1";
+        public string? CustomPictureUri { get; set; }
+    }
+
+    private sealed class InstalledModel
+    {
+        public string PackageName { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string? Version { get; set; }
+        public byte[]? BannerWebp { get; set; }
+        public string? BannerHash { get; set; }
+        public string BannerUrl { get; set; } = "";
+    }
+
+    private static readonly string[] TvAppColors = ["#ff8fb1", "#3ddc97", "#5b8cff", "#ffb547", "#b18cff", "#ffffff"];
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
+    private Guid _familyId;
+    private Guid _parentId;
+    private string _parentName = "";
+    private string _deviceName = "";
+    private Device? _device;
+    private LayoutModel? _layout;
+    private List<InstalledModel> _installed = [];
+    private int _revision;
+    private bool _loading = true;
+    private bool _busy;
+    private bool _dirty;
+    private bool _notTv;
+    private int _cache;
+    private string? _error;
+    private string? _notice;
+    private DotNetObjectReference<TvScreen>? _dotNetRef;
+
+    private List<InstalledModel> AddableApps => _installed
+        .Where(a => _layout is not null && !_layout.Apps.Any(x => string.Equals(x.PackageName, a.PackageName, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (!Guid.TryParse(auth.User.FindFirst("family_id")?.Value, out _familyId)) { _loading = false; return; }
+        Guid.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _parentId);
+        _parentName = auth.User.FindFirst("display_name")?.Value ?? "";
+        _dotNetRef = DotNetObjectReference.Create(this);
+        Events.TvConfigChanged += OnTvConfigChanged;
+        await LoadAsync();
+        _loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_dotNetRef is not null && _layout is not null)
+        {
+            try { await JS.InvokeVoidAsync("ocpTvTiles.init", _dotNetRef); } catch { }
+        }
+    }
+
+    private void OnTvConfigChanged(Guid deviceId)
+    {
+        if (deviceId != DeviceId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_dirty)
+            {
+                _notice = L["TvScreen.ChangedElsewhere"];
+                StateHasChanged();
+                return;
+            }
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ParentalDbContext>();
+            var configs = scope.ServiceProvider.GetRequiredService<TvConfigService>();
+            var apps = scope.ServiceProvider.GetRequiredService<TvAppsService>();
+            _device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == DeviceId && d.FamilyId == _familyId && !d.IsRevoked);
+            if (_device is null) { _error = L["Error.DeviceNotFoundFamily"]; return; }
+            _deviceName = DeviceDisplayName.Clean(_device.Name);
+            _notTv = DeviceFormView.Of(_device) != DeviceFormFactor.Tv;
+            if (_notTv) return;
+            var envelope = await configs.GetAsync(_familyId, DeviceId);
+            _revision = envelope?.Revision ?? 0;
+            if (envelope is not null && !string.IsNullOrWhiteSpace(envelope.ConfigJson))
+            {
+                _layout = JsonSerializer.Deserialize<LayoutModel>(envelope.ConfigJson, JsonOptions) ?? new LayoutModel();
+            }
+            else
+            {
+                _layout = new LayoutModel();
+            }
+            _installed = (await apps.GetAsync(_familyId, DeviceId)).Select(a => new InstalledModel
+            {
+                PackageName = a.PackageName,
+                Label = a.Label,
+                Version = a.Version,
+                BannerWebp = a.BannerWebp,
+                BannerHash = a.BannerHash,
+                BannerUrl = a.BannerWebp is null ? "" : $"/api/devices/{DeviceId}/tv/apps/{Uri.EscapeDataString(a.PackageName)}/banner?v={Uri.EscapeDataString(a.BannerHash ?? "")}"
+            }).ToList();
+            _dirty = false;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private string ThemeClass() => "theme-" + (_layout?.Theme ?? "space");
+
+    private static string? ServerHash(string? uri)
+    {
+        if (uri is null || !uri.StartsWith(TvHomeConfigLimits.ServerPicturePrefix, StringComparison.Ordinal)) return null;
+        var hash = uri[TvHomeConfigLimits.ServerPicturePrefix.Length..];
+        return TvHomeConfigDocument.IsHash(hash) ? hash.ToLowerInvariant() : null;
+    }
+
+    private string PictureUrl(string hash) => $"/api/devices/{DeviceId}/tv/pictures/{hash}?v={_cache}";
+
+    private string? WallpaperUrl()
+    {
+        if (_layout?.Theme != "picture") return null;
+        var hash = ServerHash(_layout.CustomWallpaperUri);
+        return hash is null ? null : PictureUrl(hash);
+    }
+
+    private string? BannerUrl(string package, string? version = null)
+    {
+        var installed = _installed.FirstOrDefault(a => string.Equals(a.PackageName, package, StringComparison.OrdinalIgnoreCase));
+        if (installed?.BannerWebp is null) return null;
+        var v = version ?? installed.BannerHash ?? installed.Version ?? "";
+        return $"/api/devices/{DeviceId}/tv/apps/{Uri.EscapeDataString(package)}/banner?v={Uri.EscapeDataString(v)}";
+    }
+
+    private static string DisplayName(AppModel app) =>
+        string.IsNullOrWhiteSpace(app.Name) ? (string.IsNullOrWhiteSpace(app.Label) ? app.PackageName : app.Label) : app.Name;
+
+    private string TileStyle(AppModel app) => app.PictureMode == "color" ? $"background:{app.Color}" : "";
+
+    private void SetTheme(string theme)
+    {
+        if (_layout is null) return;
+        _layout.Theme = theme;
+        _dirty = true;
+    }
+
+    private void SetAppName(AppModel app, string? value)
+    {
+        app.Name = value ?? "";
+        _dirty = true;
+    }
+
+    private void SetPictureMode(AppModel app, string mode)
+    {
+        app.PictureMode = mode;
+        _dirty = true;
+    }
+
+    private void MoveApp(int index, int delta)
+    {
+        if (_layout is null) return;
+        var target = index + delta;
+        if (index < 0 || index >= _layout.Apps.Count || target < 0 || target >= _layout.Apps.Count) return;
+        var item = _layout.Apps[index];
+        _layout.Apps.RemoveAt(index);
+        _layout.Apps.Insert(target, item);
+        _dirty = true;
+    }
+
+    [JSInvokable]
+    public void MoveAppBefore(string package, string beforePackage)
+    {
+        if (_layout is null) return;
+        var from = _layout.Apps.FindIndex(a => string.Equals(a.PackageName, package, StringComparison.OrdinalIgnoreCase));
+        var to = _layout.Apps.FindIndex(a => string.Equals(a.PackageName, beforePackage, StringComparison.OrdinalIgnoreCase));
+        if (from < 0 || to < 0 || from == to) return;
+        var item = _layout.Apps[from];
+        _layout.Apps.RemoveAt(from);
+        if (from < to) to--;
+        _layout.Apps.Insert(Math.Clamp(to, 0, _layout.Apps.Count), item);
+        _dirty = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void RemoveApp(AppModel app)
+    {
+        if (_layout is null) return;
+        _layout.Apps.Remove(app);
+        _dirty = true;
+    }
+
+    private void AddApp(InstalledModel installed)
+    {
+        if (_layout is null || _layout.Apps.Count >= TvHomeConfigLimits.MaxApps) return;
+        if (_layout.Apps.Any(a => string.Equals(a.PackageName, installed.PackageName, StringComparison.OrdinalIgnoreCase))) return;
+        _layout.Apps.Add(new AppModel
+        {
+            PackageName = installed.PackageName,
+            Label = installed.Label,
+            Name = installed.Label,
+            PictureMode = "app",
+            Color = TvAppColors[_layout.Apps.Count % TvAppColors.Length]
+        });
+        _dirty = true;
+    }
+
+    private async Task UploadWallpaperAsync(InputFileChangeEventArgs e)
+    {
+        if (_device is null || _layout is null) return;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var pictures = scope.ServiceProvider.GetRequiredService<TvPictureService>();
+            await using var stream = e.File.OpenReadStream(TvHomeConfigLimits.MaxPictureBytes);
+            var row = await pictures.UploadAsync(_device, stream, "background", _parentId);
+            _layout.CustomWallpaperUri = TvHomeConfigLimits.ServerPicturePrefix + row.Hash;
+            _layout.Theme = "picture";
+            _cache++;
+            _dirty = true;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task UploadAppPictureAsync(AppModel app, InputFileChangeEventArgs e)
+    {
+        if (_device is null) return;
+        _error = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var pictures = scope.ServiceProvider.GetRequiredService<TvPictureService>();
+            await using var stream = e.File.OpenReadStream(TvHomeConfigLimits.MaxPictureBytes);
+            var row = await pictures.UploadAsync(_device, stream, "app", _parentId);
+            app.CustomPictureUri = TvHomeConfigLimits.ServerPicturePrefix + row.Hash;
+            app.PictureMode = "custom";
+            _cache++;
+            _dirty = true;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private string BuildJson()
+    {
+        var model = _layout ?? new LayoutModel();
+        var doc = new
+        {
+            version = 1,
+            initialized = model.Initialized,
+            apps = model.Apps.Select(a => new Dictionary<string, object?>
+            {
+                ["packageName"] = a.PackageName,
+                ["label"] = a.Label,
+                ["name"] = a.Name,
+                ["pictureMode"] = a.PictureMode,
+                ["color"] = a.Color,
+                ["customPictureUri"] = string.IsNullOrWhiteSpace(a.CustomPictureUri) ? null : a.CustomPictureUri
+            }),
+            theme = model.Theme,
+            customWallpaperUri = string.IsNullOrWhiteSpace(model.CustomWallpaperUri) ? null : model.CustomWallpaperUri,
+            movingBackground = model.MovingBackground,
+            showClock = model.ShowClock,
+            showTimeLeft = model.ShowTimeLeft,
+            showAppNames = model.ShowAppNames,
+            sounds = model.Sounds,
+            mainScreenChosen = model.MainScreenChosen
+        };
+        var node = JsonSerializer.SerializeToNode(doc, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        if (node is System.Text.Json.Nodes.JsonObject obj)
+        {
+            foreach (var app in obj["apps"]!.AsArray())
+            {
+                if (app is System.Text.Json.Nodes.JsonObject item && item["customPictureUri"] is null)
+                    item.Remove("customPictureUri");
+            }
+            if (obj["customWallpaperUri"] is null) obj.Remove("customWallpaperUri");
+        }
+        return node?.ToJsonString() ?? "{}";
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_layout is null || _busy) return;
+        _busy = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var configs = scope.ServiceProvider.GetRequiredService<TvConfigService>();
+            var envelope = await configs.SaveAsync(_familyId, DeviceId, _revision, BuildJson(), _parentId, _parentName);
+            _revision = envelope.Revision;
+            _layout = JsonSerializer.Deserialize<LayoutModel>(envelope.ConfigJson, JsonOptions) ?? _layout;
+            _dirty = false;
+            _notice = L["TvScreen.Saved"];
+        }
+        catch (TvConfigException ex) when (ex.Conflict)
+        {
+            _error = ex.Message;
+            if (ex.Current is { } current)
+            {
+                _revision = current.Revision;
+                if (!string.IsNullOrWhiteSpace(current.ConfigJson))
+                    _layout = JsonSerializer.Deserialize<LayoutModel>(current.ConfigJson, JsonOptions) ?? _layout;
+                _dirty = false;
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task DiscardAsync()
+    {
+        await LoadAsync();
+        _notice = null;
+        _dirty = false;
+    }
+
+    public void Dispose()
+    {
+        Events.TvConfigChanged -= OnTvConfigChanged;
+        _dotNetRef?.Dispose();
+    }
+}

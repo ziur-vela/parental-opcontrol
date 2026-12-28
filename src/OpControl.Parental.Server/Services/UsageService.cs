@@ -103,14 +103,103 @@ public sealed class UsageService
     {
         var (start, end) = LocalDayBounds(tz, nowUtc);
         var alwaysAllowed = await AlwaysAllowedIdentitiesAsync(familyId, childId, ct);
+        var ownLimitDevices = await OwnLimitDeviceIdsAsync(familyId, childId, ct);
         var intervals = await _db.UsageIntervals.AsNoTracking()
             .Where(u => u.FamilyId == familyId && u.ChildId == childId && u.Active && u.CountsTowardLimit
+                && u.StartUtc >= start && u.StartUtc < end
+                && !ownLimitDevices.Contains(u.DeviceId))
+            .Select(u => new { u.AppIdentity, u.DurationSeconds })
+            .ToListAsync(ct);
+        return intervals
+            .Where(i => !alwaysAllowed.Contains(i.AppIdentity))
+            .Sum(i => i.DurationSeconds);
+    }
+
+    /// <summary>Devices that keep their own limit: their time never counts toward the shared limit.</summary>
+    public async Task<List<Guid>> OwnLimitDeviceIdsAsync(Guid familyId, Guid childId, CancellationToken ct = default)
+    {
+        var devices = await _db.Devices.AsNoTracking()
+            .Where(d => d.FamilyId == familyId && d.ChildId == childId && !d.IsRevoked)
+            .ToListAsync(ct);
+        return devices.Where(DeviceDailyLimitRules.UsesOwn).Select(d => d.Id).ToList();
+    }
+
+    public async Task<int> UsedOnDeviceTodaySecondsAsync(Guid familyId, Guid childId, Guid deviceId, TimeZoneInfo tz, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var (start, end) = LocalDayBounds(tz, nowUtc);
+        var alwaysAllowed = await AlwaysAllowedIdentitiesAsync(familyId, childId, ct);
+        var intervals = await _db.UsageIntervals.AsNoTracking()
+            .Where(u => u.FamilyId == familyId && u.ChildId == childId && u.DeviceId == deviceId
+                && u.Active && u.CountsTowardLimit
                 && u.StartUtc >= start && u.StartUtc < end)
             .Select(u => new { u.AppIdentity, u.DurationSeconds })
             .ToListAsync(ct);
         return intervals
             .Where(i => !alwaysAllowed.Contains(i.AppIdentity))
             .Sum(i => i.DurationSeconds);
+    }
+
+    public async Task<Device> EnsureDeviceInFamilyAsync(Guid familyId, Guid deviceId, CancellationToken ct = default) =>
+        await _db.Devices.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
+        ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+
+    public async Task<DeviceDailyLimit> EnsureDeviceLimitAsync(Guid familyId, Guid deviceId, CancellationToken ct = default)
+    {
+        var device = await _db.Devices.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+        if (!DeviceDailyLimitRules.IsTv(device))
+            throw new InvalidOperationException(AppText.Get("Error.DailyLimitTvOnly"));
+        var limit = await _db.DeviceDailyLimits.FirstOrDefaultAsync(l => l.DeviceId == deviceId && l.FamilyId == familyId, ct);
+        if (limit is not null) return limit;
+        limit = new DeviceDailyLimit { DeviceId = deviceId, FamilyId = familyId, ChildId = device.ChildId };
+        _db.DeviceDailyLimits.Add(limit);
+        await _db.SaveChangesAsync(ct);
+        return limit;
+    }
+
+    public async Task<DeviceDailyLimit> SetDeviceLimitAsync(Guid familyId, Guid deviceId, Guid? parentId,
+        bool usesOwnDailyLimit, bool enabled, int monday, int tuesday, int wednesday, int thursday, int friday,
+        int saturday, int sunday, CancellationToken ct = default)
+    {
+        var device = await _db.Devices.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
+            ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+        if (!DeviceDailyLimitRules.IsTv(device))
+            throw new InvalidOperationException(AppText.Get("Error.DailyLimitTvOnly"));
+        var row = await _db.Devices.FirstAsync(d => d.Id == deviceId && d.FamilyId == familyId, ct);
+        row.UsesOwnDailyLimit = usesOwnDailyLimit;
+        var limit = await _db.DeviceDailyLimits.FirstOrDefaultAsync(l => l.DeviceId == deviceId && l.FamilyId == familyId, ct);
+        if (limit is null)
+        {
+            limit = new DeviceDailyLimit { DeviceId = deviceId, FamilyId = familyId, ChildId = device.ChildId };
+            _db.DeviceDailyLimits.Add(limit);
+        }
+        limit.Enabled = enabled;
+        limit.MondayMinutes = Clamp(monday);
+        limit.TuesdayMinutes = Clamp(tuesday);
+        limit.WednesdayMinutes = Clamp(wednesday);
+        limit.ThursdayMinutes = Clamp(thursday);
+        limit.FridayMinutes = Clamp(friday);
+        limit.SaturdayMinutes = Clamp(saturday);
+        limit.SundayMinutes = Clamp(sunday);
+        limit.UpdatedByParentId = parentId;
+        limit.UpdatedUtc = DateTime.UtcNow;
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = familyId,
+            ChildId = device.ChildId,
+            DeviceId = deviceId,
+            CreatedByParentId = parentId,
+            Option = !usesOwnDailyLimit ? "device-daily-limit-shared" : enabled ? "device-daily-limit-set" : "device-daily-limit-disabled",
+            Detail = usesOwnDailyLimit
+                ? $"{device.Name}|{monday}/{tuesday}/{wednesday}/{thursday}/{friday}/{saturday}/{sunday} minutes"
+                : device.Name,
+            CreatedUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(ct);
+        return limit;
     }
 
     public async Task<List<AppDailyUsageDto>> AppUsageTodayAsync(Guid familyId, Guid childId, TimeZoneInfo tz, DateTime nowUtc, CancellationToken ct = default)
@@ -151,6 +240,31 @@ public sealed class UsageService
         var used = await UsedTodaySecondsAsync(familyId, childId, tz, nowUtc, ct);
         return new DailyLimitDto(limit.Enabled, minutes, used, start, end, tomorrow);
     }
+
+    /// <summary>The right daily limit for one device: its own limit on a TV that uses it, else the shared one.</summary>
+    public async Task<DailyLimitDto> BuildDailyLimitForDeviceAsync(Device device, TimeZoneInfo tz, DateTime nowUtc, CancellationToken ct = default)
+    {
+        if (!DeviceDailyLimitRules.UsesOwn(device))
+            return await BuildDailyLimitAsync(device.FamilyId, device.ChildId, tz, nowUtc, ct);
+        var limit = await EnsureDeviceLimitAsync(device.FamilyId, device.Id, ct);
+        var (start, end) = LocalDayBounds(tz, nowUtc);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, tz);
+        var minutes = MinutesForDay(limit, local.DayOfWeek);
+        var tomorrow = MinutesForDay(limit, local.AddDays(1).DayOfWeek);
+        var used = await UsedOnDeviceTodaySecondsAsync(device.FamilyId, device.ChildId, device.Id, tz, nowUtc, ct);
+        return new DailyLimitDto(limit.Enabled, minutes, used, start, end, tomorrow);
+    }
+
+    public static int MinutesForDay(DeviceDailyLimit limit, DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => limit.MondayMinutes,
+        DayOfWeek.Tuesday => limit.TuesdayMinutes,
+        DayOfWeek.Wednesday => limit.WednesdayMinutes,
+        DayOfWeek.Thursday => limit.ThursdayMinutes,
+        DayOfWeek.Friday => limit.FridayMinutes,
+        DayOfWeek.Saturday => limit.SaturdayMinutes,
+        _ => limit.SundayMinutes
+    };
 
     public async Task SyncUsageAsync(Device device, UsageBatchRequest request, CancellationToken ct = default)
     {

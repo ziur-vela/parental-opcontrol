@@ -50,6 +50,14 @@ public sealed class ChildSummaryService
 
         var limit = await _db.ScreenTimeLimits.AsNoTracking()
             .FirstOrDefaultAsync(l => l.FamilyId == device.FamilyId && l.ChildId == device.ChildId, ct);
+        var ownLimit = DeviceDailyLimitRules.UsesOwn(device);
+        var deviceLimit = ownLimit
+            ? await _db.DeviceDailyLimits.AsNoTracking().FirstOrDefaultAsync(l => l.DeviceId == device.Id && l.FamilyId == device.FamilyId, ct)
+            : null;
+        var childDevices = await _db.Devices.AsNoTracking()
+            .Where(d => d.FamilyId == device.FamilyId && d.ChildId == device.ChildId && !d.IsRevoked)
+            .ToListAsync(ct);
+        var ownLimitDeviceIds = childDevices.Where(DeviceDailyLimitRules.UsesOwn).Select(d => d.Id).ToHashSet();
 
         var schedules = await _db.Schedules.AsNoTracking()
             .Where(s => s.FamilyId == device.FamilyId && s.ChildId == device.ChildId)
@@ -82,14 +90,17 @@ public sealed class ChildSummaryService
         var intervals = await _db.UsageIntervals.AsNoTracking()
             .Where(u => u.FamilyId == device.FamilyId && u.ChildId == device.ChildId
                 && u.Active && u.StartUtc >= weekFloor && u.StartUtc < dayEnd)
-            .Select(u => new UsageRow(u.AppIdentity, u.AppDisplayName, u.StartUtc, u.DurationSeconds, u.CountsTowardLimit))
+            .Select(u => new UsageRow(u.AppIdentity, u.AppDisplayName, u.StartUtc, u.DurationSeconds, u.CountsTowardLimit, u.DeviceId))
             .ToListAsync(ct);
 
         var alwaysAllowed = appRules.Where(r => r.AlwaysAllowed)
             .Select(r => r.AppIdentity.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var usedToday = intervals
+        IEnumerable<UsageRow> LimitRows(IEnumerable<UsageRow> rows) => ownLimit
+            ? rows.Where(i => i.DeviceId == device.Id)
+            : rows.Where(i => !ownLimitDeviceIds.Contains(i.DeviceId));
+        var usedToday = LimitRows(intervals)
             .Where(i => i.CountsTowardLimit && i.StartUtc >= dayStart && i.StartUtc < dayEnd && !alwaysAllowed.Contains(i.AppIdentity.Trim()))
             .Sum(i => i.DurationSeconds);
         var usedWeek = intervals
@@ -156,10 +167,14 @@ public sealed class ChildSummaryService
 
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(now, tz);
         var localDay = localNow.DayOfWeek;
+        int LimitMinutesFor(DayOfWeek day) => ownLimit
+            ? deviceLimit is null ? 0 : UsageService.MinutesForDay(deviceLimit, day)
+            : limit is null ? 0 : MinutesForDay(limit, day);
+        var limitEnabled = ownLimit ? deviceLimit?.Enabled ?? false : limit?.Enabled ?? false;
         var weekdays = Enumerable.Range(0, 7)
-            .Select(day => new SummaryWeekdayDto(day, limit is null ? 0 : MinutesForDay(limit, (DayOfWeek)day)))
+            .Select(day => new SummaryWeekdayDto(day, LimitMinutesFor((DayOfWeek)day)))
             .ToList();
-        var todayMinutes = limit is { Enabled: true } ? MinutesForDay(limit, localDay) : 0;
+        var todayMinutes = limitEnabled ? LimitMinutesFor(localDay) : 0;
         var daysSinceMonday = ((int)localDay + 6) % 7;
         var localWeekStart = DateTime.SpecifyKind(localNow.Date.AddDays(-daysSinceMonday), DateTimeKind.Unspecified);
         var days = new List<SummaryDayUsageDto>();
@@ -167,11 +182,11 @@ public sealed class ChildSummaryService
         {
             var localDate = localWeekStart.AddDays(offset);
             var (dayStartUtc, dayEndUtc) = UsageService.LocalDayBounds(tz, DateOnly.FromDateTime(localDate));
-            var daySeconds = intervals
+            var daySeconds = LimitRows(intervals)
                 .Where(i => i.StartUtc >= dayStartUtc && i.StartUtc < dayEndUtc
                     && i.CountsTowardLimit && !alwaysAllowed.Contains(i.AppIdentity.Trim()))
                 .Sum(i => i.DurationSeconds);
-            var dayLimit = limit is { Enabled: true } ? MinutesForDay(limit, localDate.DayOfWeek) : 0;
+            var dayLimit = limitEnabled ? LimitMinutesFor(localDate.DayOfWeek) : 0;
             days.Add(new SummaryDayUsageDto(localDate.ToString("yyyy-MM-dd"), (int)localDate.DayOfWeek, daySeconds, dayLimit));
         }
 
@@ -180,7 +195,7 @@ public sealed class ChildSummaryService
             child.Name,
             device.Name,
             now,
-            limit?.Enabled ?? false,
+            limitEnabled,
             todayMinutes,
             usedToday,
             usedWeek,
@@ -218,7 +233,7 @@ public sealed class ChildSummaryService
         _ => limit.SundayMinutes
     };
 
-    private sealed record UsageRow(string AppIdentity, string AppDisplayName, DateTime StartUtc, int DurationSeconds, bool CountsTowardLimit);
+    private sealed record UsageRow(string AppIdentity, string AppDisplayName, DateTime StartUtc, int DurationSeconds, bool CountsTowardLimit, Guid DeviceId);
 
     private static List<SummaryAppUsageDto> GroupUsage(
         IEnumerable<UsageRow> intervals,

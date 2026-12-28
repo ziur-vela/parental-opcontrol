@@ -2350,4 +2350,78 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Devices.Restored" xml:space="preserve"><value>{0} está de vuelta. Puede tardar unos minutos en aparecer en línea.</value></data>
   <data name="Devices.RemoveNamed" xml:space="preserve"><value>Quitar {0}</value></data>
   <data name="Activity.Option.DeviceRestored" xml:space="preserve"><value>Dispositivo restaurado</value></data>
+  <data name="Device.Icon.Tv" xml:space="preserve"><value>Televisor</value></data>
+  <data name="Activity.Tamper.TvHomeCrashGuard" xml:space="preserve"><value>La pantalla de inicio del televisor tuvo un problema y volvió la original. Abre Parental OpControl en el televisor, entra a Papás, Esta TV y toca Hacer esta la pantalla principal.</value></data>
+  <data name="Alert.Tamper.TvHomeCrashGuard" xml:space="preserve"><value>La pantalla de inicio del televisor tuvo un problema y volvió la original. Abre Parental OpControl en el televisor, entra a Papás, Esta TV y toca Hacer esta la pantalla principal.</value></data>
+  <data name="Devices.TvScreenLink" xml:space="preserve"><value>Pantalla del televisor</value></data>
+  <data name="Activity.Option.PinLockNow" xml:space="preserve"><value>Bloqueado desde el televisor</value></data>
+  <data name="Error.CameraNotOnTv" xml:space="preserve"><value>Este televisor no tiene cámara.</value></data>
+  <data name="Error.DailyLimitTvOnly" xml:space="preserve"><value>Solo un televisor puede tener su propio límite diario.</value></data>
+  <data name="Schedule.TvOwn" xml:space="preserve"><value>TV: límite propio</value></data>
+  <data name="Schedule.TvShared" xml:space="preserve"><value>Compartido con los demás dispositivos</value></data>
+  <data name="Schedule.TvOwnOff" xml:space="preserve"><value>Este televisor empieza con su límite propio apagado: sin límite hasta que lo actives.</value></data>
+  <data name="Schedule.TvLimitTitle" xml:space="preserve"><value>Límite para {0}</value></data>
+  <data name="Activity.Option.DeviceDailyLimitSet" xml:space="preserve"><value>Cambió el límite diario del televisor</value></data>
+  <data name="Activity.Option.DeviceDailyLimitDisabled" xml:space="preserve"><value>Se apagó el límite diario del televisor</value></data>
+  <data name="Activity.Option.DeviceDailyLimitShared" xml:space="preserve"><value>El televisor usa el límite compartido</value></data>
+  <data name="Error.TvConfigInvalid" xml:space="preserve"><value>El diseño de la pantalla del televisor está dañado o no es una versión conocida.</value></data>
+  <data name="Error.TvConfigConflict" xml:space="preserve"><value>El diseño de la pantalla del televisor cambió en otro dispositivo. Se cargó la versión más reciente.</value></data>
+  <data name="Error.TvPictureInvalid" xml:space="preserve"><value>No se pudo leer la imagen. Usa una JPG, PNG o WebP.</value></data>
+  <data name="Error.TvPictureTooLarge" xml:space="preserve"><value>La imagen pesa más de 10 MB.</value></data>
+  <data name="Error.TvPictureFormat" xml:space="preserve"><value>La imagen debe ser una JPG, PNG o WebP real.</value></data>
+  <data name="Error.TvPicturePixels" xml:space="preserve"><value>La imagen tiene demasiados píxeles.</value></data>
+  <data name="Error.TvPictureLimit" xml:space="preserve"><value>Este televisor ya tiene 30 imágenes.</value></data>
+  <data name="Error.TvBannerInvalid" xml:space="preserve"><value>Una imagen de app del televisor no es un WebP válido de menos de 40 KB.</value></data>
+  <data name="TvScreen.PageTitle" xml:space="preserve"><value>Pantalla del televisor · Parental OpControl</value></data>
+  <data name="TvScreen.Title" xml:space="preserve"><value>Pantalla del televisor</value></data>
+  <data name="TvScreen.Subtitle" xml:space="preserve"><value>Elige lo que se ve en {0}.</value></data>
+  <data name="TvScreen.SubtitlePlain" xml:space="preserve"><value>Elige lo que se ve en el televisor.</value></data>
+  <data name="TvScreen.Back" xml:space="preserve"><value>Volver a dispositivos</value></data>
+  <data name="TvScreen.NotTv" xml:space="preserve"><value>Este dispositivo no es un televisor. Solo un televisor que se identifica como televisor puede tener pantalla de TV.</value></data>
+  <data name="TvScreen.PreviewLeft" xml:space="preserve"><value>Queda 1 h 20 min hoy</value></data>
+  <data name="TvScreen.FocusFirst" xml:space="preserve"><value>El primer recuadro tiene el foco</value></data>
+  <data name="TvScreen.PreviewHelp" xml:space="preserve"><value>Así se ve la pantalla de inicio del televisor. Se mueve con el control remoto; el primer recuadro empieza con el foco.</value></data>
+  <data name="TvScreen.Theme" xml:space="preserve"><value>Tema</value></data>
+  <data name="TvScreen.ThemeSpace" xml:space="preserve"><value>Espacio</value></data>
+  <data name="TvScreen.ThemeTreehouse" xml:space="preserve"><value>Casa del árbol</value></data>
+  <data name="TvScreen.ThemeShow" xml:space="preserve"><value>Galería</value></data>
+  <data name="TvScreen.ThemePicture" xml:space="preserve"><value>Mi imagen</value></data>
+  <data name="TvScreen.UploadWallpaper" xml:space="preserve"><value>Subir fondo</value></data>
+  <data name="TvScreen.ClearWallpaper" xml:space="preserve"><value>Quitar imagen</value></data>
+  <data name="TvScreen.MovingBackground" xml:space="preserve"><value>Fondo con movimiento</value></data>
+  <data name="TvScreen.Clock" xml:space="preserve"><value>Reloj</value></data>
+  <data name="TvScreen.TimeLeft" xml:space="preserve"><value>Tiempo restante hoy</value></data>
+  <data name="TvScreen.Sounds" xml:space="preserve"><value>Sonidos</value></data>
+  <data name="TvScreen.AppNames" xml:space="preserve"><value>Nombres de apps</value></data>
+  <data name="TvScreen.AppsOnHome" xml:space="preserve"><value>Apps en Inicio</value></data>
+  <data name="TvScreen.DragHelp" xml:space="preserve"><value>Arrastra un recuadro o usa las flechas</value></data>
+  <data name="TvScreen.NoApps" xml:space="preserve"><value>Aún no hay apps. Agrega abajo una app instalada.</value></data>
+  <data name="TvScreen.MoveUp" xml:space="preserve"><value>Subir</value></data>
+  <data name="TvScreen.MoveDown" xml:space="preserve"><value>Bajar</value></data>
+  <data name="TvScreen.Remove" xml:space="preserve"><value>Quitar</value></data>
+  <data name="TvScreen.Name" xml:space="preserve"><value>Nombre debajo de la imagen</value></data>
+  <data name="TvScreen.PictureFromApp" xml:space="preserve"><value>De la app</value></data>
+  <data name="TvScreen.PictureColor" xml:space="preserve"><value>Color y nombre</value></data>
+  <data name="TvScreen.PictureOwn" xml:space="preserve"><value>Mi imagen</value></data>
+  <data name="TvScreen.UploadPicture" xml:space="preserve"><value>Subir imagen</value></data>
+  <data name="TvScreen.PictureFromTv" xml:space="preserve"><value>Imagen elegida en el televisor</value></data>
+  <data name="TvScreen.AddApps" xml:space="preserve"><value>Agregar una app instalada en este televisor</value></data>
+  <data name="TvScreen.NoInstalledApps" xml:space="preserve"><value>Aún no hay otras apps instaladas reportadas. Abre la app del televisor una vez para que las reporte.</value></data>
+  <data name="TvScreen.ChangedElsewhere" xml:space="preserve"><value>La pantalla del televisor cambió en otro lugar. Descarta o guarda para continuar.</value></data>
+  <data name="TvScreen.Saved" xml:space="preserve"><value>Pantalla del televisor guardada.</value></data>
+  <data name="TvScreen.Discard" xml:space="preserve"><value>Descartar</value></data>
+  <data name="AddDevice.AndroidBeta" xml:space="preserve"><value>Beta experimental</value></data>
+  <data name="AddDevice.AndroidTv" xml:space="preserve"><value>Televisor Android</value></data>
+  <data name="AddDevice.TvBeta" xml:space="preserve"><value>Experimental, para expertos</value></data>
+  <data name="AddDevice.TvExperimental" xml:space="preserve"><value>Esta configuración para televisor es experimental y para usuarios expertos. No está terminada y necesita una computadora conectada a la misma red que el televisor.</value></data>
+  <data name="AddDevice.TvStepDeveloper" xml:space="preserve"><value>En el televisor, abre Ajustes, entra a Información y toca Compilación varias veces para activar las opciones de desarrollador.</value></data>
+  <data name="AddDevice.TvStepNetwork" xml:space="preserve"><value>En las opciones de desarrollador, activa la depuración por red (depuración adb).</value></data>
+  <data name="AddDevice.TvStepConnect" xml:space="preserve"><value>En la computadora, conéctate al televisor con adb. Si el televisor pregunta si permites la depuración, elige Permitir.</value></data>
+  <data name="AddDevice.TvStepInstall" xml:space="preserve"><value>Instala la app y ejecuta los comandos de abajo en una terminal en la computadora.</value></data>
+  <data name="AddDevice.TvCommands" xml:space="preserve"><value>Comandos para copiar</value></data>
+  <data name="AddDevice.TvRestricted" xml:space="preserve"><value>Si el televisor muestra Ajuste restringido en Accesibilidad, abre Ajustes, Apps, Parental OpControl en el televisor y permite la configuración restringida.</value></data>
+  <data name="AddDevice.TvFactoryReset" xml:space="preserve"><value>Este app no puede evitar que alguien restablezca el televisor de fábrica con el botón de la caja.</value></data>
+  <data name="AddDevice.TvMakeMain" xml:space="preserve"><value>Después, en el televisor abre Parental OpControl, entra a Papás, Esta TV y toca Hacer esta la pantalla principal.</value></data>
+  <data name="AddDevice.TvUndoTitle" xml:space="preserve"><value>Cómo deshacer todo</value></data>
+  <data name="AddDevice.TvUndoHelp" xml:space="preserve"><value>Estos comandos detienen la app, restauran el inicio original, apagan los permisos y quitan la app.</value></data>
 </root>

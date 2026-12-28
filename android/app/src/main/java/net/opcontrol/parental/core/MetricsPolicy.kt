@@ -12,6 +12,9 @@ object MetricsPolicy {
     /** Android's own line between phones and tablets: 600 dp on the short side. */
     fun formFactor(smallestWidthDp: Int): String = if (smallestWidthDp >= 600) "tablet" else "phone"
 
+    fun formFactor(smallestWidthDp: Int, tv: Boolean): String =
+        if (tv) "tv" else formFactor(smallestWidthDp)
+
     const val FAST_INTERVAL_MS = 30_000L
     const val NORMAL_INTERVAL_MS = 300_000L
 

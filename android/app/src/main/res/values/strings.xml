@@ -518,4 +518,5 @@
     <string name="block_body_time">Your time with %1$s is used up for today.</string>
     <string name="block_title_parent">This needs a parent</string>
     <string name="block_ask_parent">Ask a parent</string>
+    <string name="experimental_beta">Experimental beta</string>
 </resources>

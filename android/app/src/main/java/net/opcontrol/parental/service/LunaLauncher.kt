@@ -24,6 +24,7 @@ object LunaLauncher {
         }
 
     fun open(context: Context, source: LunaEntrySource) {
+        if (net.opcontrol.parental.core.TvMode.isTv(context.applicationContext)) return
         try {
             context.startActivity(intent(context, source))
         } catch (_: Exception) {
@@ -32,6 +33,7 @@ object LunaLauncher {
 
     /** Accessibility overlay and assistant services launch from the background. */
     fun openFromBackground(context: Context, source: LunaEntrySource) {
+        if (net.opcontrol.parental.core.TvMode.isTv(context.applicationContext)) return
         val launchIntent = intent(context, source)
         try {
             val pending = PendingIntent.getActivity(

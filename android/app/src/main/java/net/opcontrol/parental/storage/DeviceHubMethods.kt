@@ -19,4 +19,5 @@ object DeviceHubMethods {
     const val PowerCommand = "PowerCommand"
     const val PowerCancel = "PowerCancel"
     const val ReportPowerResult = "ReportPowerResult"
+    const val TvConfigChanged = "TvConfigChanged"
 }

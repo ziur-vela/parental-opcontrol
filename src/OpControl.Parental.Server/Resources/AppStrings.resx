@@ -2350,4 +2350,78 @@ If you were not expecting this, ignore this email.</value></data>
   <data name="Devices.Restored" xml:space="preserve"><value>{0} is back. It can take a few minutes to show as online.</value></data>
   <data name="Devices.RemoveNamed" xml:space="preserve"><value>Remove {0}</value></data>
   <data name="Activity.Option.DeviceRestored" xml:space="preserve"><value>Device restored</value></data>
+  <data name="Device.Icon.Tv" xml:space="preserve"><value>TV</value></data>
+  <data name="Activity.Tamper.TvHomeCrashGuard" xml:space="preserve"><value>The TV home screen had a problem and the original one took over. Open Parental OpControl on the TV, go to Parents, This TV, and press Make this the main screen.</value></data>
+  <data name="Alert.Tamper.TvHomeCrashGuard" xml:space="preserve"><value>The TV home screen had a problem and the original one took over. Open Parental OpControl on the TV, go to Parents, This TV, and press Make this the main screen.</value></data>
+  <data name="Devices.TvScreenLink" xml:space="preserve"><value>TV screen</value></data>
+  <data name="Activity.Option.PinLockNow" xml:space="preserve"><value>Locked from the TV</value></data>
+  <data name="Error.CameraNotOnTv" xml:space="preserve"><value>This TV has no camera.</value></data>
+  <data name="Error.DailyLimitTvOnly" xml:space="preserve"><value>Only a TV can have its own daily limit.</value></data>
+  <data name="Schedule.TvOwn" xml:space="preserve"><value>TV: own limit</value></data>
+  <data name="Schedule.TvShared" xml:space="preserve"><value>Shared with the other devices</value></data>
+  <data name="Schedule.TvOwnOff" xml:space="preserve"><value>This TV starts with its own limit off: no limit until you turn it on.</value></data>
+  <data name="Schedule.TvLimitTitle" xml:space="preserve"><value>Limit for {0}</value></data>
+  <data name="Activity.Option.DeviceDailyLimitSet" xml:space="preserve"><value>TV daily limit changed</value></data>
+  <data name="Activity.Option.DeviceDailyLimitDisabled" xml:space="preserve"><value>TV daily limit turned off</value></data>
+  <data name="Activity.Option.DeviceDailyLimitShared" xml:space="preserve"><value>TV uses the shared limit</value></data>
+  <data name="Error.TvConfigInvalid" xml:space="preserve"><value>The TV screen layout is damaged or is not a known version.</value></data>
+  <data name="Error.TvConfigConflict" xml:space="preserve"><value>The TV screen layout changed on another device. The newest version was loaded.</value></data>
+  <data name="Error.TvPictureInvalid" xml:space="preserve"><value>The picture could not be read. Use a JPG, PNG or WebP.</value></data>
+  <data name="Error.TvPictureTooLarge" xml:space="preserve"><value>The picture is larger than 10 MB.</value></data>
+  <data name="Error.TvPictureFormat" xml:space="preserve"><value>The picture must be a real JPG, PNG or WebP.</value></data>
+  <data name="Error.TvPicturePixels" xml:space="preserve"><value>The picture has too many pixels.</value></data>
+  <data name="Error.TvPictureLimit" xml:space="preserve"><value>This TV already has 30 pictures.</value></data>
+  <data name="Error.TvBannerInvalid" xml:space="preserve"><value>A TV app banner is not a valid WebP under 40 KB.</value></data>
+  <data name="TvScreen.PageTitle" xml:space="preserve"><value>TV screen · Parental OpControl</value></data>
+  <data name="TvScreen.Title" xml:space="preserve"><value>TV screen</value></data>
+  <data name="TvScreen.Subtitle" xml:space="preserve"><value>Choose what is shown on {0}.</value></data>
+  <data name="TvScreen.SubtitlePlain" xml:space="preserve"><value>Choose what is shown on the TV.</value></data>
+  <data name="TvScreen.Back" xml:space="preserve"><value>Back to devices</value></data>
+  <data name="TvScreen.NotTv" xml:space="preserve"><value>This device is not a TV. Only a TV that reports itself as a TV can have a TV screen.</value></data>
+  <data name="TvScreen.PreviewLeft" xml:space="preserve"><value>1h 20m left today</value></data>
+  <data name="TvScreen.FocusFirst" xml:space="preserve"><value>The first tile has focus</value></data>
+  <data name="TvScreen.PreviewHelp" xml:space="preserve"><value>This is how the TV home screen looks. It moves with the remote; the first tile starts focused.</value></data>
+  <data name="TvScreen.Theme" xml:space="preserve"><value>Theme</value></data>
+  <data name="TvScreen.ThemeSpace" xml:space="preserve"><value>Space</value></data>
+  <data name="TvScreen.ThemeTreehouse" xml:space="preserve"><value>Treehouse</value></data>
+  <data name="TvScreen.ThemeShow" xml:space="preserve"><value>Picture show</value></data>
+  <data name="TvScreen.ThemePicture" xml:space="preserve"><value>My picture</value></data>
+  <data name="TvScreen.UploadWallpaper" xml:space="preserve"><value>Upload background</value></data>
+  <data name="TvScreen.ClearWallpaper" xml:space="preserve"><value>Remove picture</value></data>
+  <data name="TvScreen.MovingBackground" xml:space="preserve"><value>Moving background</value></data>
+  <data name="TvScreen.Clock" xml:space="preserve"><value>Clock</value></data>
+  <data name="TvScreen.TimeLeft" xml:space="preserve"><value>Time left today</value></data>
+  <data name="TvScreen.Sounds" xml:space="preserve"><value>Sounds</value></data>
+  <data name="TvScreen.AppNames" xml:space="preserve"><value>App names</value></data>
+  <data name="TvScreen.AppsOnHome" xml:space="preserve"><value>Apps on Home</value></data>
+  <data name="TvScreen.DragHelp" xml:space="preserve"><value>Drag a tile or use the arrows</value></data>
+  <data name="TvScreen.NoApps" xml:space="preserve"><value>No apps yet. Add an installed app below.</value></data>
+  <data name="TvScreen.MoveUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="TvScreen.MoveDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="TvScreen.Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="TvScreen.Name" xml:space="preserve"><value>Name under the picture</value></data>
+  <data name="TvScreen.PictureFromApp" xml:space="preserve"><value>From the app</value></data>
+  <data name="TvScreen.PictureColor" xml:space="preserve"><value>Color and name</value></data>
+  <data name="TvScreen.PictureOwn" xml:space="preserve"><value>My picture</value></data>
+  <data name="TvScreen.UploadPicture" xml:space="preserve"><value>Upload picture</value></data>
+  <data name="TvScreen.PictureFromTv" xml:space="preserve"><value>Picture chosen on the TV</value></data>
+  <data name="TvScreen.AddApps" xml:space="preserve"><value>Add an app installed on this TV</value></data>
+  <data name="TvScreen.NoInstalledApps" xml:space="preserve"><value>No other installed apps are reported yet. Open the TV app once so it can report them.</value></data>
+  <data name="TvScreen.ChangedElsewhere" xml:space="preserve"><value>The TV screen layout changed somewhere else. Discard or save to continue.</value></data>
+  <data name="TvScreen.Saved" xml:space="preserve"><value>TV screen saved.</value></data>
+  <data name="TvScreen.Discard" xml:space="preserve"><value>Discard</value></data>
+  <data name="AddDevice.AndroidBeta" xml:space="preserve"><value>Experimental beta</value></data>
+  <data name="AddDevice.AndroidTv" xml:space="preserve"><value>Android TV</value></data>
+  <data name="AddDevice.TvBeta" xml:space="preserve"><value>Experimental, for experts</value></data>
+  <data name="AddDevice.TvExperimental" xml:space="preserve"><value>This TV setup is experimental and for expert users. It is not finished and needs a computer connected to the same network as the TV.</value></data>
+  <data name="AddDevice.TvStepDeveloper" xml:space="preserve"><value>On the TV, open Settings, go to About, and tap Build several times to turn on developer options.</value></data>
+  <data name="AddDevice.TvStepNetwork" xml:space="preserve"><value>In developer options, turn on network debugging (adb debugging).</value></data>
+  <data name="AddDevice.TvStepConnect" xml:space="preserve"><value>On the computer, connect to the TV with adb. If the TV asks whether to allow debugging, choose Allow.</value></data>
+  <data name="AddDevice.TvStepInstall" xml:space="preserve"><value>Install the app and run the commands below in a terminal on the computer.</value></data>
+  <data name="AddDevice.TvCommands" xml:space="preserve"><value>Commands to copy</value></data>
+  <data name="AddDevice.TvRestricted" xml:space="preserve"><value>If the TV shows Restricted setting for Accessibility, open Settings, Apps, Parental OpControl on the TV, and allow restricted settings.</value></data>
+  <data name="AddDevice.TvFactoryReset" xml:space="preserve"><value>A factory reset with the button on the box cannot be prevented by this app.</value></data>
+  <data name="AddDevice.TvMakeMain" xml:space="preserve"><value>Then on the TV open Parental OpControl, go to Parents, This TV, and press Make this the main screen.</value></data>
+  <data name="AddDevice.TvUndoTitle" xml:space="preserve"><value>How to undo everything</value></data>
+  <data name="AddDevice.TvUndoHelp" xml:space="preserve"><value>These commands stop the app, restore the original launcher, turn off the permissions and remove the app.</value></data>
 </root>

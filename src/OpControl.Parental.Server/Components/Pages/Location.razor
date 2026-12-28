@@ -617,7 +617,7 @@ else
             .Where(d => d.FamilyId == _familyId && !d.IsRevoked && d.Platform == DevicePlatform.Android)
             .OrderBy(d => d.Name)
             .ToListAsync();
-        _phones = devices;
+        _phones = devices.Where(d => DeviceFormView.Of(d) != DeviceFormFactor.Tv).ToList();
         if (_children.Count > 0 && _childId == Guid.Empty)
             _childId = await ChildSelection.ResolveAsync(db, _familyId, _parentId, Selection, null);
         if (_phones.Count > 0 && _phones.All(p => p.Id != _deviceId))

@@ -14,6 +14,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -22,6 +23,7 @@ import android.os.PowerManager
 import android.telecom.TelecomManager
 import android.util.DisplayMetrics
 import android.util.Log
+import android.view.Gravity
 import android.view.WindowInsets
 import android.view.Display
 import android.view.WindowManager
@@ -64,7 +66,23 @@ import net.opcontrol.parental.storage.BlockEventDto
 import net.opcontrol.parental.storage.ChildMessageDto
 import net.opcontrol.parental.storage.MessageRepository
 import net.opcontrol.parental.storage.TamperEventDto
+import net.opcontrol.parental.core.TvAppBlockResult
+import net.opcontrol.parental.core.TvLockKeyRouter
+import net.opcontrol.parental.core.TvMode
+import net.opcontrol.parental.core.TvRunningAppPolicy
+import net.opcontrol.parental.core.TvSettingsGuard
+import net.opcontrol.parental.core.TvGuardInput
 import net.opcontrol.parental.storage.UpdateStore
+import net.opcontrol.parental.tv.TvConfigStore
+import net.opcontrol.parental.tv.TvCrashAlerts
+import net.opcontrol.parental.tv.TvCrashGuardStore
+import net.opcontrol.parental.tv.TvHomeActivity
+import net.opcontrol.parental.tv.TvInstalledApps
+import net.opcontrol.parental.tv.TvLockContent
+import net.opcontrol.parental.tv.TvLockContentFactory
+import net.opcontrol.parental.tv.TvLockScreenView
+import net.opcontrol.parental.tv.TvMainScreen
+import net.opcontrol.parental.tv.TvSettingsAllowance
 import net.opcontrol.parental.sync.AppInventoryReporter
 import net.opcontrol.parental.sync.DeviceSyncManager
 import net.opcontrol.parental.ui.AppLanguage
@@ -106,6 +124,18 @@ class LockAccessibilityService : AccessibilityService() {
     private var lastFullscreenLogged: Boolean? = null
     private var lastFullscreenSource: String? = null
     private var pendingPreview: ChildMessageDto? = null
+    private var tvLockView: TvLockScreenView? = null
+    private var tvLockWindowAdded = false
+    private var tvLastLockContent: TvLockContent? = null
+    private var tvGuardHomeLaunchers: Set<String> = emptySet()
+    private var tvGuardIme: Set<String> = emptySet()
+    private var tvGuardLastClosedPkg: String? = null
+    private var tvGuardLastClosedMs: Long = 0L
+    private var tvOverlayIsGlobal = false
+    private var tvBlockedPackage: String? = null
+    private var tvBlockedEventKey: String? = null
+    private var tvBlockSuppressPkg: String? = null
+    private var tvBlockSuppressUntilMs: Long = 0L
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -124,6 +154,27 @@ class LockAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         AppRepository.init(applicationContext)
         instance = this
+        if (TvMode.isTv(applicationContext)) {
+            try {
+                LunaAssistantComponentSync.applyDecision(applicationContext, false, false)
+            } catch (_: Exception) {
+            }
+            audioFocus = AudioFocusSuppressor(this)
+            refreshPackages()
+            tvGuardHomeLaunchers = TvInstalledApps.allHomeLauncherPackages(applicationContext)
+            tvGuardIme = TvInstalledApps.imePackages(applicationContext)
+            try {
+                TvCrashAlerts.sendIfPending(applicationContext)
+            } catch (_: Exception) {
+            }
+            scope.launch {
+                AppRepository.lockResult.collect {
+                    updateOverlay(forceReattach = false)
+                }
+            }
+            handler.post(tickRunnable)
+            return
+        }
         overlay = LockOverlayController(
             this,
             onOpenMessages = { prefill -> LockedChatLauncher.openFromOverlay(applicationContext, prefill) },
@@ -255,6 +306,13 @@ class LockAccessibilityService : AccessibilityService() {
         if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
         val pkg = event.packageName?.toString()
         if (pkg.isNullOrBlank()) return
+        if (TvMode.isTv(applicationContext)) {
+            if (pkg != lastForegroundPackage) {
+                lastForegroundPackage = pkg
+                handler.post { updateOverlay(forceReattach = true) }
+            }
+            return
+        }
         val ownActivityVisible = AppRepository.mainActivityVisible ||
             AppRepository.lockedChatVisible ||
             AppRepository.otherOwnActivityVisible
@@ -285,6 +343,7 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         checkAccessibilityTamperOnLeave()
+        detachTvLockOverlay()
         if (instance === this) instance = null
         try { remoteNotice?.hide() } catch (_: Exception) {
         }
@@ -355,6 +414,7 @@ class LockAccessibilityService : AccessibilityService() {
         }
         try { remoteNotice?.hide() } catch (_: Exception) {
         }
+        detachTvLockOverlay()
         if (instance === this) instance = null
         overlay = null
         blockOverlay = null
@@ -487,6 +547,10 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     private fun updateOverlay(forceReattach: Boolean) {
+        if (TvMode.isTv(applicationContext)) {
+            updateTvOverlay(forceReattach)
+            return
+        }
         val nowMs = System.currentTimeMillis()
         if (automatedVisitGuard.isActive(nowMs)) return
         val result = AppRepository.lockResult.value
@@ -777,6 +841,7 @@ class LockAccessibilityService : AccessibilityService() {
 
     private fun updateTimerPill() {
         try {
+            if (TvMode.isTv(applicationContext)) return
             if (automatedVisitGuard.isActive(System.currentTimeMillis())) return
             val result = AppRepository.lockResult.value
             val state = AppRepository.deviceState.value
@@ -944,6 +1009,286 @@ class LockAccessibilityService : AccessibilityService() {
             imm?.enabledInputMethodList?.mapNotNull { it.packageName }?.toSet().orEmpty()
         } catch (_: Exception) {
             emptySet()
+        }
+    }
+
+    private fun tvGuardInput(pkg: String?): TvGuardInput {
+        val app = applicationContext
+        val nowMs = System.currentTimeMillis()
+        val config = TvConfigStore(app).load()
+        val homeApps = config.apps.map { it.packageName.lowercase() }.toSet()
+        val mainScreenActive = config.mainScreenChosen && TvMainScreen.isEnabled(app)
+        return TvGuardInput(
+            packageName = pkg,
+            ourPackage = packageName,
+            tvMode = true,
+            enrolled = AppRepository.isEnrolled(),
+            crashGuardActive = TvCrashGuardStore(app).load().tripped,
+            mainScreenActive = mainScreenActive,
+            settingsPermitUntilMs = TvSettingsAllowance.permitUntil(app),
+            nowMs = nowMs,
+            homeApps = homeApps,
+            imePackages = tvGuardIme,
+            homeLauncherPackages = tvGuardHomeLaunchers
+        )
+    }
+
+    private fun updateTvOverlay(forceReattach: Boolean) {
+        val app = applicationContext
+        val now = Instant.now()
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastPhonePackagesTime > 30_000L) {
+            refreshPackages()
+            tvGuardHomeLaunchers = TvInstalledApps.allHomeLauncherPackages(app)
+            tvGuardIme = TvInstalledApps.imePackages(app)
+        }
+        val pkg = currentForegroundPackage()
+        // Only while our TV screen is the chosen main screen: close settings, installers,
+        // Play Store and foreign launchers and show Home.
+        val decision = TvSettingsGuard.decide(tvGuardInput(pkg))
+        if (decision.closeAndShowHome) {
+            if (pkg != tvGuardLastClosedPkg || nowMs - tvGuardLastClosedMs > 2_000L) {
+                tvGuardLastClosedPkg = pkg
+                tvGuardLastClosedMs = nowMs
+                goToTvHome(app)
+            }
+        } else {
+            tvGuardLastClosedPkg = null
+        }
+
+        val result = AppRepository.lockResult.value
+        val state = AppRepository.adjustedDeviceState(now)
+        val power = getSystemService(PowerManager::class.java)
+        val interactive = power?.isInteractive ?: true
+        val locked = result?.isLocked == true
+        if (locked && interactive && result != null) {
+            val content = TvLockContentFactory.forGlobalLock(this, state, result, now)
+            if (showOrUpdateTvOverlay(content, isGlobal = true, blockedPackage = null, onBack = null, onOverride = {
+                detachTvLockOverlay()
+                handler.post { updateOverlay(forceReattach = true) }
+            })) {
+                // overlay is up
+            }
+            holdTvMediaPaused()
+            return
+        }
+        // Keep an already open blocked-app screen up until Back or a parent override.
+        if (tvBlockedPackage != null && tvLockView != null && !tvOverlayIsGlobal) {
+            tvLockView?.updateClock(
+                net.opcontrol.parental.core.TvClockText.format(
+                    now.toEpochMilli(),
+                    android.text.format.DateFormat.is24HourFormat(this)
+                )
+            )
+            holdTvMediaPaused()
+            return
+        }
+        val block = if (interactive && !pkg.isNullOrBlank() && !pkg.equals(packageName, ignoreCase = true)) {
+            TvRunningAppPolicy.evaluate(
+                state = state,
+                packageName = pkg,
+                nowUtc = now,
+                zone = ZoneId.systemDefault(),
+                ourPackage = packageName,
+                imePackages = tvGuardIme,
+                homePackages = tvGuardHomeLaunchers
+            )
+        } else {
+            TvAppBlockResult(false)
+        }
+        val suppressed = pkg != null && pkg.equals(tvBlockSuppressPkg, ignoreCase = true) && nowMs < tvBlockSuppressUntilMs
+        if (interactive && block.blocked && !pkg.isNullOrBlank() && !suppressed) {
+            val tile = block.tile ?: net.opcontrol.parental.core.TvTileInfo(
+                state = when (block.reason) {
+                    AppBlockReason.TIME_LIMIT -> net.opcontrol.parental.core.TvTileState.USED_UP
+                    AppBlockReason.RULE -> if (block.scheduleName != null) net.opcontrol.parental.core.TvTileState.SCHEDULED
+                    else net.opcontrol.parental.core.TvTileState.BLOCKED
+                    null -> net.opcontrol.parental.core.TvTileState.BLOCKED
+                },
+                scheduleName = block.scheduleName
+            )
+            val label = TvInstalledApps.label(app, pkg)
+            val content = TvLockContentFactory.forBlockedApp(this, state, pkg, label, tile, now)
+            val opened = showOrUpdateTvOverlay(
+                content = content,
+                isGlobal = false,
+                blockedPackage = pkg,
+                onBack = {
+                    tvBlockSuppressPkg = pkg
+                    tvBlockSuppressUntilMs = System.currentTimeMillis() + 1_500L
+                    detachTvLockOverlay()
+                    goToTvHome(app)
+                    true
+                },
+                onOverride = {
+                    tvBlockSuppressPkg = pkg
+                    tvBlockSuppressUntilMs = System.currentTimeMillis() + 1_500L
+                    detachTvLockOverlay()
+                    goToTvHome(app)
+                    handler.post { updateOverlay(forceReattach = true) }
+                }
+            )
+            if (opened) {
+                val eventKey = "$pkg|${block.reason}|${block.scheduleName.orEmpty()}"
+                if (tvBlockedEventKey != eventKey) {
+                    tvBlockedEventKey = eventKey
+                    AppRepository.appendBlockEvent(
+                        BlockEventDto(
+                            ruleType = "app",
+                            identity = AppIdentity.forPackage(pkg),
+                            displayName = label,
+                            occurredUtc = now.toString()
+                        )
+                    )
+                    try {
+                        DeviceSyncManager.kick()
+                    } catch (_: Exception) {
+                    }
+                }
+                // Leave the blocked app behind the overlay. No Force stop automation on TV.
+                goToTvHome(app)
+                holdTvMediaPaused()
+            }
+            return
+        }
+        if (tvLockView != null) detachTvLockOverlay()
+        tvBlockedEventKey = null
+        try {
+            audioFocus?.abandon()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Only the TV configuration of this service receives keys; phones never do. */
+    override fun onKeyEvent(event: android.view.KeyEvent?): Boolean {
+        val key = event ?: return false
+        if (key.keyCode != net.opcontrol.parental.core.TvHomeKey.KEYCODE_HOME) return false
+        val app = applicationContext
+        if (!TvMode.isTv(app) || !AppRepository.isEnrolled()) return false
+        val action = net.opcontrol.parental.core.TvHomeKey.decide(
+            keyCode = key.keyCode,
+            isUp = key.action == android.view.KeyEvent.ACTION_UP,
+            mainScreenActive = TvConfigStore(app).load().mainScreenChosen && TvMainScreen.isEnabled(app),
+            crashGuardTripped = TvCrashGuardStore(app).load().tripped
+        )
+        return when (action) {
+            net.opcontrol.parental.core.TvHomeKeyAction.PASS -> false
+            net.opcontrol.parental.core.TvHomeKeyAction.CONSUME -> true
+            net.opcontrol.parental.core.TvHomeKeyAction.SHOW_HOME -> {
+                handler.post { goToTvHome(app) }
+                true
+            }
+        }
+    }
+
+    /**
+     * Opens our screen directly. Asking Android for Home as well would let the maker's launcher
+     * come back on top of it.
+     */
+    private fun goToTvHome(app: android.content.Context) {
+        try {
+            startActivity(Intent(app, TvHomeActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        } catch (_: Exception) {
+            performSafely(GLOBAL_ACTION_HOME)
+        }
+    }
+
+    private fun holdTvMediaPaused() {
+        try {
+            audioFocus?.request()
+        } catch (_: Exception) {
+        }
+        try {
+            MediaControlBridge.pauseAll(phonePackages)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showOrUpdateTvOverlay(
+        content: TvLockContent,
+        isGlobal: Boolean,
+        blockedPackage: String?,
+        onBack: (() -> Boolean)?,
+        onOverride: () -> Unit
+    ): Boolean {
+        val switching = tvLockView == null ||
+            tvOverlayIsGlobal != isGlobal ||
+            (blockedPackage != null && tvBlockedPackage != blockedPackage)
+        if (!switching) {
+            tvLockView?.updateContent(content)
+            tvLastLockContent = content
+            return true
+        }
+        detachTvLockOverlay()
+        val view = TvLockScreenView(this)
+        view.setOnBackAtLocked(onBack)
+        view.show(
+            content,
+            hashProvider = { AppRepository.deviceState.value?.overridePinHash },
+            onOverrideApplied = onOverride
+        )
+        return try {
+            val wm = getSystemService(WindowManager::class.java)
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                title = if (isGlobal) "OpControl TV lock" else "OpControl TV blocked app"
+            }
+            wm?.addView(view, params)
+            view.setSecureModeListener { secure ->
+                try {
+                    val current = view.layoutParams as? WindowManager.LayoutParams ?: return@setSecureModeListener
+                    val flags = if (secure) {
+                        current.flags or WindowManager.LayoutParams.FLAG_SECURE
+                    } else {
+                        current.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+                    }
+                    if (flags != current.flags) {
+                        current.flags = flags
+                        wm?.updateViewLayout(view, current)
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            tvLockView = view
+            tvLockWindowAdded = true
+            tvLastLockContent = content
+            tvOverlayIsGlobal = isGlobal
+            tvBlockedPackage = blockedPackage
+            view.requestFocus()
+            view.postDelayed({ view.requestFocus() }, 120)
+            true
+        } catch (_: Exception) {
+            view.releaseBitmaps()
+            false
+        }
+    }
+
+    private fun detachTvLockOverlay() {
+        val view = tvLockView ?: return
+        tvLockView = null
+        tvLastLockContent = null
+        tvOverlayIsGlobal = false
+        tvBlockedPackage = null
+        if (tvLockWindowAdded) {
+            try {
+                getSystemService(WindowManager::class.java)?.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        tvLockWindowAdded = false
+        try {
+            view.releaseBitmaps()
+        } catch (_: Exception) {
         }
     }
 

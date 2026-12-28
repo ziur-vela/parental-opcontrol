@@ -1074,6 +1074,11 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<bool>("UsesOwnDailyLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChildId");
@@ -1120,6 +1125,56 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("DeviceAccounts");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.DeviceDailyLimit", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("FridayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MondayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SaturdayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SundayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ThursdayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TuesdayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("UpdatedByParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("WednesdayMinutes")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DeviceId");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("FamilyId", "ChildId");
+
+                    b.ToTable("DeviceDailyLimits");
                 });
 
             modelBuilder.Entity("OpControl.Parental.Server.Data.DeviceLocationSetting", b =>
@@ -1269,6 +1324,43 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.HasIndex("FamilyId", "ChildId", "CreatedUtc");
 
                     b.ToTable("DevicePowerCommands");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.DeviceTvConfig", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConfigJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("UpdatedByParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeviceId");
+
+                    b.HasIndex("FamilyId");
+
+                    b.ToTable("DeviceTvConfigs");
                 });
 
             modelBuilder.Entity("OpControl.Parental.Server.Data.DeviceUpdateEvent", b =>
@@ -3167,6 +3259,105 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.ToTable("ServerSettings");
                 });
 
+            modelBuilder.Entity("OpControl.Parental.Server.Data.TvInstalledApp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BannerHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<byte[]>("BannerWebp")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("PackageName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("DeviceId", "PackageName")
+                        .IsUnique();
+
+                    b.ToTable("TvInstalledApps");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.TvPicture", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Bytes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ChildId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("UploadedByParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("DeviceId", "Hash")
+                        .IsUnique();
+
+                    b.ToTable("TvPictures");
+                });
+
             modelBuilder.Entity("OpControl.Parental.Server.Data.UnaccountedInterval", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3539,6 +3730,15 @@ namespace OpControl.Parental.Server.Data.Migrations
                     b.Navigation("Device");
                 });
 
+            modelBuilder.Entity("OpControl.Parental.Server.Data.DeviceDailyLimit", b =>
+                {
+                    b.HasOne("OpControl.Parental.Server.Data.Device", null)
+                        .WithOne()
+                        .HasForeignKey("OpControl.Parental.Server.Data.DeviceDailyLimit", "DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OpControl.Parental.Server.Data.LockState", b =>
                 {
                     b.HasOne("OpControl.Parental.Server.Data.Child", "Child")
@@ -3570,6 +3770,24 @@ namespace OpControl.Parental.Server.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Child");
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.TvInstalledApp", b =>
+                {
+                    b.HasOne("OpControl.Parental.Server.Data.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OpControl.Parental.Server.Data.TvPicture", b =>
+                {
+                    b.HasOne("OpControl.Parental.Server.Data.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OpControl.Parental.Server.Data.WebsiteRule", b =>

@@ -518,4 +518,5 @@
     <string name="block_body_time">Tu tiempo con %1$s ya se terminó por hoy.</string>
     <string name="block_title_parent">Esto necesita a un papá o mamá</string>
     <string name="block_ask_parent">Preguntar a mis papás</string>
+    <string name="experimental_beta">Beta experimental</string>
 </resources>

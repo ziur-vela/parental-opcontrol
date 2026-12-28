@@ -53,14 +53,21 @@ public static class DevicePowerRules
         status is DevicePowerStatus.Pending or DevicePowerStatus.Accepted && runAtUtc > nowUtc;
 
     public static bool Supports(DevicePlatform platform, DevicePowerAction action) =>
+        Supports(platform, action, isTv: false);
+
+    /// <summary>Android TV keeps Restart; Android phones keep ScreenOff. Other actions stay Windows only.</summary>
+    public static bool Supports(DevicePlatform platform, DevicePowerAction action, bool isTv) =>
         platform == DevicePlatform.Windows
-        || (platform == DevicePlatform.Android && action == DevicePowerAction.ScreenOff);
+        || (platform == DevicePlatform.Android && (isTv ? action == DevicePowerAction.Restart : action == DevicePowerAction.ScreenOff));
 
     public static bool CanRequest(bool online, DevicePlatform platform) =>
         online && platform is DevicePlatform.Windows or DevicePlatform.Android;
 
     public static bool CanRequest(bool online, DevicePlatform platform, DevicePowerAction action) =>
         online && Supports(platform, action);
+
+    public static bool CanRequest(bool online, DevicePlatform platform, DevicePowerAction action, bool isTv) =>
+        online && Supports(platform, action, isTv);
 
     public static int NoticeSeconds(DevicePowerAction action, int requestedSeconds) => action switch
     {

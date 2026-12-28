@@ -58,12 +58,15 @@
             <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@(_selected is null || _selected.Online ? null : L["Remote.DeviceOffline"].Value)" @onclick="() => StartAsync(_selected!, RemoteSessionKind.Screen)">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 5h16v11H4zM2 20h20" /></svg>@L["Remote.ViewScreen"]
             </button>
-            <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@(_selected is null || _selected.Online ? null : L["Remote.DeviceOffline"].Value)" @onclick="() => StartAsync(_selected!, RemoteSessionKind.Camera)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" /></svg>@L["Remote.ViewCamera"]
-            </button>
-            <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@L["Remote.ViewCamera"].Value" @onclick="ToggleCameraFacing">
-                @(_cameraFacing == "back" ? L["Remote.CameraBack"] : L["Remote.CameraFront"])
-            </button>
+            @if (_selected is { IsTv: false })
+            {
+                <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@(_selected is null || _selected.Online ? null : L["Remote.DeviceOffline"].Value)" @onclick="() => StartAsync(_selected!, RemoteSessionKind.Camera)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3" /></svg>@L["Remote.ViewCamera"]
+                </button>
+                <button class="lv-btn" disabled="@(_selected is null || !DevicePresentation.CanStartRemote(_selected.Online) || _starting)" title="@L["Remote.ViewCamera"].Value" @onclick="ToggleCameraFacing">
+                    @(_cameraFacing == "back" ? L["Remote.CameraBack"] : L["Remote.CameraFront"])
+                </button>
+            }
             <button class="lv-btn" disabled="@(!_active)" @onclick="FullscreenAsync">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>@L["Remote.Fullscreen"]
             </button>
@@ -124,7 +127,10 @@
 }
 
 @code {
-    private sealed record DeviceRow(Guid DeviceId, string Name, string ChildName, DevicePlatform Platform, bool Online, DeviceFormFactor Form);
+    private sealed record DeviceRow(Guid DeviceId, string Name, string ChildName, DevicePlatform Platform, bool Online, DeviceFormFactor Form)
+    {
+        public bool IsTv => Form == DeviceFormFactor.Tv;
+    }
     private sealed record ConsentStatus(bool Accepted, int Version, string Text);
     [SupplyParameterFromQuery(Name = "device")]
     public Guid? DeviceQuery { get; set; }

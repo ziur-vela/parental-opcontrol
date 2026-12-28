@@ -8,10 +8,12 @@ import android.os.Build
 import android.service.quicksettings.TileService
 import net.opcontrol.parental.MainActivity
 import net.opcontrol.parental.R
+import net.opcontrol.parental.core.TvMode
 
 class MyOpControlTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
+        if (TvMode.isTv(applicationContext)) return
         try {
             qsTile?.label = getString(R.string.tile_label)
             qsTile?.updateTile()
@@ -21,6 +23,7 @@ class MyOpControlTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        if (TvMode.isTv(applicationContext)) return
         try {
             val intent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or

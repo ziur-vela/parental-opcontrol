@@ -54,7 +54,11 @@ public sealed class DeviceMetricsService
             device.AdBlocksDate = adDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         }
         var detectedForm = DeviceForm.Parse(metrics.FormFactor);
+        var wasTv = DeviceDailyLimitRules.IsTv(device);
         if (detectedForm != DeviceFormFactor.Auto) device.DetectedFormFactor = detectedForm;
+        var isTv = DeviceDailyLimitRules.IsTv(device);
+        if (isTv && !wasTv) device.UsesOwnDailyLimit = true;
+        if (!isTv) device.UsesOwnDailyLimit = false;
         device.MetricsUpdatedUtc = now;
 
         var active = await _db.DeviceWarnings

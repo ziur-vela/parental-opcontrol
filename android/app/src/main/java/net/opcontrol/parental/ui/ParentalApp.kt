@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -719,7 +720,8 @@ internal fun ParentSettingsScreen(
                 Spacer(Modifier.height(14.dp))
                 SettingRow(
                     label = stringResourceCompat(R.string.parent_settings_version),
-                    value = BuildConfig.VERSION_NAME
+                    value = BuildConfig.VERSION_NAME,
+                    badge = stringResourceCompat(R.string.experimental_beta)
                 )
             }
         }
@@ -855,11 +857,28 @@ internal fun ParentSettingsScreen(
 }
 
 @Composable
-private fun SettingRow(label: String, value: String) {
+private fun SettingRow(label: String, value: String, badge: String? = null) {
     Column {
         Text(text = label, color = NightMuted, fontSize = 13.sp)
         Spacer(Modifier.height(2.dp))
-        Text(text = value, color = NightText, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = value, color = NightText, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            if (badge != null) {
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = NightPrimary.copy(alpha = 0.18f)
+                ) {
+                    Text(
+                        text = badge,
+                        color = NightPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

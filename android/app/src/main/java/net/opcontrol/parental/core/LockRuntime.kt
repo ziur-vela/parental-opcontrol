@@ -40,6 +40,9 @@ class LockRuntime(
     private var localActiveSeconds: Int = 0
     private val appliedUsageIds = HashSet<String>()
     private val localAppSeconds = LinkedHashMap<String, LocalAppUsage>()
+    private var localLockNow: LocalLockNow? = null
+
+    private data class LocalLockNow(val signatureAtApply: String)
 
     @Synchronized
     fun initialize(state: DeviceStateDto) {
@@ -48,6 +51,7 @@ class LockRuntime(
         localActiveSeconds = 0
         appliedUsageIds.clear()
         localAppSeconds.clear()
+        localLockNow = null
     }
 
     @Synchronized
@@ -60,9 +64,59 @@ class LockRuntime(
         localActiveSeconds = if (sameDay) (localUsed - serverUsed).coerceAtLeast(0) else 0
         serverUsedSeconds = serverUsed
         if (!sameDay) appliedUsageIds.clear()
-        this.state = state
+        val record = localLockNow
+        this.state = if (record != null) {
+            if (lockSignature(state) == record.signatureAtApply) {
+                applyLocalLockFields(state)
+            } else {
+                // The server sent a newer lock or unlock: it wins over the local record.
+                localLockNow = null
+                state
+            }
+        } else {
+            state
+        }
         localAppSeconds.clear()
     }
+
+    @Synchronized
+    fun localLockNowSignature(): String? = localLockNow?.signatureAtApply
+
+    /** Restores the small local lock-now record after a process restart. */
+    @Synchronized
+    fun restoreLocalLockNow(signature: String?) {
+        val current = state ?: return
+        if (signature.isNullOrBlank()) {
+            localLockNow = null
+            return
+        }
+        localLockNow = LocalLockNow(signature)
+        if (lockSignature(current) == signature) state = applyLocalLockFields(current)
+    }
+
+    private fun lockSignature(s: DeviceStateDto): String = listOf(
+        s.manualLock, s.baseManualLock,
+        s.unlockStartUtc, s.unlockUntilUtc, s.bonusStartUtc, s.bonusUntilUtc, s.bonusMinutes,
+        s.deviceLockActive, s.deviceLockUntilUtc, s.deviceLockKind, s.deviceLockSuspendedUntilUtc,
+        s.devicePinUnlockStartUtc, s.devicePinUnlockUntilUtc,
+        s.devicePinBonusStartUtc, s.devicePinBonusUntilUtc, s.devicePinBonusMinutes
+    ).joinToString("|")
+
+    private fun applyLocalLockFields(s: DeviceStateDto): DeviceStateDto = s.copy(
+        unlockStartUtc = null,
+        unlockUntilUtc = null,
+        bonusStartUtc = null,
+        bonusUntilUtc = null,
+        devicePinUnlockStartUtc = null,
+        devicePinUnlockUntilUtc = null,
+        devicePinBonusStartUtc = null,
+        devicePinBonusUntilUtc = null,
+        devicePinBonusMinutes = null,
+        deviceLockActive = true,
+        deviceLockUntilUtc = null,
+        deviceLockKind = null,
+        deviceLockSuspendedUntilUtc = null
+    )
 
     @Synchronized
     fun deviceState(): DeviceStateDto? = state
@@ -74,6 +128,7 @@ class LockRuntime(
         localActiveSeconds = 0
         appliedUsageIds.clear()
         localAppSeconds.clear()
+        localLockNow = null
     }
 
     @Synchronized
@@ -84,13 +139,21 @@ class LockRuntime(
             (lockUntil == null || lockUntil.isAfter(nowUtc))
         val updated = if (deviceLockRecordActive) {
             when (option) {
-                "unlock-until-next" -> current.copy(
+                "lock-now" -> {
+                    localLockNow = LocalLockNow(lockSignature(current))
+                    applyLocalLockFields(current)
+                }
+                "unlock-until-next" -> {
+                    localLockNow = null
+                    current.copy(
                     deviceLockActive = false,
                     deviceLockUntilUtc = null,
-                    deviceLockKind = null,
-                    deviceLockSuspendedUntilUtc = null
-                )
+                        deviceLockKind = null,
+                        deviceLockSuspendedUntilUtc = null
+                    )
+                }
                 "bonus" -> {
+                    localLockNow = null
                     val bonusMinutes = (minutes ?: 15).coerceIn(1, 1440)
                     val existing = TimeUtils.parseServerInstant(current.deviceLockSuspendedUntilUtc)
                         ?.takeIf { it.isAfter(nowUtc) }
@@ -103,7 +166,12 @@ class LockRuntime(
             }
         } else {
             when (option) {
+                "lock-now" -> {
+                    localLockNow = LocalLockNow(lockSignature(current))
+                    applyLocalLockFields(current)
+                }
                 "unlock-until-next" -> {
+                    localLockNow = null
                     val until = LockRules.nextLockCycleUtc(
                         current.schedules.orEmpty(), zoneProvider(), nowUtc, current.dailyLimit
                     )
@@ -116,6 +184,7 @@ class LockRuntime(
                     )
                 }
                 "bonus" -> {
+                    localLockNow = null
                     val bonusMinutes = (minutes ?: 15).coerceIn(1, 1440)
                     val (start, end) = LockEngine.extendBonus(
                         TimeUtils.parseServerInstant(current.devicePinBonusStartUtc),

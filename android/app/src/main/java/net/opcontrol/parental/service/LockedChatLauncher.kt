@@ -42,6 +42,7 @@ object LockedChatLauncher {
     )
 
     private fun launch(context: Context, launchIntent: Intent, requestCode: Int) {
+        if (net.opcontrol.parental.core.TvMode.isTv(context.applicationContext)) return
         try {
             val pending = PendingIntent.getActivity(
                 context,

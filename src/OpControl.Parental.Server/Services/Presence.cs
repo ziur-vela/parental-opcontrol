@@ -19,6 +19,7 @@ public sealed class DashboardEventBus
     public event Action<Guid>? DeviceLockChanged;
     public event Action<Guid>? LocationChanged;
     public event Action? LunaChanged;
+    public event Action<Guid>? TvConfigChanged;
 
     public void PublishDeviceStatus(DeviceStatusDto status) => DeviceStatusChanged?.Invoke(status);
     public void PublishLockState(LockStateDto state) => LockStateChanged?.Invoke(state);
@@ -29,6 +30,7 @@ public sealed class DashboardEventBus
     public void PublishDeviceLockChanged(Guid childId) => DeviceLockChanged?.Invoke(childId);
     public void PublishLocationChanged(Guid deviceId) => LocationChanged?.Invoke(deviceId);
     public void PublishLunaChanged() => LunaChanged?.Invoke();
+    public void PublishTvConfigChanged(Guid deviceId) => TvConfigChanged?.Invoke(deviceId);
 }
 
 public sealed class DevicePresenceService

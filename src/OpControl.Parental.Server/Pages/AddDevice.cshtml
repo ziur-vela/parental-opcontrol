@@ -46,12 +46,13 @@
                     <legend>@L["AddDevice.DeviceType"]</legend>
                     @foreach (var group in new[]
                     {
-                        (Title: L["AddDevice.WindowsPc"].Value, Forms: new[] { DeviceFormFactor.Desktop, DeviceFormFactor.Laptop }),
-                        (Title: L["AddDevice.AndroidSoon"].Value, Forms: new[] { DeviceFormFactor.Phone, DeviceFormFactor.Tablet })
+                        (Title: L["AddDevice.WindowsPc"].Value, Badge: "", Forms: new[] { DeviceFormFactor.Desktop, DeviceFormFactor.Laptop }),
+                        (Title: L["AddDevice.AndroidSoon"].Value, Badge: L["AddDevice.AndroidBeta"].Value, Forms: new[] { DeviceFormFactor.Phone, DeviceFormFactor.Tablet }),
+                        (Title: L["AddDevice.AndroidTv"].Value, Badge: L["AddDevice.TvBeta"].Value, Forms: new[] { DeviceFormFactor.Tv })
                     })
                     {
                         <div class="kind-group">
-                            <span class="kind-group-title">@group.Title</span>
+                            <span class="kind-group-title">@group.Title @if (!string.IsNullOrEmpty(group.Badge)) { <span class="pill-soft">@group.Badge</span> }</span>
                             <div class="kind-options">
                                 @foreach (var form in group.Forms)
                                 {
@@ -84,7 +85,104 @@
                 <div class="install-link-status" id="install-status">
                     <span class="status-dot offline"></span> @L["AddDevice.WaitingDevice"]
                 </div>
-                @if (Model.Platform == DevicePlatform.Android)
+                @if (Model.Platform == DevicePlatform.Android && Model.FormFactor == DeviceFormFactor.Tv)
+                {
+                    var encodedServer = Uri.EscapeDataString(Model.BaseUrl);
+                    var encodedCode = Uri.EscapeDataString(Model.Created.Code);
+                    var enrollCommand = $"adb shell am start -a android.intent.action.VIEW -d \"opcontrolparental://enroll?server={encodedServer}&code={encodedCode}\" net.opcontrol.parental";
+                    var tvSteps = new[]
+                    {
+                        L["AddDevice.TvExperimental"].Value,
+                        L["AddDevice.TvStepDeveloper"].Value,
+                        L["AddDevice.TvStepNetwork"].Value,
+                        L["AddDevice.TvStepConnect"].Value,
+                        L["AddDevice.TvStepInstall"].Value
+                    };
+                    var tvCommands = new[]
+                    {
+                        $"adb install -r OpControlParental-{Model.ApkVersion}.apk",
+                        "adb shell pm grant net.opcontrol.parental android.permission.POST_NOTIFICATIONS",
+                        "adb shell appops set net.opcontrol.parental GET_USAGE_STATS allow",
+                        "adb shell appops set net.opcontrol.parental ACTIVATE_VPN allow",
+                        "adb shell cmd deviceidle whitelist +net.opcontrol.parental",
+                        "adb shell settings put secure enabled_accessibility_services net.opcontrol.parental/net.opcontrol.parental.service.LockAccessibilityService",
+                        "adb shell settings put secure accessibility_enabled 1",
+                        "adb shell settings put secure always_on_vpn_app net.opcontrol.parental",
+                        "adb shell settings put secure always_on_vpn_lockdown 0",
+                        "adb shell settings put global private_dns_mode off",
+                        enrollCommand
+                    };
+                    var undoCommands = new[]
+                    {
+                        "adb shell pm disable net.opcontrol.parental/.tv.TvHomeAlias",
+                        "adb shell cmd package set-home-activity com.google.android.tvlauncher/.MainActivity",
+                        "adb shell settings delete secure enabled_accessibility_services",
+                        "adb shell settings put secure accessibility_enabled 0",
+                        "adb shell appops set net.opcontrol.parental GET_USAGE_STATS default",
+                        "adb shell appops set net.opcontrol.parental ACTIVATE_VPN default",
+                        "adb shell cmd deviceidle whitelist -net.opcontrol.parental",
+                        "adb shell pm revoke net.opcontrol.parental android.permission.POST_NOTIFICATIONS",
+                        "adb shell settings delete secure always_on_vpn_app",
+                        "adb shell settings delete secure always_on_vpn_lockdown",
+                        "adb shell am force-stop net.opcontrol.parental",
+                        "adb shell pm clear net.opcontrol.parental",
+                        "adb uninstall net.opcontrol.parental"
+                    };
+                    <div class="tv-add-help">
+                        <div class="alert warn" role="note">@L["AddDevice.TvFactoryReset"]</div>
+                        <ol class="phone-steps">
+                            @foreach (var step in tvSteps)
+                            {
+                                <li>@step</li>
+                            }
+                        </ol>
+                        <p class="muted small">@L["AddDevice.TvRestricted"]</p>
+                        <label class="field">
+                            <span>@L["AddDevice.ServerAddress"]</span>
+                            <div class="copy-row">
+                                <input readonly value="@Model.BaseUrl" id="install-server" />
+                                <button type="button" class="ghost-btn" onclick="ocpCopy('install-server')">@L["AddDevice.Copy"]</button>
+                            </div>
+                        </label>
+                        <label class="field">
+                            <span>@L["AddDevice.Link"]</span>
+                            <div class="copy-row">
+                                <input readonly value="@Model.Created.Link" id="install-link" />
+                                <button type="button" class="ghost-btn" onclick="ocpCopy('install-link')">@L["AddDevice.Copy"]</button>
+                            </div>
+                        </label>
+                        <label class="field">
+                            <span>@L["AddDevice.OneTimeCode"]</span>
+                            <div class="copy-row">
+                                <input readonly value="@Model.Created.Code" id="install-code" class="enroll-code-input" />
+                                <button type="button" class="ghost-btn" onclick="ocpCopy('install-code')">@L["AddDevice.Copy"]</button>
+                            </div>
+                        </label>
+                        <h3>@L["AddDevice.TvCommands"]</h3>
+                        @for (var i = 0; i < tvCommands.Length; i++)
+                        {
+                            var id = $"tv-cmd-{i}";
+                            <div class="copy-row">
+                                <input readonly value="@tvCommands[i]" id="@id" />
+                                <button type="button" class="ghost-btn" onclick="ocpCopy('@id')">@L["AddDevice.Copy"]</button>
+                            </div>
+                        }
+                        <p class="muted small">@L["AddDevice.TvMakeMain"]</p>
+                        <details class="install-fallback">
+                            <summary>@L["AddDevice.TvUndoTitle"]</summary>
+                            <p class="muted small">@L["AddDevice.TvUndoHelp"]</p>
+                            @for (var i = 0; i < undoCommands.Length; i++)
+                            {
+                                var id = $"tv-undo-{i}";
+                                <div class="copy-row">
+                                    <input readonly value="@undoCommands[i]" id="@id" />
+                                    <button type="button" class="ghost-btn" onclick="ocpCopy('@id')">@L["AddDevice.Copy"]</button>
+                                </div>
+                            }
+                        </details>
+                    </div>
+                }
+                else if (Model.Platform == DevicePlatform.Android)
                 {
                 <div class="qr-row">
                     <img src="/i/@Model.Created.Token/qr.png" alt="@L["AddDevice.QrAlt"]" width="180" height="180" />

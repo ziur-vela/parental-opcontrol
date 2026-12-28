@@ -98,6 +98,16 @@ object DeviceSyncManager {
             } catch (ex: Exception) {
                 Log.w(TAG, "Message sync failed", ex)
             }
+            try {
+                syncTvConfig()
+            } catch (ex: Exception) {
+                Log.w(TAG, "TV config sync failed", ex)
+            }
+            try {
+                syncTvApps()
+            } catch (ex: Exception) {
+                Log.w(TAG, "TV apps sync failed", ex)
+            }
         }
     }
 
@@ -119,6 +129,62 @@ object DeviceSyncManager {
             }
         }
         return status
+    }
+
+    private suspend fun syncTvConfig() {
+        val context = AppRepository.appContext()
+        val store = net.opcontrol.parental.tv.TvConfigStore(context)
+        if (!store.hasPending()) return
+        val config = store.load()
+        val request = net.opcontrol.parental.storage.TvConfigSaveRequest(
+            baseRevision = store.pendingBaseRevision(),
+            configJson = net.opcontrol.parental.core.TvHomeConfigCodec.toJson(config)
+        )
+        val response = postResponse("api/device/tv/config", request) ?: return
+        when (response.status) {
+            in 200..299 -> {
+                val envelope = try {
+                    gson.fromJson(response.body, net.opcontrol.parental.storage.TvConfigEnvelopeDto::class.java)
+                } catch (_: Exception) {
+                    null
+                }
+                if (envelope != null) {
+                    if (!store.applyServer(context, envelope)) store.clearPending()
+                }
+            }
+            409 -> {
+                val envelope = try {
+                    val parsed = com.google.gson.JsonParser.parseString(response.body).asJsonObject
+                    gson.fromJson(parsed.get("current"), net.opcontrol.parental.storage.TvConfigEnvelopeDto::class.java)
+                } catch (_: Exception) {
+                    null
+                }
+                if (envelope != null) store.applyServer(context, envelope) else store.clearPending()
+            }
+            400 -> store.clearPending()
+        }
+    }
+
+    private suspend fun syncTvApps() {
+        val context = AppRepository.appContext()
+        if (!net.opcontrol.parental.core.TvMode.isTv(context)) return
+        if (!TvAppsReporter.shouldSend(context)) return
+        val prepared = TvAppsReporter.prepare(context)
+        val status = postStatus("api/device/tv/apps", prepared.request)
+        if (status != null && status in 200..299) TvAppsReporter.markSent(context, prepared)
+    }
+
+    private suspend fun postResponse(path: String, body: Any): net.opcontrol.parental.net.ApiResponse? {
+        val enrollment = AppRepository.enrollment.value ?: return null
+        var credential = AppRepository.currentCredential() ?: return null
+        var response = net.opcontrol.parental.net.DeviceApi.postResponse(enrollment.serverUrl, credential, path, body)
+        if (response?.status == 401) {
+            if (AppRepository.forceRefreshCredential()) {
+                credential = AppRepository.currentCredential() ?: return response
+                response = net.opcontrol.parental.net.DeviceApi.postResponse(enrollment.serverUrl, credential, path, body)
+            }
+        }
+        return response
     }
 
     private suspend fun syncLocationPoints() {
@@ -174,7 +240,15 @@ object DeviceSyncManager {
                 sent++
                 continue
             }
-            if (!post("api/device/override", request)) break
+            val status = postStatus("api/device/override", request)
+            if (status == null || status !in 200..299) {
+                // An older server refuses lock-now (400): keep the local record and drop it from the queue.
+                if (request.option == "lock-now" && status == 400) {
+                    sent++
+                    continue
+                }
+                break
+            }
             Log.i(TAG, "Override ${request.option} synced to server")
             sent++
         }

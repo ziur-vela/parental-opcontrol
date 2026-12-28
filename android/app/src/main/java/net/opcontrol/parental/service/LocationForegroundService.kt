@@ -99,6 +99,7 @@ class LocationForegroundService : Service() {
             private set
 
         fun start(context: Context) {
+            if (net.opcontrol.parental.core.TvMode.isTv(context.applicationContext)) return
             try {
                 val intent = Intent(context.applicationContext, LocationForegroundService::class.java)
                 context.applicationContext.startForegroundService(intent)
@@ -120,6 +121,7 @@ class LocationForegroundService : Service() {
          */
         fun ensureStartedIfAllowed(context: Context) {
             val app = context.applicationContext
+            if (net.opcontrol.parental.core.TvMode.isTv(app)) return
             if (!AppRepository.isEnrolled()) return
             val report = try { DevicePermissions.locationReport(app) } catch (_: Exception) { return }
             if (!report.foreground) return

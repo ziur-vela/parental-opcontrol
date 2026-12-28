@@ -38,11 +38,12 @@ public sealed class DevicePowerService
     {
         var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
             ?? throw new DevicePowerException(AppText.Get("Error.PowerNotFound"));
-        if (!DevicePowerRules.Supports(device.Platform, action))
+        var isTv = DeviceFormView.Of(device) == DeviceFormFactor.Tv;
+        if (!DevicePowerRules.Supports(device.Platform, action, isTv))
             throw new DevicePowerException(AppText.Get(device.Platform == DevicePlatform.Android
                 ? "Error.PowerPhoneScreenOnly"
                 : "Error.PowerWindowsOnly"));
-        if (!DevicePowerRules.CanRequest(_presence.IsOnline(device.Id), device.Platform, action))
+        if (!DevicePowerRules.CanRequest(_presence.IsOnline(device.Id), device.Platform, action, isTv))
             throw new DevicePowerException(AppText.Get("Error.PowerOffline"));
 
         var now = DateTime.UtcNow;

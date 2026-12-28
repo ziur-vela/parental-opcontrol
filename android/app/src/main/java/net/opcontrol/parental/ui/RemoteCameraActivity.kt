@@ -72,6 +72,7 @@ class RemoteCameraActivity : Activity() {
 
         /** Background activity start using the same pattern as the Luna pill window. */
         fun openFromBackground(context: Context, sessionId: String, facing: String): Boolean {
+        if (net.opcontrol.parental.core.TvMode.isTv(context.applicationContext)) return false
             val launchIntent = intent(context, sessionId, facing)
             return try {
                 val pending = PendingIntent.getActivity(

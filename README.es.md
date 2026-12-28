@@ -100,22 +100,26 @@ El video está en inglés y se grabó con una versión anterior: muestra el dise
 
 ## Dispositivos compatibles
 
-| | Windows (beta) | Android (beta experimental) |
-|---|---|---|
-| Versión | PC con Windows de 64 bits | Android 8.0 o posterior |
-| Tiempo de pantalla, horarios y bloqueos | Sí | Sí |
-| Bloquear y limitar aplicaciones | Sí | Sí |
-| Filtro de sitios web | Sí | Sí |
-| Bloquear anuncios y rastreadores | Todavía no | Sí |
-| Vista en vivo (iniciada por un padre) | Sí | Sí |
-| Ubicación y lugares guardados | No | Sí |
-| Luna | Sí, con juegos | Sí |
-| Actualizaciones desde tu propio servidor | Sí | Sí |
+| | Windows (beta) | Android (beta experimental) | Android TV (experimental, para expertos) |
+|---|---|---|---|
+| Versión | PC con Windows de 64 bits | Android 8.0 o posterior | Google TV o Android TV; no es para el usuario común |
+| Tiempo de pantalla, horarios y bloqueos | Sí | Sí | Sí |
+| Bloquear y limitar aplicaciones | Sí | Sí | Sí |
+| Filtro de sitios web | Sí | Sí | Sí |
+| Bloquear anuncios y rastreadores | Todavía no | Sí | Sí |
+| Vista en vivo (iniciada por un padre) | Sí | Sí | Sí |
+| Ubicación y lugares guardados | No | Sí | No |
+| Luna | Sí, con juegos | Sí | No |
+| Actualizaciones desde tu propio servidor | Sí | Sí | Sí |
 
 > [!WARNING]
 > **La aplicación de Android es experimental.** Solo se ha probado en dos teléfonos, y otras marcas y versiones de Android pueden comportarse de otra manera. Prueba los bloqueos antes de confiar en ellos y no la uses como única protección.
 
 La aplicación de Android se instala desde tu propio servidor, no desde Google Play. No hace falta restablecer el teléfono. Sin restablecerlo, la aplicación es más difícil de quitar, pero no imposible; por eso también avisa a los padres cuando alguien lo intenta.
+
+### Android TV: beta experimental, solo para expertos
+
+La aplicación para Android TV es una beta experimental para usuarios expertos. Necesita una computadora con adb para instalarla y configurarla. No se puede evitar un restablecimiento de fábrica con el botón de la caja. El televisor tiene su propio límite diario y su pantalla de inicio se puede editar desde el panel. El televisor no tiene ubicación, cámara, mensajes ni Luna.
 
 ## Instalar en tu propio servidor
 

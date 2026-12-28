@@ -11,11 +11,13 @@ public sealed class ServerAdminService
 {
     private readonly ParentalDbContext _db;
     private readonly ILogger<ServerAdminService> _logger;
+    private readonly TvPictureService? _pictures;
 
-    public ServerAdminService(ParentalDbContext db, ILogger<ServerAdminService> logger)
+    public ServerAdminService(ParentalDbContext db, ILogger<ServerAdminService> logger, TvPictureService? pictures = null)
     {
         _db = db;
         _logger = logger;
+        _pictures = pictures;
     }
 
     public async Task<List<FamilyAdminDto>> ListFamiliesAsync(CancellationToken ct = default)
@@ -109,6 +111,10 @@ public sealed class ServerAdminService
             await _db.DeviceLocationSettings.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.LocationCommands.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.DeviceAccounts.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.DeviceDailyLimits.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.TvPictures.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.DeviceTvConfigs.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
+            await _db.TvInstalledApps.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.Devices.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.ScreenTimeLimits.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
             await _db.LockStates.Where(x => x.FamilyId == familyId).ExecuteDeleteAsync(ct);
@@ -134,6 +140,7 @@ public sealed class ServerAdminService
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         });
+        if (_pictures is not null) await _pictures.DeleteFamilyPicturesAsync(familyId, ct);
         _logger.LogWarning("Family {FamilyId} ({Name}) deleted by {Actor}", familyId, family.Name, actorEmail);
     }
 

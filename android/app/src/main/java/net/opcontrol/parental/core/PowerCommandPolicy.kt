@@ -28,16 +28,17 @@ object PowerCommandPolicy {
         else -> "Unknown"
     }
 
-    fun unsupportedReason(action: Int?): String? = when (action) {
-        ACTION_SCREEN_OFF -> null
-        ACTION_RESTART -> "Restart is not supported on Android phones"
+    fun unsupportedReason(action: Int?, tv: Boolean = false): String? = when (action) {
+        ACTION_SCREEN_OFF -> if (tv) "Screen off is not supported on Android TV" else null
+        ACTION_RESTART -> if (tv) null else "Restart is not supported on Android phones"
         ACTION_SLEEP -> "Sleep is not supported on Android phones"
         ACTION_POWER_OFF -> "Shutting down is not supported on Android phones"
         else -> "This power action is not supported on Android phones"
     }
 
-    fun failureDetail(action: Int?): String = when (action) {
+    fun failureDetail(action: Int?, tv: Boolean = false): String = when (action) {
         ACTION_SCREEN_OFF -> "Device admin or the accessibility service is required to turn the screen off"
-        else -> unsupportedReason(action) ?: "Power action failed"
+        ACTION_RESTART -> if (tv) "The TV refused the restart request" else unsupportedReason(action) ?: "Power action failed"
+        else -> unsupportedReason(action, tv) ?: "Power action failed"
     }
 }

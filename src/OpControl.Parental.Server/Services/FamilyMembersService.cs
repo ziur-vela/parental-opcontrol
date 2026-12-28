@@ -13,11 +13,13 @@ public sealed class FamilyMembersService
     public const int MaxChildren = 20;
     private readonly ParentalDbContext _db;
     private readonly ILogger<FamilyMembersService>? _logger;
+    private readonly TvPictureService? _pictures;
 
-    public FamilyMembersService(ParentalDbContext db, ILogger<FamilyMembersService>? logger = null)
+    public FamilyMembersService(ParentalDbContext db, ILogger<FamilyMembersService>? logger = null, TvPictureService? pictures = null)
     {
         _db = db;
         _logger = logger;
+        _pictures = pictures;
     }
 
     public async Task<Child> AddChildAsync(Guid familyId, string? name, DateOnly? dateOfBirth, CancellationToken ct = default)
@@ -72,6 +74,7 @@ public sealed class FamilyMembersService
             CreatedUtc = now
         });
         await _db.SaveChangesAsync(ct);
+        if (_pictures is not null) await _pictures.DeleteDevicePicturesAsync(familyId, deviceId, ct);
         _logger?.LogInformation("Device {DeviceId} removed from family {FamilyId} by parent {ParentId}", deviceId, familyId, parentId);
         return device;
     }

@@ -208,7 +208,8 @@ else
                 .FirstOrDefaultAsync() ?? "";
             _timeZoneId = (await DashboardTime.FamilyZoneInfoAsync(db, _familyId)).Zone.Id;
             _devices = await db.Devices.AsNoTracking()
-                .Where(d => d.FamilyId == _familyId && d.ChildId == _childId && !d.IsRevoked)
+                .Where(d => d.FamilyId == _familyId && d.ChildId == _childId && !d.IsRevoked
+                    && d.DetectedFormFactor != DeviceFormFactor.Tv)
                 .OrderBy(d => d.Name)
                 .Select(d => new DeviceRow(d.Id, d.Name))
                 .ToListAsync();

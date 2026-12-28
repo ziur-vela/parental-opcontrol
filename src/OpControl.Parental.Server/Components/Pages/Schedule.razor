@@ -232,6 +232,60 @@ else
                     </div>
                     <p class="limit-note">@L["Schedule.LimitNote"]</p>
                 </section>
+
+                @foreach (var tv in _tvLimits)
+                {
+                    <section class="tab-card soft" @key="tv.DeviceId">
+                        <div class="tab-card-head">
+                            <span class="tab-card-title">@L["Schedule.TvLimitTitle", tv.Name]</span>
+                        </div>
+                        <div class="seg-group" role="group">
+                            <button type="button" class="seg-btn @(tv.UsesOwn ? "active" : "")" aria-pressed="@(tv.UsesOwn ? "true" : "false")" @onclick="() => SetTvUsesOwn(tv, true)">@L["Schedule.TvOwn"]</button>
+                            <button type="button" class="seg-btn @(!tv.UsesOwn ? "active" : "")" aria-pressed="@(!tv.UsesOwn ? "true" : "false")" @onclick="() => SetTvUsesOwn(tv, false)">@L["Schedule.TvShared"]</button>
+                        </div>
+                        @if (tv.UsesOwn)
+                        {
+                            <p class="limit-note">@L["Schedule.TvOwnOff"]</p>
+                            <div class="limit-top">
+                                <button type="button" class="switch-btn" role="switch"
+                                        aria-checked="@(tv.Enabled ? "true" : "false")"
+                                        aria-label="@L["ScreenTime.EnableLimit"]"
+                                        @onclick="() => tv.Enabled = !tv.Enabled">
+                                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                                </button>
+                                <span class="limit-toggle">@L["ScreenTime.EnableLimit"]</span>
+                            </div>
+                            <div class="limit-rows">
+                                @for (var i = 0; i < 7; i++)
+                                {
+                                    var index = i;
+                                    <div class="limit-row" @key="index">
+                                        <div class="limit-day">
+                                            <b>@LimitDayLabel(index)</b>
+                                            <span>@DashboardActivity.ShortDuration(tv.Minutes[index] * 60)</span>
+                                        </div>
+                                        <div class="limit-stepper">
+                                            <button type="button" class="limit-step" aria-label="@L["Schedule.Decrease", DayFull(LimitDayOfWeek(index))]" @onclick="() => StepTvMinutes(tv, index, -30)" disabled="@(_busy)"><span aria-hidden="true">−</span></button>
+                                            <input class="limit-input" type="number" min="0" max="1440" step="15"
+                                                   value="@tv.Minutes[index]"
+                                                   aria-label="@L["Schedule.MinutesAria", DayFull(LimitDayOfWeek(index))]"
+                                                   disabled="@(_busy)"
+                                                   @onchange="e => SetTvMinutes(tv, index, e.Value?.ToString())" />
+                                            <button type="button" class="limit-step" aria-label="@L["Schedule.Increase", DayFull(LimitDayOfWeek(index))]" @onclick="() => StepTvMinutes(tv, index, 30)" disabled="@(_busy)"><span aria-hidden="true">+</span></button>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        <div class="limit-foot">
+                            <button type="button" class="key-btn primary" disabled="@(_busy || !tv.IsDirty)" @onclick="() => SaveTvLimitAsync(tv)">@L["Common.Save"]</button>
+                            @if (tv.IsDirty)
+                            {
+                                <span class="limit-unsaved" role="status">@L["Schedule.Unsaved"]</span>
+                            }
+                        </div>
+                    </section>
+                }
             </aside>
         </div>
     </div>
@@ -343,6 +397,26 @@ else
     private bool _savedSpoken;
     private bool _limitLoaded;
     private ScheduleEditor? _editor;
+    private List<TvLimitDraft> _tvLimits = [];
+
+    private sealed class TvLimitDraft
+    {
+        public Guid DeviceId { get; init; }
+        public string Name { get; init; } = "";
+        public bool UsesOwn { get; set; }
+        public bool Enabled { get; set; }
+        public int[] Minutes { get; set; } = new int[7];
+        public bool SavedUsesOwn { get; set; }
+        public bool SavedEnabled { get; set; }
+        public int[] SavedMinutes { get; set; } = new int[7];
+        public bool IsDirty => UsesOwn != SavedUsesOwn || (UsesOwn && (Enabled != SavedEnabled || !Minutes.SequenceEqual(SavedMinutes)));
+        public void MarkSaved()
+        {
+            SavedUsesOwn = UsesOwn;
+            SavedEnabled = Enabled;
+            SavedMinutes = (int[])Minutes.Clone();
+        }
+    }
 
     private bool IsLimitDirty =>
         _limitLoaded && (_draftEnabled != _savedEnabled || _draftSpoken != _savedSpoken
@@ -432,6 +506,42 @@ else
                 _draftSpoken = _savedSpoken = limit.SpokenWarnings;
                 _limitLoaded = true;
             }
+
+            var tvDevices = (await db.Devices.AsNoTracking()
+                    .Where(d => d.FamilyId == _familyId && d.ChildId == _childId && !d.IsRevoked)
+                    .ToListAsync())
+                .Where(DeviceDailyLimitRules.IsTv)
+                .OrderBy(d => d.Name)
+                .ToList();
+            var tvIds = tvDevices.Select(d => d.Id).ToList();
+            var tvRows = await db.DeviceDailyLimits.AsNoTracking()
+                .Where(l => l.FamilyId == _familyId && tvIds.Contains(l.DeviceId))
+                .ToListAsync();
+            var drafts = new List<TvLimitDraft>();
+            foreach (var tv in tvDevices)
+            {
+                var existing = _tvLimits.FirstOrDefault(t => t.DeviceId == tv.Id);
+                if (existing is not null && existing.IsDirty)
+                {
+                    drafts.Add(existing);
+                    continue;
+                }
+                var row = tvRows.FirstOrDefault(r => r.DeviceId == tv.Id);
+                var draft = new TvLimitDraft
+                {
+                    DeviceId = tv.Id,
+                    Name = DeviceDisplayName.Clean(tv.Name),
+                    UsesOwn = tv.UsesOwnDailyLimit,
+                    Enabled = row?.Enabled ?? false,
+                    Minutes = row is null
+                        ? [120, 120, 120, 120, 120, 240, 240]
+                        : [row.MondayMinutes, row.TuesdayMinutes, row.WednesdayMinutes, row.ThursdayMinutes,
+                            row.FridayMinutes, row.SaturdayMinutes, row.SundayMinutes]
+                };
+                draft.MarkSaved();
+                drafts.Add(draft);
+            }
+            _tvLimits = drafts;
         }
         catch (Exception ex)
         {
@@ -440,6 +550,46 @@ else
     }
 
     private async Task RefreshKeepingLimitDraftAsync() => await RefreshAsync(forceLimit: !IsLimitDirty);
+
+    private void SetTvUsesOwn(TvLimitDraft tv, bool usesOwn) => tv.UsesOwn = usesOwn;
+
+    private void SetTvMinutes(TvLimitDraft tv, int index, string? value)
+    {
+        if (index < 0 || index >= 7) return;
+        if (int.TryParse(value, out var minutes)) tv.Minutes[index] = Math.Clamp(minutes, 0, 1440);
+    }
+
+    private void StepTvMinutes(TvLimitDraft tv, int index, int delta)
+    {
+        if (index < 0 || index >= 7) return;
+        tv.Minutes[index] = Math.Clamp(tv.Minutes[index] + delta, 0, 1440);
+    }
+
+    private async Task SaveTvLimitAsync(TvLimitDraft tv)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var usage = scope.ServiceProvider.GetRequiredService<UsageService>();
+            var locks = scope.ServiceProvider.GetRequiredService<LockService>();
+            await usage.SetDeviceLimitAsync(_familyId, tv.DeviceId, _parentId, tv.UsesOwn, tv.Enabled,
+                tv.Minutes[0], tv.Minutes[1], tv.Minutes[2], tv.Minutes[3], tv.Minutes[4], tv.Minutes[5], tv.Minutes[6]);
+            await locks.PublishDeviceStateAsync(_familyId, _childId);
+            tv.MarkSaved();
+            ShowToast(L["Schedule.TvOwn"], false);
+            await RefreshAsync(forceLimit: !IsLimitDirty);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     private void OpenEditor(ScheduleEntity? schedule)
     {

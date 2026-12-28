@@ -23,10 +23,12 @@ public sealed class ParentalHub : Hub
     private readonly DeviceMetricsFocusService _focus;
     private readonly DevicePowerService _power;
     private readonly LocationService _location;
+    private readonly TvConfigService _tvConfig;
     private readonly ILogger<ParentalHub> _logger;
 
     public ParentalHub(ParentalDbContext db, DevicePresenceService presence, LockService locks, MessageService messages,
-        DeviceMetricsService metrics, DeviceMetricsFocusService focus, DevicePowerService power, LocationService location, ILogger<ParentalHub> logger)
+        DeviceMetricsService metrics, DeviceMetricsFocusService focus, DevicePowerService power, LocationService location,
+        TvConfigService tvConfig, ILogger<ParentalHub> logger)
     {
         _db = db;
         _presence = presence;
@@ -36,6 +38,7 @@ public sealed class ParentalHub : Hub
         _focus = focus;
         _power = power;
         _location = location;
+        _tvConfig = tvConfig;
         _logger = logger;
     }
 
@@ -55,6 +58,9 @@ public sealed class ParentalHub : Hub
 
         var state = await _locks.GetDeviceStateForDeviceAsync(device);
         await Clients.Caller.SendAsync(DeviceHubMethods.DeviceStateChanged, state);
+        var tvConfig = await _tvConfig.GetForDeviceAsync(device);
+        if (tvConfig is not null)
+            await Clients.Caller.SendAsync(DeviceHubMethods.TvConfigChanged, tvConfig);
 
         foreach (var message in await _messages.GetPendingForDeviceAsync(device, 100, Context.ConnectionAborted))
             await Clients.Caller.SendAsync(DeviceHubMethods.MessageReceived, message, Context.ConnectionAborted);

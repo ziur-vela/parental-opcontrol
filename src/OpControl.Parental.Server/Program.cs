@@ -185,6 +185,10 @@ builder.Services.AddScoped<UpdateService>();
 builder.Services.AddScoped<LockService>();
 builder.Services.AddScoped<RuleService>();
 builder.Services.AddScoped<FamilyMembersService>();
+builder.Services.AddScoped<TvPictureStore>();
+builder.Services.AddScoped<TvPictureService>();
+builder.Services.AddScoped<TvConfigService>();
+builder.Services.AddScoped<TvAppsService>();
 builder.Services.AddScoped<UsageService>();
 builder.Services.AddScoped<AlertService>();
 builder.Services.AddSingleton<OpControl.Parental.Server.Services.Push.PushQueue>();
@@ -842,6 +846,136 @@ app.MapPost("/api/children/{childId:guid}/screen-time-limit", async (Guid childI
         await usage.SetLimitAsync(family.FamilyId, childId, family.ParentId, request.Enabled, request.SpokenWarnings,
             request.Monday, request.Tuesday, request.Wednesday, request.Thursday, request.Friday, request.Saturday, request.Sunday, ct);
         await locks.PublishDeviceStateAsync(family.FamilyId, childId, ct);
+        return Results.Ok(new { ok = true });
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapGet("/api/devices/{deviceId:guid}/tv/config", async (Guid deviceId, FamilyScope family, ParentalDbContext db, TvConfigService configs, CancellationToken ct) =>
+{
+    await family.RequireAsync(ParentPermissions.ManageDevices, ct);
+    var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == family.FamilyId && !d.IsRevoked, ct);
+    if (device is null) return Results.NotFound();
+    var env = await configs.GetAsync(family.FamilyId, deviceId, ct);
+    return env is null ? Results.NoContent() : Results.Ok(env);
+}).RequireAuthorization();
+
+app.MapPut("/api/devices/{deviceId:guid}/tv/config", async (Guid deviceId, TvConfigSaveRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, ParentalDbContext db, TvConfigService configs, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.ManageDevices, ct);
+    var access = await family.AccessAsync(ct);
+    var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == family.FamilyId && !d.IsRevoked, ct);
+    if (device is null) return Results.NotFound();
+    try
+    {
+        var env = await configs.SaveAsync(family.FamilyId, deviceId, request.BaseRevision, request.ConfigJson, family.ParentId, access.DisplayName, ct);
+        return Results.Ok(env);
+    }
+    catch (TvConfigException ex) when (ex.Conflict)
+    {
+        return Results.Json(new { error = ex.Message, current = ex.Current }, statusCode: StatusCodes.Status409Conflict);
+    }
+    catch (TvConfigException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapGet("/api/devices/{deviceId:guid}/tv/apps", async (Guid deviceId, FamilyScope family, ParentalDbContext db, TvAppsService apps, CancellationToken ct) =>
+{
+    await family.RequireAsync(ParentPermissions.ManageDevices, ct);
+    var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == family.FamilyId && !d.IsRevoked, ct);
+    if (device is null) return Results.NotFound();
+    var rows = await apps.GetAsync(family.FamilyId, deviceId, ct);
+    return Results.Ok(rows.Select(a => new { packageName = a.PackageName, label = a.Label, version = a.Version, hasBanner = a.BannerWebp is not null }));
+}).RequireAuthorization();
+
+app.MapGet("/api/devices/{deviceId:guid}/tv/apps/{package}/banner", async (Guid deviceId, string package, FamilyScope family, ParentalDbContext db, TvAppsService apps, CancellationToken ct) =>
+{
+    await family.RequireAsync(ParentPermissions.ManageDevices, ct);
+    var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == family.FamilyId && !d.IsRevoked, ct);
+    if (device is null) return Results.NotFound();
+    var bytes = await apps.GetBannerAsync(family.FamilyId, deviceId, package, ct);
+    return bytes is null ? Results.NotFound() : Results.File(bytes, "image/webp");
+}).RequireAuthorization();
+
+app.MapPost("/api/devices/{deviceId:guid}/tv/pictures", async (Guid deviceId, string? kind, HttpContext context, IAntiforgery antiforgery, FamilyScope family, ParentalDbContext db, TvPictureService pictures, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.ManageDevices, ct);
+    var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == family.FamilyId && !d.IsRevoked, ct);
+    if (device is null) return Results.NotFound();
+    try
+    {
+        var row = await pictures.UploadAsync(device, context.Request.Body, kind ?? "app", family.ParentId, ct);
+        return Results.Ok(new TvPictureUploadedDto(row.Hash, row.Width, row.Height, row.Bytes));
+    }
+    catch (TvPictureException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+app.MapGet("/api/devices/{deviceId:guid}/tv/pictures/{hash}", async (Guid deviceId, string hash, FamilyScope family, ParentalDbContext db, TvPictureService pictures, CancellationToken ct) =>
+{
+    await family.RequireAsync(ParentPermissions.ManageDevices, ct);
+    var device = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == family.FamilyId && !d.IsRevoked, ct);
+    if (device is null) return Results.NotFound();
+    var bytes = await pictures.ReadForParentAsync(family.FamilyId, deviceId, hash, ct);
+    return bytes is null ? Results.NotFound() : Results.File(bytes, "image/webp");
+}).RequireAuthorization();
+
+app.MapGet("/api/device/tv/config", async (ClaimsPrincipal user, ParentalDbContext db, TvConfigService configs, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    var env = await configs.GetForDeviceAsync(device, ct);
+    return env is null ? Results.NoContent() : Results.Ok(env);
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
+app.MapPost("/api/device/tv/config", async (TvConfigSaveRequest request, ClaimsPrincipal user, ParentalDbContext db, TvConfigService configs, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    try
+    {
+        var env = await configs.SaveAsync(device.FamilyId, device.Id, request.BaseRevision, request.ConfigJson, null, device.Name, ct);
+        return Results.Ok(env);
+    }
+    catch (TvConfigException ex) when (ex.Conflict)
+    {
+        return Results.Json(new { error = ex.Message, current = ex.Current }, statusCode: StatusCodes.Status409Conflict);
+    }
+    catch (TvConfigException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
+app.MapPost("/api/device/tv/apps", async (TvAppsReportRequest request, ClaimsPrincipal user, ParentalDbContext db, TvAppsService apps, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    try
+    {
+        await apps.SyncAsync(device, request, ct);
+        return Results.Ok(new { ok = true });
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
+app.MapGet("/api/device/tv/pictures/{hash}", async (string hash, HttpContext context, ClaimsPrincipal user, ParentalDbContext db, TvPictureService pictures, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    var bytes = await pictures.ReadForDeviceAsync(device, hash, ct);
+    if (bytes is null) return Results.NotFound();
+    context.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.File(bytes, "image/webp");
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
+
+app.MapPost("/api/devices/{deviceId:guid}/daily-limit", async (Guid deviceId, DeviceDailyLimitRequest request, HttpContext context, IAntiforgery antiforgery, FamilyScope family, UsageService usage, LockService locks, CancellationToken ct) =>
+{
+    await antiforgery.ValidateRequestAsync(context);
+    await family.RequireAsync(ParentPermissions.SchedulesLimits, ct);
+    try
+    {
+        var device = await usage.EnsureDeviceInFamilyAsync(family.FamilyId, deviceId, ct);
+        await usage.SetDeviceLimitAsync(family.FamilyId, deviceId, family.ParentId, request.UsesOwnDailyLimit, request.Enabled,
+            request.Monday, request.Tuesday, request.Wednesday, request.Thursday, request.Friday, request.Saturday, request.Sunday, ct);
+        await locks.PublishDeviceStateAsync(family.FamilyId, device.ChildId, ct);
         return Results.Ok(new { ok = true });
     }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }

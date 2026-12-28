@@ -1,0 +1,250 @@
+package net.opcontrol.parental
+
+import net.opcontrol.parental.core.TvClockText
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class Job51Note6Test {
+    private fun source(rel: String): String {
+        val dir = listOf(File("src/main"), File("android/app/src/main")).first { it.exists() }
+        return File(dir, "java/net/opcontrol/parental/$rel").readText()
+    }
+
+    private fun tvString(res: String, name: String): String {
+        val dir = listOf(File("src/main"), File("android/app/src/main")).first { it.exists() }
+        val text = File(dir, "res/$res/tv_strings.xml").readText()
+        val match = Regex("<string name=\"$name\">(.*?)</string>").find(text) ?: return ""
+        return match.groupValues[1]
+    }
+
+    @Test
+    fun tv_art_has_no_unintended_full_alpha_black_and_keeps_css_alpha_values() {
+        val files = listOf(
+            "tv/TvArt.kt", "tv/TvLockScenes.kt", "tv/TvLockScreenView.kt",
+            "tv/TvPinView.kt", "tv/TvHomeWidgets.kt", "tv/TvHomeView.kt",
+            "tv/TvFocus.kt", "tv/TvTilePreviewView.kt"
+        )
+        val literal = Regex("0x([0-9A-Fa-f]{8})")
+        for (file in files) {
+            val text = source(file)
+            assertFalse("$file must not use Color.BLACK", text.contains("Color.BLACK"))
+            for (match in literal.findAll(text)) {
+                val value = match.groupValues[1].toLong(16)
+                assertFalse("$file has full-alpha black 0x${match.groupValues[1]}", value == 0xFF000000L)
+            }
+        }
+        val scenes = source("tv/TvLockScenes.kt")
+        assertTrue(scenes.contains("0x33000000"))
+        assertTrue(scenes.contains("0x30000000"))
+        assertTrue(scenes.contains("0x60266466"))
+        assertFalse(scenes.contains("0x00000033"))
+        assertFalse(scenes.contains("0x00000030"))
+        val art = source("tv/TvArt.kt")
+        assertTrue(art.contains("if (alpha >= 0) this.alpha = alpha.coerceIn(0, 255)"))
+        assertTrue(art.contains("isDither = true"))
+    }
+
+    @Test
+    fun lock_clocks_have_no_am_pm_and_titles_use_balanced_lines() {
+        assertEquals("h:mm", TvClockText.pattern(false))
+        assertEquals("H:mm", TvClockText.pattern(true))
+        val formatted = TvClockText.format(1_700_000_000_000L, false, java.util.Locale.US)
+        assertFalse(formatted.contains("AM"))
+        assertFalse(formatted.contains("PM"))
+        val lock = source("tv/TvLockScreenView.kt")
+        assertTrue(lock.contains("TvClockText.format"))
+        // The big clock has no AM/PM; "It wakes up at 7:00 AM" keeps it.
+        assertFalse(Regex("val clock = .*getTimeFormat").containsMatchIn(lock))
+        assertTrue(Regex("val endTime = .*getTimeFormat").containsMatchIn(lock))
+        val activity = source("service/LockAccessibilityService.kt")
+        val tvUpdate = activity.substringAfter("Keep an already open blocked-app screen").substringBefore("holdTvMediaPaused()")
+        assertFalse(tvUpdate.contains("getTimeFormat"))
+        val scenes = source("tv/TvLockScenes.kt")
+        assertTrue(scenes.contains("balancedWrap"))
+        assertTrue(scenes.contains("singlePenalty"))
+    }
+
+    @Test
+    fun lock_parents_button_and_blocked_shop_match_the_drawings() {
+        val view = source("tv/TvLockScreenView.kt")
+        assertTrue(view.contains("PARENTS_LEFT = 64"))
+        assertTrue(view.contains("PARENTS_BOTTOM = 40"))
+        assertTrue(view.contains("PARENTS_H = 56"))
+        assertTrue(view.contains("DESIGN_H - PARENTS_BOTTOM - PARENTS_H"))
+        assertTrue(view.contains("class TvLockParentsView"))
+        assertTrue(view.contains("TvArt.bodyFont(context, 800)"))
+        assertTrue(view.contains("TvArt.applyWeight(this, 800)"))
+        assertTrue(view.contains("drawPath(iconPath, iconPaint)"))
+        val scenes = source("tv/TvLockScenes.kt")
+        assertTrue(scenes.contains("val shopScale = 1.35f"))
+        assertTrue(scenes.contains("40f - 82f * shopScale"))
+    }
+
+    @Test
+    fun parents_area_uses_weights_focus_room_preview_and_primary_style() {
+        val ui = source("tv/TvUi.kt")
+        assertTrue(ui.contains("fun applyWeight(view: TextView"))
+        assertTrue(ui.contains("fontVariationSettings = \"'wght' \$weight\""))
+        assertTrue(ui.contains("TvNavIconDrawable"))
+        assertTrue(ui.contains("Color.parseColor(\"#3A2F7A\")"))
+        assertTrue(ui.contains("Color.parseColor(\"#F6DC7E\")"))
+        for (file in listOf("tv/TvSettingsActivity.kt", "tv/TvEditActivity.kt", "tv/TvLookActivity.kt")) {
+            val text = source(file)
+            assertTrue("$file clips focus", text.contains("clipChildren = false") && text.contains("clipToPadding = false"))
+        }
+        val settings = source("tv/TvSettingsActivity.kt")
+        assertTrue(settings.contains("dp(64)"))
+        assertTrue(settings.contains("TvNavIconDrawable.NAV_APPS"))
+        assertTrue(settings.contains("movingPackage"))
+        assertTrue(settings.contains("shiftMovingPackage"))
+        assertTrue(settings.contains("KEYCODE_DPAD_UP ->"))
+        assertTrue(settings.contains("KEYCODE_DPAD_DOWN ->"))
+        assertTrue(settings.contains("tv_settings_move_hint"))
+        assertTrue(settings.contains("rowButtons"))
+        assertTrue(tvString("values", "tv_settings_move_hint").contains("OK to place"))
+        assertTrue(tvString("values-es", "tv_settings_move_hint").contains("OK para colocar"))
+        val preview = source("tv/TvTilePreviewView.kt")
+        assertTrue(preview.contains("TvHomePictures.load(context, value)"))
+        val edit = source("tv/TvEditActivity.kt")
+        assertTrue(edit.contains("TvUi.applyWeight(this, 700)"))
+        val look = source("tv/TvLookActivity.kt")
+        assertTrue(look.contains("TvUi.applyWeight(this, 700)"))
+        val connect = source("tv/TvConnectActivity.kt")
+        assertTrue(connect.contains("TvUi.applyWeight(this, 600)"))
+        assertTrue(connect.contains("TvUi.applyWeight(this, 700)"))
+        assertTrue(connect.contains("normalFill = if (primary) Color.parseColor(\"#3A2F7A\")"))
+        assertTrue(connect.contains("normalStroke = if (primary) Color.parseColor(\"#F6DC7E\")"))
+    }
+
+    @Test
+    fun home_sprites_step_at_twenty_to_twentyfour_fps_and_keep_the_glow_test_hooks() {
+        val home = source("tv/TvHomeView.kt")
+        assertTrue(home.contains("SPRITE_FRAME_MS = 45L"))
+        assertTrue(home.contains("stepSprites()"))
+        assertTrue(home.contains("postDelayed(spriteTicker, SPRITE_FRAME_MS)"))
+        assertFalse(home.contains("spriteAnimators.add"))
+        assertTrue(home.contains("translations/rotation"))
+        assertTrue(home.contains("View.TRANSLATION_X"))
+        assertTrue(home.contains("View.TRANSLATION_Y"))
+        assertTrue(home.contains("View.ROTATION"))
+    }
+
+    @Test
+    fun one_drawing_unit_is_one_dp_on_every_tv_size() {
+        assertEquals(160, net.opcontrol.parental.tv.TvDesignContext.densityDpi(1280))
+        assertEquals(240, net.opcontrol.parental.tv.TvDesignContext.densityDpi(1920))
+        assertEquals(480, net.opcontrol.parental.tv.TvDesignContext.densityDpi(3840))
+    }
+
+    @Test
+    fun the_check_key_and_enter_finish_typing() {
+        val done = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        val next = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+        assertTrue(net.opcontrol.parental.tv.TvKeyboard.isFinish(done, false))
+        assertTrue(net.opcontrol.parental.tv.TvKeyboard.isFinish(next, false))
+        assertTrue(net.opcontrol.parental.tv.TvKeyboard.isFinish(0, true))
+        assertFalse(net.opcontrol.parental.tv.TvKeyboard.isFinish(0, false))
+    }
+
+    @Test
+    fun a_long_visit_to_a_child_screen_keeps_the_parent_area_open_but_not_forever() {
+        var now = 0L
+        val session = net.opcontrol.parental.core.TvParentSession(nowProvider = { now })
+        session.unlock()
+        now += 3 * 60_000L
+        session.returnFromChild()
+        assertTrue(session.check())
+        now += 11 * 60_000L
+        session.returnFromChild()
+        assertFalse(session.check())
+        session.returnFromChild()
+        assertFalse(session.unlocked)
+    }
+
+    @Test
+    fun home_key_is_only_taken_over_while_our_screen_is_the_main_one() {
+        val key = net.opcontrol.parental.core.TvHomeKey
+        val show = net.opcontrol.parental.core.TvHomeKeyAction.SHOW_HOME
+        val pass = net.opcontrol.parental.core.TvHomeKeyAction.PASS
+        val consume = net.opcontrol.parental.core.TvHomeKeyAction.CONSUME
+        assertEquals(consume, key.decide(3, isUp = false, mainScreenActive = true, crashGuardTripped = false))
+        assertEquals(show, key.decide(3, isUp = true, mainScreenActive = true, crashGuardTripped = false))
+        assertEquals(pass, key.decide(3, isUp = true, mainScreenActive = false, crashGuardTripped = false))
+        assertEquals(pass, key.decide(3, isUp = true, mainScreenActive = true, crashGuardTripped = true))
+        assertEquals(pass, key.decide(4, isUp = true, mainScreenActive = true, crashGuardTripped = false))
+    }
+
+    @Test
+    fun home_sounds_can_be_turned_off_and_never_play_on_the_pin_screen() {
+        val off = net.opcontrol.parental.core.TvHomeConfig(initialized = true, sounds = false)
+        val codec = net.opcontrol.parental.core.TvHomeConfigCodec
+        assertFalse(codec.parse(codec.toJson(off)).sounds)
+        assertEquals(1f, net.opcontrol.parental.tv.TvSounds.rate(net.opcontrol.parental.tv.TvSounds.Effect.OPEN, 5), 0f)
+        assertFalse(source("tv/TvPinView.kt").contains("TvSounds"))
+    }
+
+    @Test
+    fun picture_show_prefers_sofadrop_and_goes_around() {
+        val show = net.opcontrol.parental.core.TvPictureShow
+        val mixed = listOf("a" to "Pictures/Sofadrop/", "b" to "Pictures/Family/", "c" to "Pictures/Sofadrop/")
+        assertEquals(listOf("a", "c"), show.choose(mixed))
+        assertEquals(listOf("b"), show.choose(listOf("b" to "Pictures/Family/")))
+        assertEquals("a", show.next(listOf("a", "c"), null))
+        assertEquals("c", show.next(listOf("a", "c"), "a"))
+        assertEquals("a", show.next(listOf("a", "c"), "c"))
+        assertEquals("a", show.next(listOf("a", "c"), "deleted"))
+        assertEquals(null, show.next(emptyList(), "a"))
+        assertEquals("SmartTube icon", show.niceName("SmartTube_icon.jpg"))
+        assertTrue(show.isSofadrop("Pictures/Sofadrop/"))
+        assertFalse(show.isSofadrop("Pictures/Icons/"))
+        val config = net.opcontrol.parental.core.TvHomeConfig(theme = "show")
+        assertTrue(config.usesPictures)
+        assertEquals("show", net.opcontrol.parental.core.TvHomeConfigCodec.parse(net.opcontrol.parental.core.TvHomeConfigCodec.toJson(config)).theme)
+    }
+
+    @Test
+    fun apps_on_the_tv_home_work_even_when_their_website_is_blocked_but_browsers_stay_filtered() {
+        val rules = net.opcontrol.parental.core.TvFilterRules
+        assertEquals(
+            setOf("org.smarttube.stable", "com.plexapp.android"),
+            rules.outsideFilter(listOf("org.smarttube.stable", "com.Browser", "com.plexapp.android", " "), setOf("com.browser"))
+        )
+    }
+
+    @Test
+    fun leaving_a_family_ends_the_history_with_its_server_but_keeps_the_look() {
+        val leave = source("storage/AppRepository.kt").substringAfter("fun unenroll()").substringBefore("fun recordForceStopResult")
+        assertTrue(leave.contains("forgetServer()"))
+        assertTrue(leave.contains("TvAppsReporter.reset"))
+        val forget = source("tv/TvStore.kt").substringAfter("fun forgetServer()").substringBefore("fun clearPending()")
+        assertTrue(forget.contains(".remove(KEY_REVISION)"))
+        assertTrue(forget.contains(".remove(KEY_BASE_REVISION)"))
+        assertTrue(forget.contains(".putBoolean(KEY_PENDING, own.initialized)"))
+    }
+
+    @Test
+    fun moving_an_app_is_one_place_per_press_and_saved_once() {
+        fun app(name: String) = net.opcontrol.parental.core.TvAppConfig(packageName = name)
+        val config = net.opcontrol.parental.core.TvHomeConfig(apps = listOf(app("a"), app("b"), app("c"), app("new")))
+        assertEquals(listOf("c", "a", "b", "new"), config.ordered(listOf("c", "a", "b")).apps.map { it.packageName })
+        val settings = source("tv/TvSettingsActivity.kt")
+        assertTrue(settings.contains("event.repeatCount == 0"))
+        val shift = settings.substringAfter("private fun shiftMovingPackage").substringBefore("private fun finishMoving")
+        assertFalse(shift.contains("showSection"))
+        assertFalse(shift.contains("TvConfigStore"))
+    }
+
+    @Test
+    fun family_dns_stays_after_private_dns_is_turned_off() {
+        val dns = net.opcontrol.parental.core.FamilyDns
+        assertTrue(dns.isFamilyProvider("Family.AdGuard-DNS.com."))
+        assertFalse(dns.isFamilyProvider("dns.google"))
+        assertFalse(dns.isFamilyProvider(null))
+        assertEquals(listOf("94.140.14.15", "94.140.15.16", "192.168.1.1"), dns.upstreams("family.adguard-dns.com", listOf("192.168.1.1")) { it })
+        assertEquals(listOf("192.168.1.1"), dns.upstreams("", listOf("192.168.1.1")) { it })
+        assertEquals(listOf("192.168.1.1"), dns.upstreams("dns.google", listOf("192.168.1.1")) { it })
+    }
+}

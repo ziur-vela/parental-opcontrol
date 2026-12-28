@@ -482,6 +482,17 @@ public sealed record UnaccountedBatchRequest(
 
 public sealed record UninstallReportRequest(string? Detail = null);
 
+public sealed record DeviceDailyLimitRequest(
+    bool UsesOwnDailyLimit,
+    bool Enabled,
+    int Monday,
+    int Tuesday,
+    int Wednesday,
+    int Thursday,
+    int Friday,
+    int Saturday,
+    int Sunday);
+
 public sealed record DeviceOverrideRequest(
     string Option,
     int? Minutes,
@@ -516,6 +527,7 @@ public static class DeviceHubMethods
     public const string ReportPowerResult = "ReportPowerResult";
     public const string LocationCommand = "LocationCommand";
     public const string ReportLocationCommandResult = "ReportLocationCommandResult";
+    public const string TvConfigChanged = "TvConfigChanged";
 }
 
 public static class LocationCommandKinds

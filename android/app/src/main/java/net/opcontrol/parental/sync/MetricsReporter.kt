@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import net.opcontrol.parental.core.MetricsPolicy
+import net.opcontrol.parental.core.TvMode
 import net.opcontrol.parental.core.TemperaturePolicy
 import net.opcontrol.parental.storage.DeviceMetricsDto
 import java.time.Instant
@@ -55,7 +56,7 @@ object MetricsReporter {
             gpuPercent = TemperatureReader.gpuPercent(),
             adBlocksToday = adBlocksSnapshot.second,
             adBlocksDate = adBlocksSnapshot.first,
-            formFactor = MetricsPolicy.formFactor(app.resources.configuration.smallestScreenWidthDp)
+            formFactor = MetricsPolicy.formFactor(app.resources.configuration.smallestScreenWidthDp, TvMode.isTv(app))
         )
     }
 

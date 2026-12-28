@@ -174,6 +174,7 @@ public static class AlertText
         "uninstall-attempted" => AppText.Get("Activity.Tamper.Uninstall", language),
         "usage-sanity" => AppText.Get("Activity.Tamper.UsageSanity", language),
         "location-permission-changed" => AppText.Get("Activity.Tamper.LocationPermission", language),
+        "tv-home-crash-guard" => AppText.Get("Alert.Tamper.TvHomeCrashGuard", language),
         _ => kind
     };
 

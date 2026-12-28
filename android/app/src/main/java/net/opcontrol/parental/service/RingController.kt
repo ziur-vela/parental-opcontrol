@@ -49,6 +49,7 @@ object RingController {
 
     fun start(context: Context) {
         val app = context.applicationContext
+        if (net.opcontrol.parental.core.TvMode.isTv(app)) return
         handler.post { startOnMain(app) }
     }
 

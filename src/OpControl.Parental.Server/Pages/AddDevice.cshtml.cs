@@ -22,15 +22,19 @@ public class AddDeviceModel : PageModel
     private readonly InstallService _installs;
     private readonly ILogger<AddDeviceModel> _logger;
     private readonly IStringLocalizer<AppStrings> _l;
+    private readonly ReleaseCatalog? _releases;
 
-    public AddDeviceModel(ParentalDbContext db, FamilyScope family, InstallService installs, ILogger<AddDeviceModel> logger, IStringLocalizer<AppStrings> localizer)
+    public AddDeviceModel(ParentalDbContext db, FamilyScope family, InstallService installs, ILogger<AddDeviceModel> logger, IStringLocalizer<AppStrings> localizer, ReleaseCatalog? releases = null)
     {
         _db = db;
         _family = family;
         _installs = installs;
         _logger = logger;
         _l = localizer;
+        _releases = releases;
     }
+
+    public string ApkVersion => _releases?.CurrentApkInfo()?.Version ?? "0.18.5";
 
     [BindProperty]
     public Guid ChildId { get; set; }

@@ -153,6 +153,31 @@ data class DeviceStateDto(
 
 data class LunaThemeRequest(val theme: String)
 
+data class TvConfigEnvelopeDto(
+    val deviceId: String? = null,
+    val revision: Int? = null,
+    val configJson: String? = null,
+    val updatedBy: String? = null,
+    val updatedUtc: String? = null
+)
+
+data class TvConfigSaveRequest(
+    val baseRevision: Int,
+    val configJson: String
+)
+
+data class TvAppReportItem(
+    val packageName: String,
+    val label: String,
+    val version: String? = null,
+    val bannerWebpBase64: String? = null
+)
+
+data class TvAppsReportRequest(
+    val apps: List<TvAppReportItem>,
+    val collectedUtc: String? = null
+)
+
 data class EnrollRequest(
     val code: String,
     val deviceName: String,

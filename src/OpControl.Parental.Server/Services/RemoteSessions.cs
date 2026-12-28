@@ -35,6 +35,8 @@ public sealed class RemoteSessionService
     {
         var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId && !d.IsRevoked, ct)
             ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFoundFamily"));
+        if (kind == RemoteSessionKind.Camera && DeviceFormView.Of(device) == DeviceFormFactor.Tv)
+            throw new InvalidOperationException(AppText.Get("Error.CameraNotOnTv"));
         if (kind == RemoteSessionKind.Camera && !await _consent.HasAcceptedAsync(parentId, ct))
             throw new InvalidOperationException(AppText.Get("Error.CameraConsent"));
         var now = DateTime.UtcNow;

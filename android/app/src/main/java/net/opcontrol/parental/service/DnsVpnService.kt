@@ -13,7 +13,12 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import android.telecom.TelecomManager
 import android.util.Log
 import net.opcontrol.parental.MainActivity
@@ -24,6 +29,8 @@ import net.opcontrol.parental.core.DnsPacket
 import net.opcontrol.parental.core.DomainUtil
 import net.opcontrol.parental.core.LockOverlayPolicy
 import net.opcontrol.parental.core.TunPacketCodec
+import net.opcontrol.parental.core.TunReadLoop
+import net.opcontrol.parental.core.TunReadSource
 import net.opcontrol.parental.core.WebsiteFilterRules
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.TamperEventDto
@@ -51,6 +58,7 @@ class DnsVpnService : VpnService() {
     private var upstreamThread: Thread? = null
     private var forwarder: DnsForwarder? = null
     private val outputLock = Any()
+    private val restartHandler = Handler(Looper.getMainLooper())
     private val lastNotified = ConcurrentHashMap<String, Long>()
     private val lastAdCounted = ConcurrentHashMap<String, Long>()
     @Volatile private var lastAnyNotification = 0L
@@ -113,6 +121,14 @@ class DnsVpnService : VpnService() {
                 Log.w(TAG, "Could not exclude our package from the VPN", ex)
             }
             excludeDialerPackages(builder)
+            tvExcluded = tvAppsOutsideFilter()
+            for (pkg in tvExcluded) {
+                try {
+                    builder.addDisallowedApplication(pkg)
+                } catch (_: Exception) {
+                    // Not installed on this TV.
+                }
+            }
             val descriptor = builder.establish() ?: run {
                 Log.w(TAG, "VpnService.Builder.establish returned null")
                 return false
@@ -147,6 +163,22 @@ class DnsVpnService : VpnService() {
         }
     }
 
+    @Volatile private var tvExcluded: Set<String> = emptySet()
+
+    private fun tvAppsOutsideFilter(): Set<String> {
+        if (!net.opcontrol.parental.core.TvMode.isTv(applicationContext)) return emptySet()
+        return try {
+            val home = net.opcontrol.parental.tv.TvConfigStore(applicationContext).load().apps.map { it.packageName }
+            val probe = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
+            @Suppress("DEPRECATION")
+            val browsers = packageManager.queryIntentActivities(probe, android.content.pm.PackageManager.MATCH_ALL)
+                .mapNotNull { it.activityInfo?.packageName }.toSet()
+            net.opcontrol.parental.core.TvFilterRules.outsideFilter(home, browsers)
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
     private fun excludeDialerPackages(builder: Builder) {
         val packages = LockOverlayPolicy.KNOWN_PHONE_PACKAGES.toMutableSet()
         try {
@@ -168,22 +200,44 @@ class DnsVpnService : VpnService() {
     }
 
     private fun readLoop() {
-        val buffer = ByteArray(MAX_PACKET_SIZE)
-        while (isRunning && !stopping) {
-            val count = try {
-                input?.read(buffer) ?: -1
-            } catch (ex: Exception) {
-                if (!stopping) Log.d(TAG, "VPN read ended: ${ex.message}")
-                break
+        val source = object : TunReadSource {
+            override fun awaitReadable(timeoutMs: Int): Boolean {
+                val stream = input ?: throw IllegalStateException("VPN input closed")
+                val pollFd = StructPollfd().also {
+                    it.fd = stream.fd
+                    it.events = OsConstants.POLLIN.toShort()
+                }
+                val ready = Os.poll(arrayOf(pollFd), timeoutMs)
+                if (ready <= 0) return false
+                val revents = pollFd.revents.toInt()
+                return (revents and (
+                    OsConstants.POLLIN or OsConstants.POLLERR or OsConstants.POLLHUP or OsConstants.POLLNVAL
+                    )) != 0
             }
-            if (count <= 0) continue
-            val packet = buffer.copyOf(count)
-            try {
-                executor?.execute { handlePacket(packet) }
-            } catch (_: Exception) {
-                break
+
+            override fun read(buffer: ByteArray): Int {
+                return input?.read(buffer) ?: -1
             }
         }
+        TunReadLoop(
+            source = source,
+            isActive = { isRunning && !stopping },
+            onPacket = { packet ->
+                try {
+                    executor?.execute { handlePacket(packet) }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            },
+            onEnded = { reason ->
+                if (!stopping && isRunning) {
+                    Log.w(TAG, "VPN read ended: $reason; restarting the filter")
+                    restartHandler.postDelayed({ restartTunnel() }, RESTART_DELAY_MS)
+                }
+            },
+            pollTimeoutMs = TunReadLoop.POLL_TIMEOUT_MS
+        ).run()
     }
 
     private fun handlePacket(packet: ByteArray) {
@@ -288,8 +342,13 @@ class DnsVpnService : VpnService() {
                     result.add(address)
                 }
             }
-            if (result.isNotEmpty()) {
-                upstreams = result.toList()
+            val provider = DevicePermissions.privateDnsStatus(applicationContext).serverName
+            if (net.opcontrol.parental.core.FamilyDns.isFamilyProvider(provider)) AppRepository.setFamilyDnsProvider(provider.orEmpty())
+            val chosen = net.opcontrol.parental.core.FamilyDns.upstreams(
+                AppRepository.familyDnsProvider(), result.toList()
+            ) { InetAddress.getByName(it) }
+            if (chosen.isNotEmpty()) {
+                upstreams = chosen
             }
         } catch (ex: Exception) {
             Log.d(TAG, "Could not read upstream DNS servers: ${ex.message}")
@@ -333,6 +392,34 @@ class DnsVpnService : VpnService() {
         }
     }
 
+    /** The tunnel ended by itself: build a new one, or turn the filter off so DNS keeps working. */
+    private fun restartTunnel() {
+        if (stopping || !isRunning) return
+        closeTunnel()
+        if (!startVpn()) stopVpn(reportRevoked = false)
+    }
+
+    private fun closeTunnel() {
+        isRunning = false
+        AppRepository.setVpnActive(false)
+        for (closeable in listOf(input, output, tun)) {
+            try {
+                closeable?.close()
+            } catch (_: Exception) {
+            }
+        }
+        input = null
+        output = null
+        tun = null
+        readerThread?.interrupt()
+        upstreamThread?.interrupt()
+        readerThread = null
+        upstreamThread = null
+        executor?.shutdownNow()
+        executor = null
+        forwarder = null
+    }
+
     private fun stopVpn(reportRevoked: Boolean) {
         if (stopping && !isRunning && tun == null) return
         val wasRunning = isRunning
@@ -348,30 +435,8 @@ class DnsVpnService : VpnService() {
             } catch (_: Exception) {
             }
         }
-        isRunning = false
-        AppRepository.setVpnActive(false)
-        try {
-            input?.close()
-        } catch (_: Exception) {
-        }
-        try {
-            output?.close()
-        } catch (_: Exception) {
-        }
-        try {
-            tun?.close()
-        } catch (_: Exception) {
-        }
-        input = null
-        output = null
-        tun = null
-        readerThread?.interrupt()
-        upstreamThread?.interrupt()
-        readerThread = null
-        upstreamThread = null
-        executor?.shutdownNow()
-        executor = null
-        forwarder = null
+        restartHandler.removeCallbacksAndMessages(null)
+        closeTunnel()
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
@@ -440,6 +505,7 @@ class DnsVpnService : VpnService() {
         private const val VIRTUAL_DNS_IPV4 = "10.111.222.2"
         private const val VIRTUAL_IPV6 = "fd00:2:0:1::1"
         private const val VIRTUAL_DNS_IPV6 = "fd00:2:0:1::2"
+        private const val RESTART_DELAY_MS = 1_000L
         private const val TUN_MTU = 8192
         private const val MAX_PACKET_SIZE = 8192
         private const val WORKER_THREADS = 4
@@ -481,6 +547,14 @@ class DnsVpnService : VpnService() {
 
         fun refreshNotification() {
             instance?.refreshNotification()
+        }
+
+        /** The apps on the TV's Home changed: rebuild the filter only when that changes who is behind it. */
+        fun onTvAppsChanged() {
+            val service = instance ?: return
+            service.restartHandler.post {
+                if (isRunning && service.tvAppsOutsideFilter() != service.tvExcluded) service.restartTunnel()
+            }
         }
     }
 }

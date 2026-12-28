@@ -8,7 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import net.opcontrol.parental.core.TvMode
 import net.opcontrol.parental.storage.AppRepository
+import net.opcontrol.parental.tv.TvCrashAlerts
+import net.opcontrol.parental.tv.TvMainScreen
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -16,9 +19,21 @@ class BootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = context.applicationContext
         AppRepository.init(app)
+        val tv = TvMode.isTv(app)
         try {
-            LunaAssistantComponentSync.apply(app, AppRepository.deviceState.value)
+            if (tv) LunaAssistantComponentSync.applyDecision(app, false, false)
+            else LunaAssistantComponentSync.apply(app, AppRepository.deviceState.value)
         } catch (_: Exception) {
+        }
+        if (tv) {
+            try {
+                TvMainScreen.refreshForTv(app)
+            } catch (_: Exception) {
+            }
+            try {
+                TvCrashAlerts.sendIfPending(app)
+            } catch (_: Exception) {
+            }
         }
         if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             try {
@@ -33,7 +48,7 @@ class BootReceiver : BroadcastReceiver() {
             // a visible activity. Background location still works with the
             // special-use connection service plus ACCESS_BACKGROUND_LOCATION.
             try {
-                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU &&
+                if (!tv && Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU &&
                     DevicePermissions.locationReport(context).foreground
                 ) {
                     LocationForegroundService.start(context)

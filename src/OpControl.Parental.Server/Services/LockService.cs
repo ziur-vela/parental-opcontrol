@@ -106,7 +106,9 @@ public sealed class LockService
             ? await DashboardTime.FamilyZoneAsync(_db, familyId, ct)
             : await DeviceTimeZonePolicy.EffectiveZoneAsync(_db, familyId, device.TimeZoneId, ct);
         var now = DateTime.UtcNow;
-        var dailyLimit = await _usage.BuildDailyLimitAsync(familyId, childId, tz, now, ct);
+        var dailyLimit = device is null
+            ? await _usage.BuildDailyLimitAsync(familyId, childId, tz, now, ct)
+            : await _usage.BuildDailyLimitForDeviceAsync(device, tz, now, ct);
         var appUsage = await _usage.AppUsageTodayAsync(familyId, childId, tz, now, ct);
         var limitSettings = await _usage.EnsureLimitAsync(familyId, childId, ct);
         var language = string.IsNullOrWhiteSpace(deviceLanguage)
@@ -167,7 +169,7 @@ public sealed class LockService
     private async Task<DateTime> DeviceNextLockCycleUtcAsync(Device device, IReadOnlyList<ScheduleDto> schedules, DateTime nowUtc, CancellationToken ct)
     {
         var zone = await DeviceZoneAsync(device, ct);
-        var daily = await _usage.BuildDailyLimitAsync(device.FamilyId, device.ChildId, zone, nowUtc, ct);
+        var daily = await _usage.BuildDailyLimitForDeviceAsync(device, zone, nowUtc, ct);
         return LockRules.NextLockCycleUtc(schedules, zone, nowUtc, daily) ?? nowUtc;
     }
 
@@ -298,8 +300,29 @@ public sealed class LockService
                 : now;
         var schedules = await LoadScheduleDtosAsync(device.FamilyId, device.ChildId, ct);
         var zone = await DeviceZoneAsync(device, ct);
-        var daily = await _usage.BuildDailyLimitAsync(device.FamilyId, device.ChildId, zone, now, ct);
+        var daily = await _usage.BuildDailyLimitForDeviceAsync(device, zone, now, ct);
         DateTime? unlockUntil = null;
+        if (request.Option == "lock-now")
+        {
+            ClearDevicePinOverrides(device);
+            ApplyDeviceLock(device, DeviceLockKinds.Device, null, null, applied);
+            _db.OverrideEvents.Add(new OverrideEvent
+            {
+                FamilyId = device.FamilyId,
+                ChildId = device.ChildId,
+                DeviceId = device.Id,
+                Option = "pin-lock-now",
+                Detail = device.Name,
+                CreatedUtc = now
+            });
+            await _db.SaveChangesAsync(ct);
+            var lockNowDto = BuildDto(state, schedules, zone, now, daily);
+            _events.PublishLockState(lockNowDto);
+            await PublishDeviceStateAsync(device.FamilyId, device.ChildId, ct);
+            _events.PublishDeviceLockChanged(device.ChildId);
+            _logger.LogInformation("Device lock now sent from device {DeviceId} for child {ChildId}", device.Id, device.ChildId);
+            return lockNowDto;
+        }
         var option = request.Option switch
         {
             "unlock-until-next" => "pin-unlock-until-next",
@@ -415,7 +438,7 @@ public sealed class LockService
         var now = DateTime.UtcNow;
         var schedules = await LoadScheduleDtosAsync(device.FamilyId, device.ChildId, ct);
         var zone = await DeviceZoneAsync(device, ct);
-        var daily = await _usage.BuildDailyLimitAsync(device.FamilyId, device.ChildId, zone, now, ct);
+        var daily = await _usage.BuildDailyLimitForDeviceAsync(device, zone, now, ct);
         var lockActive = IsDeviceLockActive(device, now);
 
         if (lockActive)

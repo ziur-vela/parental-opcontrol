@@ -25,6 +25,7 @@ import net.opcontrol.parental.core.LunaEntrySource
 import net.opcontrol.parental.core.LunaThemes
 import net.opcontrol.parental.core.MessageRules
 import net.opcontrol.parental.core.PillLaunch
+import net.opcontrol.parental.core.TvMode
 import net.opcontrol.parental.core.WidgetContent
 import net.opcontrol.parental.core.WidgetProgressColor
 import net.opcontrol.parental.core.WidgetRowKind
@@ -68,6 +69,7 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
         fun updateAll(context: Context) {
             try {
                 val appContext = context.applicationContext
+                if (TvMode.isTv(appContext)) return
                 val manager = AppWidgetManager.getInstance(appContext) ?: return
                 val ids = manager.getAppWidgetIds(ComponentName(appContext, MyOpControlWidgetProvider::class.java))
                 if (ids.isNotEmpty()) updateWidgets(appContext, manager, ids)
@@ -78,6 +80,7 @@ class MyOpControlWidgetProvider : AppWidgetProvider() {
         fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
             try {
                 val appContext = context.applicationContext
+                if (TvMode.isTv(appContext)) return
                 AppRepository.init(appContext)
                 val now = Instant.now()
                 val state = AppRepository.adjustedDeviceState(now) ?: AppRepository.deviceState.value

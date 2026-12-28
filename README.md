@@ -100,22 +100,26 @@ The video was recorded with an earlier version: it shows the previous dashboard 
 
 ## Supported devices
 
-| | Windows (beta) | Android (experimental beta) |
-|---|---|---|
-| Version | Windows PC, 64-bit | Android 8.0 or newer |
-| Screen time, schedules and locks | Yes | Yes |
-| Block and limit apps | Yes | Yes |
-| Website filter | Yes | Yes |
-| Block ads and trackers | Not yet | Yes |
-| Live view (parent-initiated) | Yes | Yes |
-| Location and saved places | No | Yes |
-| Luna | Yes, with games | Yes |
-| Updates from your own server | Yes | Yes |
+| | Windows (beta) | Android (experimental beta) | Android TV (experimental, for experts) |
+|---|---|---|---|
+| Version | Windows PC, 64-bit | Android 8.0 or newer | Google TV or Android TV; not for the regular user |
+| Screen time, schedules and locks | Yes | Yes | Yes |
+| Block and limit apps | Yes | Yes | Yes |
+| Website filter | Yes | Yes | Yes |
+| Block ads and trackers | Not yet | Yes | Yes |
+| Live view (parent-initiated) | Yes | Yes | Yes |
+| Location and saved places | No | Yes | No |
+| Luna | Yes, with games | Yes | No |
+| Updates from your own server | Yes | Yes | Yes |
 
 > [!WARNING]
 > **The Android app is experimental.** It has only been tested on two phones, and other brands and Android versions may behave differently. Try the locks yourself before relying on them, and do not make it your only protection.
 
 The Android app is installed from your own server, not from Google Play. No factory reset is needed. An installation without a reset is harder to remove but not impossible, so the app also alerts parents when someone tries.
+
+### Android TV: experimental beta, for experts only
+
+The Android TV app is an experimental beta for expert users. It needs a computer with adb to install and set up. A factory reset with the button on the box cannot be prevented. The TV has its own daily limit and its home screen can be edited from the dashboard. TV has no location, camera, messages or Luna.
 
 ## Install on your own server
 

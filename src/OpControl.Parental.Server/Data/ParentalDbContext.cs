@@ -42,6 +42,10 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
     public DbSet<UsageInterval> UsageIntervals => Set<UsageInterval>();
     public DbSet<WebsiteUsage> WebsiteUsages => Set<WebsiteUsage>();
     public DbSet<ScreenTimeLimit> ScreenTimeLimits => Set<ScreenTimeLimit>();
+    public DbSet<DeviceDailyLimit> DeviceDailyLimits => Set<DeviceDailyLimit>();
+    public DbSet<DeviceTvConfig> DeviceTvConfigs => Set<DeviceTvConfig>();
+    public DbSet<TvPicture> TvPictures => Set<TvPicture>();
+    public DbSet<TvInstalledApp> TvInstalledApps => Set<TvInstalledApp>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<FamilySettings> FamilySettings => Set<FamilySettings>();
     public DbSet<ClientTamperEvent> ClientTamperEvents => Set<ClientTamperEvent>();
@@ -120,6 +124,7 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.Property(x => x.NotifyOnline).HasDefaultValue(false);
             e.Property(x => x.ForceStopBlockedApps).HasDefaultValue(true);
             e.Property(x => x.TimerPillOnPhones).HasMaxLength(16).HasDefaultValue(TimerPillPolicies.On);
+            e.Property(x => x.UsesOwnDailyLimit).HasDefaultValue(false);
             e.Property(x => x.ClientLanguage).HasMaxLength(16);
             e.Property(x => x.CredentialHash).HasMaxLength(64);
             e.Property(x => x.ClientVersion).HasMaxLength(40);
@@ -388,6 +393,44 @@ public class ParentalDbContext : IdentityDbContext<ParentUser, IdentityRole<Guid
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.ChildId).IsUnique();
             e.HasIndex(x => x.FamilyId);
+        });
+
+        builder.Entity<DeviceDailyLimit>(e =>
+        {
+            e.HasKey(x => x.DeviceId);
+            e.HasIndex(x => x.FamilyId);
+            e.HasIndex(x => new { x.FamilyId, x.ChildId });
+            e.HasOne<Device>().WithOne().HasForeignKey<DeviceDailyLimit>(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<DeviceTvConfig>(e =>
+        {
+            e.HasKey(x => x.DeviceId);
+            e.Property(x => x.ConfigJson).IsRequired();
+            e.Property(x => x.UpdatedBy).HasMaxLength(120);
+            e.HasIndex(x => x.FamilyId);
+        });
+
+        builder.Entity<TvPicture>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.Hash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => new { x.DeviceId, x.Hash }).IsUnique();
+            e.HasIndex(x => x.FamilyId);
+            e.HasOne<Device>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<TvInstalledApp>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PackageName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Label).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Version).HasMaxLength(80);
+            e.Property(x => x.BannerHash).HasMaxLength(64);
+            e.HasIndex(x => new { x.DeviceId, x.PackageName }).IsUnique();
+            e.HasIndex(x => x.FamilyId);
+            e.HasOne<Device>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Alert>(e =>

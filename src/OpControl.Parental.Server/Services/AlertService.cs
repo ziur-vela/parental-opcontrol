@@ -41,6 +41,7 @@ public sealed class AlertService
             var since = now - window;
             var exists = await _db.Alerts.AsNoTracking()
                 .AnyAsync(a => a.FamilyId == familyId && a.ChildId == childId && a.Type == type
+                    && a.DeviceId == deviceId
                     && ((a.ArgsJson != null && a.ArgsJson == argsJson) || (a.ArgsJson == null && a.Detail == detail))
                     && a.CreatedUtc >= since, ct);
             if (exists) return null;

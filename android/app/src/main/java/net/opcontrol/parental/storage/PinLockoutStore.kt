@@ -4,9 +4,7 @@
 package net.opcontrol.parental.storage
 
 import android.content.Context
-import java.time.Duration
 import java.time.Instant
-import kotlin.math.ceil
 
 data class LockoutCheck(
     val lockedOut: Boolean,
@@ -21,31 +19,13 @@ class PinLockoutStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     @Synchronized
-    fun check(nowUtc: Instant = Instant.now()): LockoutCheck {
-        val until = readLockoutUntil()
-        if (until != null && until.isAfter(nowUtc)) {
-            val remaining = ceil(Duration.between(nowUtc, until).toMillis() / 1000.0).toInt().coerceAtLeast(1)
-            return LockoutCheck(lockedOut = true, remainingSeconds = remaining, attemptsRemaining = 0)
-        }
-        return LockoutCheck(
-            lockedOut = false,
-            remainingSeconds = 0,
-            attemptsRemaining = (MAX_ATTEMPTS - readFailedAttempts()).coerceAtLeast(0)
-        )
-    }
+    fun check(nowUtc: Instant = Instant.now()): LockoutCheck =
+        PinLockoutRules.check(readState(), nowUtc)
 
     @Synchronized
     fun registerFailure(nowUtc: Instant = Instant.now()): LockoutCheck {
-        var failed = readFailedAttempts() + 1
-        if (failed >= MAX_ATTEMPTS) {
-            failed = 0
-            prefs.edit()
-                .putInt(KEY_FAILED, failed)
-                .putString(KEY_LOCKOUT_UNTIL, nowUtc.plus(LOCKOUT_DURATION).toString())
-                .apply()
-        } else {
-            prefs.edit().putInt(KEY_FAILED, failed).apply()
-        }
+        val next = PinLockoutRules.registerFailure(readState(), nowUtc)
+        write(next)
         return check(nowUtc)
     }
 
@@ -54,7 +34,18 @@ class PinLockoutStore(context: Context) {
         prefs.edit().putInt(KEY_FAILED, 0).remove(KEY_LOCKOUT_UNTIL).apply()
     }
 
-    private fun readFailedAttempts(): Int = prefs.getInt(KEY_FAILED, 0)
+    private fun readState(): PinLockoutState = PinLockoutState(
+        failedAttempts = prefs.getInt(KEY_FAILED, 0),
+        lockoutUntil = readLockoutUntil()
+    )
+
+    private fun write(state: PinLockoutState) {
+        val editor = prefs.edit().putInt(KEY_FAILED, state.failedAttempts)
+        val until = state.lockoutUntil
+        if (until != null) editor.putString(KEY_LOCKOUT_UNTIL, until.toString())
+        else editor.remove(KEY_LOCKOUT_UNTIL)
+        editor.apply()
+    }
 
     private fun readLockoutUntil(): Instant? =
         prefs.getString(KEY_LOCKOUT_UNTIL, null)?.let {
@@ -69,7 +60,5 @@ class PinLockoutStore(context: Context) {
         private const val PREFS_NAME = "opcontrol_pin_lockout"
         private const val KEY_FAILED = "failed_attempts"
         private const val KEY_LOCKOUT_UNTIL = "lockout_until_utc"
-        private const val MAX_ATTEMPTS = 5
-        private val LOCKOUT_DURATION: Duration = Duration.ofSeconds(60)
     }
 }

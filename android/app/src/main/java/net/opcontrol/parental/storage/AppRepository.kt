@@ -153,18 +153,22 @@ object AppRepository {
             _enrollment.value = store?.loadEnrollment()
             val cached = cache?.load()
             _deviceState.value = cached
+            val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
             if (cached != null) {
                 lockRuntime.initialize(cached)
+                lockRuntime.restoreLocalLockNow(prefs.getString(KEY_LOCAL_LOCK_NOW, null))
+                _deviceState.value = lockRuntime.deviceState() ?: cached
                 _lockResult.value = lockRuntime.compute(Instant.now())
                 CategoryCache.requestUpdate(cached.categories.orEmpty())
             }
-            val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
             _setupCompleted.value = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
             initialized = true
         }
     }
 
     fun isEnrolled(): Boolean = _enrollment.value != null
+
+    fun appContext(): Context = appContext
 
     fun currentCredential(): String? = _enrollment.value?.credential
 
@@ -181,7 +185,7 @@ object AppRepository {
         if (!isEnrolled()) return
         val before = lockRuntime.deviceState()
         lockRuntime.applyServerState(state)
-        var effective = state
+        var effective = lockRuntime.deviceState() ?: state
         val pending = pendingOverrideRequests()
         if (pending.isNotEmpty()) {
             val last = pending.last()
@@ -193,6 +197,7 @@ object AppRepository {
                 if (replayed != null) effective = replayed
             }
         }
+        persistLocalLockNow()
         _deviceState.value = effective
         cache?.save(effective)
         CategoryCache.requestUpdate(effective.categories.orEmpty())
@@ -276,9 +281,20 @@ object AppRepository {
         return true
     }
 
+    fun applyLocalLockNow(nowUtc: Instant = Instant.now()): LockEngineResult? =
+        applyLockOverride("lock-now", null, nowUtc)
+
+    private fun persistLocalLockNow() {
+        val prefs = appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+        val signature = lockRuntime.localLockNowSignature()
+        if (signature == null) prefs.edit().remove(KEY_LOCAL_LOCK_NOW).apply()
+        else prefs.edit().putString(KEY_LOCAL_LOCK_NOW, signature).apply()
+    }
+
     fun applyLockOverride(option: String, minutes: Int?, nowUtc: Instant = Instant.now()): LockEngineResult? {
         if (!isEnrolled()) return null
         val updated = lockRuntime.applyLocalOverride(option, minutes, nowUtc) ?: return null
+        persistLocalLockNow()
         _deviceState.value = updated
         cache?.save(updated)
         queues?.override?.append(DeviceOverrideRequest(option, minutes, nowUtc.toString()))
@@ -402,6 +418,18 @@ object AppRepository {
     fun setVpnArmed(armed: Boolean) {
         appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_VPN_ARMED, armed)
+            .apply()
+    }
+
+    /** The family DNS service this device used in Private DNS; the website filter keeps using it. */
+    fun familyDnsProvider(): String =
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_FAMILY_DNS, "") ?: ""
+
+    fun setFamilyDnsProvider(hostname: String) {
+        if (hostname == familyDnsProvider()) return
+        appContext.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_FAMILY_DNS, hostname)
             .apply()
     }
 
@@ -556,6 +584,7 @@ object AppRepository {
             .remove(KEY_ACCESSIBILITY_ARMED)
             .remove(KEY_VPN_ARMED)
             .remove(KEY_PRIVATE_DNS_HOST)
+            .remove(KEY_FAMILY_DNS)
             .remove(KEY_INVENTORY_HASH)
             .remove(KEY_FORCE_STOP_OK)
             .remove(KEY_FORCE_STOP_FAILED)
@@ -563,6 +592,7 @@ object AppRepository {
             .remove(KEY_FORCE_STOP_LAST_SUCCESS)
             .remove(KEY_FORCE_STOP_LAST_UTC)
             .remove(KEY_FORCE_STOP_LOG)
+            .remove(KEY_LOCAL_LOCK_NOW)
             .apply()
         TimerPrefs(appContext).clear()
         UpdateStore.pending(appContext)?.let { pending ->
@@ -570,6 +600,10 @@ object AppRepository {
             }
         }
         UpdateStore.clear(appContext)
+        if (net.opcontrol.parental.core.TvMode.isTv(appContext)) {
+            net.opcontrol.parental.tv.TvConfigStore(appContext).forgetServer()
+            net.opcontrol.parental.sync.TvAppsReporter.reset(appContext)
+        }
         ChildSummaryStore(appContext).clear()
         appContext.getSharedPreferences("opcontrol_pin_lockout", Context.MODE_PRIVATE).edit().clear().apply()
     }
@@ -631,7 +665,9 @@ object AppRepository {
     private const val KEY_SETUP_COMPLETED = "setup_completed"
     private const val KEY_ACCESSIBILITY_ARMED = "accessibility_armed"
     private const val KEY_VPN_ARMED = "vpn_armed"
+    private const val KEY_FAMILY_DNS = "family_dns_provider"
     private const val KEY_PRIVATE_DNS_HOST = "last_private_dns_hostname"
+    private const val KEY_LOCAL_LOCK_NOW = "tv_local_lock_now"
     private const val KEY_INVENTORY_HASH = "app_inventory_hash"
     private const val KEY_FORCE_STOP_OK = "force_stop_ok_count"
     private const val KEY_FORCE_STOP_FAILED = "force_stop_failed_count"

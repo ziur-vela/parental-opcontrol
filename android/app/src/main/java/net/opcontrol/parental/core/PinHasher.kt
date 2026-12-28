@@ -7,12 +7,21 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Base64
 import javax.crypto.Mac
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 object PinHasher {
     private const val SCHEME = "pbkdf2-sha256"
     private const val MIN_ITERATIONS = 1
     private const val MAX_ITERATIONS = 2_000_000
+    private val nativeFactory: SecretKeyFactory? by lazy {
+        try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun verify(stored: String?, pin: String): Boolean {
         if (stored.isNullOrBlank()) return false
@@ -25,11 +34,32 @@ object PinHasher {
             val salt = Base64.getDecoder().decode(parts[2])
             val expected = Base64.getDecoder().decode(parts[3])
             if (salt.isEmpty() || expected.isEmpty()) return false
-            val actual = pbkdf2Sha256(pin.toByteArray(StandardCharsets.UTF_8), salt, iterations, expected.size)
+            val actual = pbkdf2(pin, salt, iterations, expected.size)
             MessageDigest.isEqual(actual, expected)
         } catch (_: Exception) {
             false
         }
+    }
+
+    internal fun pbkdf2(pin: String, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray {
+        return pbkdf2Native(pin, salt, iterations, keyLength)
+            ?: pbkdf2Kotlin(pin, salt, iterations, keyLength)
+    }
+
+    internal fun pbkdf2Native(pin: String, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray? {
+        val factory = nativeFactory ?: return null
+        val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, keyLength * 8)
+        return try {
+            factory.generateSecret(spec).encoded
+        } catch (_: Exception) {
+            null
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    internal fun pbkdf2Kotlin(pin: String, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray {
+        return pbkdf2Sha256(pin.toByteArray(StandardCharsets.UTF_8), salt, iterations, keyLength)
     }
 
     private fun pbkdf2Sha256(password: ByteArray, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray {

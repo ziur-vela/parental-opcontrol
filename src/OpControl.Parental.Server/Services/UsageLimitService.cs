@@ -58,7 +58,8 @@ public sealed class UsageLimitService : BackgroundService
             var alerts = scope.ServiceProvider.GetRequiredService<AlertService>();
             var locks = scope.ServiceProvider.GetRequiredService<LockService>();
 
-            var tzId = await db.Devices.AsNoTracking().Where(d => d.ChildId == child.Id && !d.IsRevoked).Select(d => d.TimeZoneId).FirstOrDefaultAsync(ct);
+            var childDevices = await db.Devices.AsNoTracking().Where(d => d.ChildId == child.Id && !d.IsRevoked).ToListAsync(ct);
+            var tzId = childDevices.Select(d => d.TimeZoneId).FirstOrDefault();
             var tz = TimeZoneResolver.Resolve(tzId);
             var daily = await usage.BuildDailyLimitAsync(child.FamilyId, child.Id, tz, now, ct);
             var appUsage = await usage.AppUsageTodayAsync(child.FamilyId, child.Id, tz, now, ct);
@@ -82,6 +83,35 @@ public sealed class UsageLimitService : BackgroundService
                             ChildId = child.Id,
                             Option = "daily-limit-reached",
                             Detail = localDay,
+                            CreatedUtc = now
+                        });
+                        await db.SaveChangesAsync(ct);
+                    }
+                }
+            }
+
+            foreach (var tv in childDevices.Where(DeviceDailyLimitRules.UsesOwn))
+            {
+                var own = await usage.BuildDailyLimitForDeviceAsync(tv, tz, now, ct);
+                if (!own.Enabled || own.TodayMinutes <= 0 || own.UsedTodaySeconds < own.TodayMinutes * 60) continue;
+                var localDay = TimeZoneInfo.ConvertTimeFromUtc(now, tz).ToString("yyyy-MM-dd");
+                var added = await alerts.AddAsync(child.FamilyId, child.Id, tv.Id, "daily-limit",
+                    new AlertContent("Alert.DailyLimit.Title", "Alert.DailyLimit.Detail",
+                        own.TodayMinutes.ToString(), localDay),
+                    TimeSpan.FromHours(12), ct);
+                if (added is not null)
+                {
+                    var exists = await db.OverrideEvents.AnyAsync(e => e.ChildId == child.Id && e.DeviceId == tv.Id
+                        && e.Option == "device-daily-limit-reached" && e.CreatedUtc >= own.DayStartUtc && e.CreatedUtc < own.DayEndUtc, ct);
+                    if (!exists)
+                    {
+                        db.OverrideEvents.Add(new OverrideEvent
+                        {
+                            FamilyId = child.FamilyId,
+                            ChildId = child.Id,
+                            DeviceId = tv.Id,
+                            Option = "device-daily-limit-reached",
+                            Detail = $"{tv.Name}|{localDay}",
                             CreatedUtc = now
                         });
                         await db.SaveChangesAsync(ct);

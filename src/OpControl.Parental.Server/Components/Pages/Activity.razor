@@ -956,16 +956,17 @@ else
 
     private (string BadgeKey, string Tone, bool LocksBonus) OverrideBadge(string option) => option switch
     {
-        "dashboard-lock" or "pin-lock" or "device-lock" or "focus-start" or "schedule-start" =>
+        "dashboard-lock" or "pin-lock" or "pin-lock-now" or "device-lock" or "focus-start" or "schedule-start" =>
             ("Activity.BadgeLocked", "red", true),
         "dashboard-unlock" or "pin-unlock-until-next" or "device-unlock" or "focus-end" or "schedule-end" or "device-lock-expired" =>
             ("Activity.BadgeUnlocked", "green", true),
-        "daily-limit-reached" => ("Activity.BadgeLocked", "red", true),
+        "daily-limit-reached" or "device-daily-limit-reached" => ("Activity.BadgeLocked", "red", true),
         "dashboard-bonus" or "dashboard-bonus-device" or "pin-bonus" or "item-bonus-site" or "item-bonus-app" =>
             ("Activity.BadgeBonus", "accent", true),
         "schedule-added" or "schedule-toggled" or "schedule-removed" or "screen-time-limit-set"
             or "screen-time-limit-disabled" or "category-toggled" or "app-limit-set" or "app-limit-removed"
-            or "app-always-allowed" or "remote-notice-changed" =>
+            or "app-always-allowed" or "remote-notice-changed" or "device-daily-limit-set"
+            or "device-daily-limit-disabled" or "device-daily-limit-shared" =>
             ("Activity.BadgeChanged", "accent", true),
         _ => ("Activity.BadgeChanged", "accent", false)
     };
@@ -1000,7 +1001,11 @@ else
         "app-limit-removed" => L["Activity.Option.AppLimitRemoved"],
         "app-always-allowed" => L["Common.AlwaysAllowed"],
         "remote-notice-changed" => L["Activity.Option.NoticeChanged"],
-        "daily-limit-reached" => L["Home.StatusDailyLimit"],
+        "daily-limit-reached" or "device-daily-limit-reached" => L["Home.StatusDailyLimit"],
+        "device-daily-limit-set" => L["Activity.Option.DeviceDailyLimitSet"],
+        "device-daily-limit-disabled" => L["Activity.Option.DeviceDailyLimitDisabled"],
+        "device-daily-limit-shared" => L["Activity.Option.DeviceDailyLimitShared"],
+        "pin-lock-now" => L["Activity.Option.PinLockNow"],
         "item-bonus-site" => L["Activity.Option.SiteBonus"],
         "item-bonus-app" => L["Activity.Option.AppBonus"],
         "device-lock" => L["Activity.Option.DeviceLock"],
@@ -1095,6 +1100,12 @@ else
         }
         if (e.Option == "daily-limit-reached" && DateTime.TryParse(e.Detail, out var day))
             return L["Activity.DailyLimitDetail", day.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture)];
+        if (e.Option == "device-daily-limit-reached" && e.Detail is not null)
+        {
+            var parts = e.Detail.Split('|');
+            if (parts.Length > 1 && DateTime.TryParse(parts[1], out var tvDay))
+                return $"{parts[0]} · " + L["Activity.DailyLimitDetail", tvDay.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture)];
+        }
         if (e.Option.StartsWith("schedule", StringComparison.Ordinal)) return e.Detail ?? "";
         if (e.Minutes is { } minutes) return L["Common.Minutes", minutes] + (e.Detail is null ? "" : $" · {e.Detail}");
         return e.Detail ?? "";
@@ -1131,6 +1142,7 @@ else
             "uninstall-attempted" => (L["Activity.Tamper.Uninstall"], detail),
             "usage-sanity" => (L["Activity.Tamper.UsageSanity"], detail),
             "location-permission-changed" => (L["Activity.Tamper.LocationPermission"], detail),
+            "tv-home-crash-guard" => (L["Activity.Tamper.TvHomeCrashGuard"], ""),
             _ => (L["Activity.ClientTampering"], detail)
         };
     }

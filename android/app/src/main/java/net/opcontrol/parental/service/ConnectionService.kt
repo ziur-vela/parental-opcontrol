@@ -50,6 +50,7 @@ import net.opcontrol.parental.core.LockTimerPolicy
 import net.opcontrol.parental.core.MetricsPolicy
 import net.opcontrol.parental.core.PowerCommandPolicy
 import net.opcontrol.parental.core.TimeUtils
+import net.opcontrol.parental.core.TvMode
 import net.opcontrol.parental.core.WatchdogAction
 import net.opcontrol.parental.storage.AppRepository
 import net.opcontrol.parental.storage.ChildMessageDto
@@ -75,6 +76,7 @@ import net.opcontrol.parental.sync.LocationTracker
 import net.opcontrol.parental.sync.MetricsReporter
 import net.opcontrol.parental.sync.UsageSampler
 import net.opcontrol.parental.ui.AppLanguage
+import net.opcontrol.parental.tv.TvCrashAlerts
 import net.opcontrol.parental.ui.MessageTexts
 import net.opcontrol.parental.widget.MyOpControlWidgetProvider
 import java.time.Duration
@@ -140,11 +142,19 @@ class ConnectionService : Service() {
         createChannel()
         registerPackageReceiver()
         registerNetworkCallback()
-        speaker = MessageSpeaker(applicationContext)
+        val tv = TvMode.isTv(applicationContext)
+        if (tv) {
+            try {
+                TvCrashAlerts.sendIfPending(applicationContext)
+            } catch (_: Exception) {
+            }
+        }
+        if (!tv) speaker = MessageSpeaker(applicationContext)
         scope.launch {
             AppRepository.deviceState.collect { state ->
                 try {
-                    LunaAssistantComponentSync.apply(applicationContext, state)
+                    if (tv) LunaAssistantComponentSync.applyDecision(applicationContext, false, false)
+                    else LunaAssistantComponentSync.apply(applicationContext, state)
                 } catch (_: Exception) {
                 }
             }
@@ -153,7 +163,7 @@ class ConnectionService : Service() {
             MessageRepository.thread.collect {
                 try {
                     updateNotification()
-                    MyOpControlWidgetProvider.updateAll(applicationContext)
+                    if (!tv) MyOpControlWidgetProvider.updateAll(applicationContext)
                 } catch (_: Exception) {
                 }
             }
@@ -161,7 +171,7 @@ class ConnectionService : Service() {
         scope.launch {
             MessageRepository.incomingEvents.collect { message ->
                 try {
-                    onIncomingParentMessage(message)
+                    if (!tv) onIncomingParentMessage(message)
                 } catch (ex: Exception) {
                     Log.w(TAG, "Incoming message handling failed", ex)
                 }
@@ -218,8 +228,16 @@ class ConnectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppRepository.init(applicationContext)
+        val tv = TvMode.isTv(applicationContext)
+        if (tv) {
+            try {
+                TvCrashAlerts.sendIfPending(applicationContext)
+            } catch (_: Exception) {
+            }
+        }
         try {
-            LunaAssistantComponentSync.apply(applicationContext, AppRepository.deviceState.value)
+            if (tv) LunaAssistantComponentSync.applyDecision(applicationContext, false, false)
+            else LunaAssistantComponentSync.apply(applicationContext, AppRepository.deviceState.value)
         } catch (_: Exception) {
         }
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -233,16 +251,18 @@ class ConnectionService : Service() {
         if (sampler == null) {
             sampler = UsageSampler(applicationContext).also { it.start() }
         }
-        if (locationTracker == null) {
-            locationTracker = LocationTracker(applicationContext, scope) { point ->
-                AppRepository.appendLocationPoint(point)
+        if (!tv) {
+            if (locationTracker == null) {
+                locationTracker = LocationTracker(applicationContext, scope) { point ->
+                    AppRepository.appendLocationPoint(point)
+                }
             }
-        }
-        locationTracker?.start()
-        try {
-            LocationReporter.reportIfChanged(applicationContext)
-            LocationForegroundService.ensureStartedIfAllowed(applicationContext)
-        } catch (_: Exception) {
+            locationTracker?.start()
+            try {
+                LocationReporter.reportIfChanged(applicationContext)
+                LocationForegroundService.ensureStartedIfAllowed(applicationContext)
+            } catch (_: Exception) {
+            }
         }
         if (tickerJob?.isActive != true) {
             tickerJob = scope.launch { runTicker() }
@@ -284,7 +304,7 @@ class ConnectionService : Service() {
         while (currentCoroutineContext().isActive) {
             val now = Instant.now()
             val result = AppRepository.tickLock(now)
-            checkWarnings(result)
+            if (!TvMode.isTv(applicationContext)) checkWarnings(result)
             if (Duration.between(lastTamperCheck, now).seconds >= 5) {
                 lastTamperCheck = now
                 checkAccessibilityTamper(now)
@@ -316,11 +336,11 @@ class ConnectionService : Service() {
                 } catch (_: Exception) {
                 }
             }
-            if (Duration.between(lastLocationStatusAt, now).seconds >= 5) {
+            if (!TvMode.isTv(applicationContext) && Duration.between(lastLocationStatusAt, now).seconds >= 5) {
                 lastLocationStatusAt = now
                 checkLocationStatus(now)
             }
-            maybeUpdateTimerUi(now)
+            if (!TvMode.isTv(applicationContext)) maybeUpdateTimerUi(now)
             delay(1000)
         }
     }
@@ -533,13 +553,21 @@ class ConnectionService : Service() {
             .withKeepAliveInterval(15_000)
             .build()
 
+        if (TvMode.isTv(applicationContext)) {
+            hub.on(DeviceHubMethods.TvConfigChanged, { envelope: net.opcontrol.parental.storage.TvConfigEnvelopeDto ->
+                try {
+                    net.opcontrol.parental.tv.TvConfigStore(applicationContext).applyServer(applicationContext, envelope)
+                } catch (_: Exception) {
+                }
+            }, net.opcontrol.parental.storage.TvConfigEnvelopeDto::class.java)
+        }
         hub.on(DeviceHubMethods.DeviceStateChanged, { state: DeviceStateDto ->
             AppRepository.updateDeviceState(state)
             updateNotification()
-            MyOpControlWidgetProvider.updateAll(applicationContext)
+            if (!TvMode.isTv(applicationContext)) MyOpControlWidgetProvider.updateAll(applicationContext)
         }, DeviceStateDto::class.java)
         hub.on(DeviceHubMethods.MessageReceived, { message: ChildMessageDto ->
-            scope.launch {
+            if (!TvMode.isTv(applicationContext)) scope.launch {
                 try {
                     MessageRepository.handleIncoming(message)
                 } catch (ex: Exception) {
@@ -548,7 +576,7 @@ class ConnectionService : Service() {
             }
         }, ChildMessageDto::class.java)
         hub.on(DeviceHubMethods.MessageStatusChanged, { message: ChildMessageDto ->
-            scope.launch {
+            if (!TvMode.isTv(applicationContext)) scope.launch {
                 try {
                     MessageRepository.applyStatus(message)
                 } catch (ex: Exception) {
@@ -568,7 +596,10 @@ class ConnectionService : Service() {
         hub.on(DeviceHubMethods.RemoteSessionRequested, { request: RemoteSessionRequestDto ->
             scope.launch {
                 try {
-                    RemoteSessionManager.handleRequested(applicationContext, request)
+                    val tvCamera = TvMode.isTv(applicationContext) &&
+                        net.opcontrol.parental.storage.RemoteSessionCodec.kindOf(request) ==
+                        net.opcontrol.parental.core.RemoteCaptureKind.CAMERA
+                    if (!tvCamera) RemoteSessionManager.handleRequested(applicationContext, request)
                 } catch (ex: Exception) {
                     Log.w(TAG, "RemoteSessionRequested handling failed", ex)
                 }
@@ -714,7 +745,8 @@ class ConnectionService : Service() {
     private suspend fun handleDevicePowerCommand(command: DevicePowerCommandDto) {
         val id = command.id?.takeIf { it.isNotBlank() } ?: return
         val action = command.action ?: -1
-        val unsupported = PowerCommandPolicy.unsupportedReason(command.action)
+        val tv = TvMode.isTv(applicationContext)
+        val unsupported = PowerCommandPolicy.unsupportedReason(command.action, tv)
         if (unsupported != null) {
             reportPowerResult(id, action, PowerCommandPolicy.STATUS_FAILED, unsupported)
             return
@@ -725,7 +757,7 @@ class ConnectionService : Service() {
                 val runAt = TimeUtils.parseServerInstant(command.runAtUtc)
                 val delayMs = runAt?.let { Duration.between(Instant.now(), it).toMillis() } ?: 0L
                 if (delayMs > 0L) delay(delayMs)
-                val (ok, detail) = turnScreenOff()
+                val (ok, detail) = if (tv && action == PowerCommandPolicy.ACTION_RESTART) restartTv() else turnScreenOff()
                 reportPowerResult(
                     id,
                     action,
@@ -741,6 +773,27 @@ class ConnectionService : Service() {
             }
         }
         powerJobs[id] = job
+    }
+
+    private fun restartTv(): Pair<Boolean, String?> {
+        try {
+            val dpm = getSystemService(DevicePolicyManager::class.java)
+            if (dpm?.isDeviceOwnerApp(packageName) == true) {
+                val admin = ComponentName(applicationContext, ParentalDeviceAdminReceiver::class.java)
+                dpm.reboot(admin)
+                return true to null
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            val power = getSystemService(PowerManager::class.java)
+            @Suppress("DEPRECATION")
+            val method = power?.javaClass?.getMethod("reboot", String::class.java)
+            method?.invoke(power, "Restart requested by a parent")
+            return true to null
+        } catch (_: Exception) {
+        }
+        return false to PowerCommandPolicy.failureDetail(PowerCommandPolicy.ACTION_RESTART, true)
     }
 
     private fun turnScreenOff(): Pair<Boolean, String?> {
@@ -798,6 +851,10 @@ class ConnectionService : Service() {
     private suspend fun handleLocationCommand(command: LocationCommandDto) {
         val id = command.id ?: return
         val kind = command.kind ?: return
+        if (TvMode.isTv(applicationContext)) {
+            reportLocationCommand(id, kind, "failed", "not-available-on-tv")
+            return
+        }
         if (LocationSamplingPolicy.isCommandExpired(command.expiresUtc, Instant.now())) {
             Log.i(TAG, "Ignoring expired location command $kind")
             return
@@ -847,6 +904,7 @@ class ConnectionService : Service() {
     }
 
     private suspend fun onIncomingParentMessage(message: ChildMessageDto) {
+        if (TvMode.isTv(applicationContext)) return
         if (message.deleted == true || !net.opcontrol.parental.core.MessageRules.isParentMessage(message)) return
         val keyguard = getSystemService(KeyguardManager::class.java)
         val keyguardLocked = keyguard?.isKeyguardLocked == true

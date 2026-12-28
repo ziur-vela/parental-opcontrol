@@ -56,8 +56,9 @@ else
         ? L["Devices.UpdateStatus", UpdateStatusText(updateStatus)].Value
         : IsOutdatedCurrent(device) ? L["Devices.UpdateAvailable"].Value : L["Devices.UpdateUpToDate"].Value;
     var automaticZone = _reportedZoneDisplay.GetValueOrDefault(device.DeviceId) ?? TimeZoneResolver.DisplayName(device.TimeZoneId);
-    var phone = device.Platform == DevicePlatform.Android;
     var form = FormOf(device);
+    var phone = device.Platform == DevicePlatform.Android && form != DeviceFormFactor.Tv;
+    var tv = form == DeviceFormFactor.Tv;
     var lockActive = IsDeviceLockActive(device);
     var lockFocus = string.Equals(device.DeviceLockKind, "focus", StringComparison.OrdinalIgnoreCase);
     var option = 0;
@@ -171,7 +172,10 @@ else
                                      Amber="@(ramPercent >= DeviceMetricsLimits.RamPercent)" />
                         <DeviceGauge Label="@L["Devices.Storage"]" Percent="@diskUsed" Caption="@Capacity(metrics.DiskTotalBytes - metrics.DiskFreeBytes, metrics.DiskTotalBytes)"
                                      Amber="@(diskFree < DeviceMetricsLimits.DiskFreePercent)" />
-                        <DeviceBattery Label="@L["Devices.Battery"]" Percent="@metrics.BatteryPercent" Caption="@BatteryText(metrics.BatteryState)" />
+                        @if (!tv)
+                        {
+                            <DeviceBattery Label="@L["Devices.Battery"]" Percent="@metrics.BatteryPercent" Caption="@BatteryText(metrics.BatteryState)" />
+                        }
                         @if (metrics.TemperatureCelsius is { } tempCelsius)
                         {
                             var tempPercent = (int)Math.Clamp(Math.Round(tempCelsius), 0, 100);
@@ -259,6 +263,13 @@ else
                             <g stroke-dasharray="6 5"><rect x="58" y="40" width="54" height="40" /><rect x="58" y="92" width="54" height="40" /></g>
                             <circle cx="85" cy="190" r="5" />
                         }
+                        else if (form == DeviceFormFactor.Tv)
+                        {
+                            <rect x="8" y="30" width="154" height="92" rx="6" />
+                            <rect x="18" y="40" width="134" height="72" fill="currentColor" fill-opacity=".18" stroke="none" />
+                            <g stroke-dasharray="6 5"><rect x="26" y="50" width="52" height="30" /><rect x="92" y="50" width="52" height="30" /><rect x="26" y="86" width="118" height="18" /></g>
+                            <path d="M72 122v20M98 122v20M52 146h68M58 142l-4 8M102 142l4 8" />
+                        }
                         else
                         {
                             <rect x="15" y="10" width="140" height="130" rx="4" />
@@ -275,9 +286,13 @@ else
                             option++;
                             <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeScreen"]</span><input type="checkbox" checked="@notice.Screen" @onchange="e => SaveNoticeAsync(device.DeviceId, (bool)(e.Value ?? false), notice.Camera, notice.Light)" /><span class="dv-state @(notice.Screen ? "on" : "")">@(notice.Screen ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                             option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeCamera"]</span><input type="checkbox" checked="@notice.Camera" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, (bool)(e.Value ?? false), notice.Light)" /><span class="dv-state @(notice.Camera ? "on" : "")">@(notice.Camera ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
-                            option++;
-                            <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.CameraLight"]</span><input type="checkbox" checked="@notice.Light" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, !(bool)(e.Value ?? false), (bool)(e.Value ?? false))" /><span class="dv-state @(notice.Light ? "on" : "")">@(notice.Light ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                            @if (!tv)
+                            {
+                                option++;
+                                <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.NoticeCamera"]</span><input type="checkbox" checked="@notice.Camera" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, (bool)(e.Value ?? false), notice.Light)" /><span class="dv-state @(notice.Camera ? "on" : "")">@(notice.Camera ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                                option++;
+                                <label class="dv-opt"><span>@(option):</span><span class="dv-opt-name">@L["Devices.CameraLight"]</span><input type="checkbox" checked="@notice.Light" @onchange="e => SaveNoticeAsync(device.DeviceId, notice.Screen, !(bool)(e.Value ?? false), (bool)(e.Value ?? false))" /><span class="dv-state @(notice.Light ? "on" : "")">@(notice.Light ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
+                            }
                         }
                         @if (_notifyOffline.TryGetValue(device.DeviceId, out var notifyOffline))
                         {
@@ -299,7 +314,7 @@ else
                             option++;
                             <label class="dv-opt" title="@L["Devices.ForceStopBlockedAppsHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.ForceStopBlockedApps"]</span><input type="checkbox" checked="@forceStopBlocked" @onchange="e => SetForceStopBlockedAsync(device.DeviceId, (bool)(e.Value ?? false))" /><span class="dv-state @(forceStopBlocked ? "on" : "")">@(forceStopBlocked ? L["Devices.FmOn"] : L["Devices.FmOff"])</span></label>
                         }
-                        @if (device.Platform == DevicePlatform.Android && _timerPillOnPhones.TryGetValue(device.DeviceId, out var timerPillPolicy))
+                        @if (phone && _timerPillOnPhones.TryGetValue(device.DeviceId, out var timerPillPolicy))
                         {
                             option++;
                             <label class="dv-opt" title="@L["Devices.TimerPillOnPhonesHelp"]"><span>@(option):</span><span class="dv-opt-name">@L["Devices.TimerPillOnPhones"]</span>
@@ -309,6 +324,10 @@ else
                                     <option value="off">@L["Devices.TimerPillOnPhonesOff"]</option>
                                 </select>
                             </label>
+                        }
+                        @if (tv)
+                        {
+                            <a class="dv-pair" href="/devices/@device.DeviceId/tv">@L["Devices.TvScreenLink"]</a>
                         }
                         <a class="dv-pair" href="/add-device">+ @L["Devices.FmPair"]</a>
                     </div>
@@ -375,6 +394,10 @@ else
                         {
                             <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.ScreenOff)"><span class="power-ico">▯</span> @L["Devices.ScreenOff"]</button>
                         }
+                        else if (tv)
+                        {
+                            <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)"><span class="power-ico">⟳</span> @L["Devices.Restart"]</button>
+                        }
                         else
                         {
                             <button type="button" class="btn btn-ghost power-btn" disabled="@(!device.Online || _powerBusy || pending)" title="@PowerButtonTitle(device.Online, pending)" @onclick="() => OpenPowerDialog(device, DevicePowerAction.Restart)"><span class="power-ico">⟳</span> @L["Devices.Restart"]</button>
@@ -413,7 +436,7 @@ else
                         </div>
                     }
                     <div class="device-card-foot">
-                        @if (_canMessage)
+                        @if (_canMessage && !tv)
                         {
                             <details class="inline-message">
                                 <summary class="btn btn-ghost">@L["Devices.Message"]</summary>
