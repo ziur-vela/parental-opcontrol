@@ -508,6 +508,17 @@ object AppRepository {
                     credentialExpiresUtc = expires,
                     lastRefreshUtc = now
                 )
+                if (_enrollment.value != null) {
+                    // From one family straight to another: nothing of the old one may stay behind
+                    // (its rules, PIN, waiting reports or layout history), but the filter goes on.
+                    val familyDns = familyDnsProvider()
+                    unenroll()
+                    if (familyDns.isNotEmpty()) setFamilyDnsProvider(familyDns)
+                    if (net.opcontrol.parental.service.DnsVpnService.isRunning) {
+                        setVpnActive(true)
+                        setVpnArmed(true)
+                    }
+                }
                 store?.saveEnrollment(stored)
                 _enrollment.value = stored
                 _connection.value = ConnectionUiState(state = ConnectionState.CONNECTING)

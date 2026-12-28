@@ -59,7 +59,7 @@ else if (_layout is not null)
                     <div class="tvs-head">
                         @if (_layout.ShowClock)
                         {
-                            <div class="tvs-clock">@DateTime.Now.ToString("H:mm")</div>
+                            <div class="tvs-clock">@TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneResolver.Resolve(_device?.TimeZoneId)).ToString("h:mm")</div>
                         }
                         @if (_layout.ShowTimeLeft)
                         {

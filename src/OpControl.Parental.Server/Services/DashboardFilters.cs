@@ -24,7 +24,8 @@ public sealed record AppFilterRow(
     string? Publisher,
     bool IsSystem,
     bool Blocked,
-    IReadOnlySet<Guid> DeviceIds);
+    IReadOnlySet<Guid> DeviceIds,
+    bool HasRule = false);
 
 /// <summary>Pure filtering and permission gates for the Permissions tab.</summary>
 public static class DashboardFilters
@@ -44,7 +45,7 @@ public static class DashboardFilters
         bool includeSystem)
     {
         var query = rows;
-        if (!includeSystem) query = query.Where(r => !r.IsSystem);
+        if (!includeSystem) query = query.Where(r => !r.IsSystem || r.HasRule || IsChildFacing(r.Identity));
         if (deviceId is { } id) query = query.Where(r => r.DeviceIds.Contains(id));
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -56,6 +57,20 @@ public static class DashboardFilters
         }
         return query;
     }
+
+    /// <summary>
+    /// Phones and TVs only report apps with an icon the child can open. YouTube, Chrome or the camera are
+    /// "system" there only because the maker preinstalled them, so a parent has to find them in the list.
+    /// </summary>
+    public static bool IsChildFacing(string identity) =>
+        identity.StartsWith("android:", StringComparison.OrdinalIgnoreCase)
+        && !AndroidPlumbing.Contains(identity["android:".Length..].Trim());
+
+    private static readonly HashSet<string> AndroidPlumbing = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "com.android.settings", "com.android.tv.settings", "com.android.stk", "net.opcontrol.parental",
+        "com.motorola.ccc.notification", "com.motorola.help", "com.motorola.genie", "com.motorola.securityhub"
+    };
 
     public static bool CanManageWebsites(ParentPermissions permissions, bool isOwner) =>
         isOwner || (permissions & ParentPermissions.WebsiteRules) == ParentPermissions.WebsiteRules;

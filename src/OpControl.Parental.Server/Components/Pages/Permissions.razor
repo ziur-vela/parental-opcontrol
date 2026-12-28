@@ -958,7 +958,7 @@ else
     private void ApplyAppFilter()
     {
         var allowed = DashboardFilters.Apps(
-            _appsAll.Select(a => new AppFilterRow(a.Identity, a.DisplayName, a.Publisher, a.IsSystem, a.Blocked, a.DeviceIds)),
+            _appsAll.Select(a => new AppFilterRow(a.Identity, a.DisplayName, a.Publisher, a.IsSystem, a.Blocked, a.DeviceIds, a.HasRule)),
             _appDeviceId, _appSearch, _showSystem).Select(a => a.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _filteredApps = _appsAll.Where(a => allowed.Contains(a.Identity)).ToList();
     }

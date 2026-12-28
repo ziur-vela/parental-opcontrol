@@ -429,7 +429,10 @@ class TvConnectActivity : Activity() {
             when (result) {
                 is EnrollResult.Success -> {
                     AppRepository.clearPendingLink()
+                    AppRepository.setOtherOwnActivityVisible(true)
                     try {
+                        // A running connection still belongs to the family before this one.
+                        ConnectionService.stop(applicationContext)
                         ConnectionService.start(applicationContext)
                     } catch (_: Exception) {
                     }

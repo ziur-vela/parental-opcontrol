@@ -247,4 +247,12 @@ class Job51Note6Test {
         assertEquals(listOf("192.168.1.1"), dns.upstreams("", listOf("192.168.1.1")) { it })
         assertEquals(listOf("192.168.1.1"), dns.upstreams("dns.google", listOf("192.168.1.1")) { it })
     }
+
+    @Test
+    fun switching_families_leaves_the_old_one_first() {
+        val enroll = source("storage/AppRepository.kt").substringAfter("suspend fun enroll(").substringBefore("EnrollResult.Success")
+        assertTrue(enroll.indexOf("unenroll()") in 0 until enroll.indexOf("saveEnrollment(stored)"))
+        val connect = source("tv/TvConnectActivity.kt")
+        assertTrue(connect.indexOf("ConnectionService.stop(") in 0 until connect.indexOf("ConnectionService.start("))
+    }
 }

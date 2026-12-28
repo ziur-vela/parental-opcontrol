@@ -583,4 +583,15 @@ public class Job52TvServerTests
         Assert.Contains("\"sounds\":false", json);
         Assert.Contains("\"showAppNames\":true", json);
     }
+
+    [Fact]
+    public void Preinstalled_phone_apps_and_apps_with_a_rule_are_always_listed()
+    {
+        var phone = Guid.NewGuid();
+        AppFilterRow Row(string identity, bool rule = false) => new(identity, identity, null, true, false, new HashSet<Guid> { phone }, rule);
+        var shown = DashboardFilters.Apps(
+            [Row("android:com.google.android.youtube"), Row("android:com.android.settings"), Row("win32:svchost.exe"), Row("win32:notepad.exe", rule: true)],
+            null, null, includeSystem: false).Select(r => r.Identity).ToList();
+        Assert.Equal(["android:com.google.android.youtube", "win32:notepad.exe"], shown);
+    }
 }
