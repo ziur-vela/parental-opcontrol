@@ -43,6 +43,11 @@
     <string name="tv_override_bonus_15">+15 minutes</string>
     <string name="tv_override_bonus_30">+30 minutes</string>
     <string name="tv_override_bonus_60">+60 minutes</string>
+    <string name="tv_app_unlock_title">Open %1$s for…</string>
+    <string name="tv_app_unlock_15">15 minutes</string>
+    <string name="tv_app_unlock_30">30 minutes</string>
+    <string name="tv_app_unlock_60">60 minutes</string>
+    <string name="tv_app_unlock_until">Until %1$s</string>
     <string name="tv_override_cancel">Cancel</string>
     <string name="tv_settings_title">Parents</string>
     <string name="tv_settings_apps">Apps on Home</string>

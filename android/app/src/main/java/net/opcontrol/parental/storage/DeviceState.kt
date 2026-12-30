@@ -247,7 +247,9 @@ data class TamperEventRequest(
 data class DeviceOverrideRequest(
     val option: String,
     val minutes: Int? = null,
-    val appliedUtc: String? = null
+    val appliedUtc: String? = null,
+    /** Only for "app-bonus": the app that gets the time. */
+    val identity: String? = null
 )
 
 data class VisitEventDto(

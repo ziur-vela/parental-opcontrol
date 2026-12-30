@@ -303,6 +303,8 @@ public sealed class LockService
         var zone = await DeviceZoneAsync(device, ct);
         var daily = await _usage.BuildDailyLimitForDeviceAsync(device, zone, now, ct);
         DateTime? unlockUntil = null;
+        if (request.Option == "app-bonus")
+            return await ApplyDeviceAppBonusAsync(device, state, request, schedules, zone, daily, applied, now, ct);
         if (request.Option == "lock-now")
         {
             ClearDevicePinOverrides(device);
@@ -490,6 +492,36 @@ public sealed class LockService
         return dto;
     }
 
+    /// <summary>A parent typed the PIN on a blocked app: only that app gets time, the device stays as it is.</summary>
+    private async Task<LockStateDto> ApplyDeviceAppBonusAsync(Device device, LockState state, DeviceOverrideRequest request,
+        IReadOnlyList<ScheduleDto> schedules, TimeZoneInfo zone, DailyLimitDto? daily, DateTime applied, DateTime now, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Identity) || request.Identity.Length > 512)
+            throw new InvalidOperationException(AppText.Get("Error.UnknownOverride"));
+        var minutes = Math.Clamp(request.Minutes ?? 15, 1, 1440);
+        await _rules.AddItemBonusAsync(device.FamilyId, device.ChildId, null, "app", request.Identity, minutes, applied, ct, record: false);
+        _db.OverrideEvents.Add(new OverrideEvent
+        {
+            FamilyId = device.FamilyId,
+            ChildId = device.ChildId,
+            DeviceId = device.Id,
+            Option = "item-bonus-app",
+            Minutes = minutes,
+            CreatedUtc = now,
+            Detail = request.Identity.Trim()
+        });
+        await _db.SaveChangesAsync(ct);
+        await _alerts.AddAsync(device.FamilyId, device.ChildId, device.Id, "pin-override",
+            new AlertContent("Alert.PinOverride.BonusTitle", "Alert.PinOverride.BonusDetail", device.Name, minutes.ToString()),
+            TimeSpan.FromMinutes(1), ct);
+        var dto = BuildDto(state, schedules, zone, now, daily);
+        _events.PublishLockState(dto);
+        await PublishDeviceStateAsync(device.FamilyId, device.ChildId, ct);
+        _logger.LogInformation("App time {Minutes} min for {Identity} given on device {DeviceId} for child {ChildId}",
+            minutes, request.Identity, device.Id, device.ChildId);
+        return dto;
+    }
+
     public async Task<DeviceStateDto> LockDeviceAsync(Guid familyId, Guid deviceId, Guid? parentId, int? minutes, DateTime? untilUtc, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
@@ -521,6 +553,19 @@ public sealed class LockService
         var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId && d.FamilyId == familyId, ct)
             ?? throw new InvalidOperationException(AppText.Get("Error.DeviceNotFound"));
         ClearDeviceLock(device);
+
+        // Bedtime, a lock for all devices or a used-up day would still hold it: "Unlock" frees this device from
+        // those too, until the next lock, like the parent PIN on the device does.
+        var state = await EnsureLockStateAsync(familyId, device.ChildId, ct);
+        var schedules = await LoadScheduleDtosAsync(familyId, device.ChildId, ct);
+        var zone = await DeviceZoneAsync(device, ct);
+        var daily = await _usage.BuildDailyLimitForDeviceAsync(device, zone, now, ct);
+        if (BuildDto(state, schedules, zone, now, daily).IsLocked)
+        {
+            ClearDevicePinOverrides(device);
+            device.PinUnlockStartUtc = now;
+            device.PinUnlockUntilUtc = LockRules.NextLockCycleUtc(schedules, zone, now, daily);
+        }
         _db.OverrideEvents.Add(new OverrideEvent
         {
             FamilyId = familyId,

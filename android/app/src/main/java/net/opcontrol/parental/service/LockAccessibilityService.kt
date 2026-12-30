@@ -1136,6 +1136,9 @@ class LockAccessibilityService : AccessibilityService() {
                 content = content,
                 isGlobal = false,
                 blockedPackage = pkg,
+                blockedApp = net.opcontrol.parental.tv.TvBlockedApp(
+                    pkg, label, net.opcontrol.parental.core.TvAppUnlock.endsUtc(tile, now, ZoneId.systemDefault())
+                ),
                 onBack = {
                     tvBlockSuppressPkg = pkg
                     tvBlockSuppressUntilMs = System.currentTimeMillis() + 1_500L
@@ -1147,7 +1150,7 @@ class LockAccessibilityService : AccessibilityService() {
                     tvBlockSuppressPkg = pkg
                     tvBlockSuppressUntilMs = System.currentTimeMillis() + 1_500L
                     detachTvLockOverlay()
-                    goToTvHome(app)
+                    openTvApp(app, pkg)
                     handler.post { updateOverlay(forceReattach = true) }
                 }
             )
@@ -1231,6 +1234,15 @@ class LockAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun openTvApp(app: android.content.Context, packageName: String) {
+        val intent = TvInstalledApps.launchIntent(app, packageName) ?: return goToTvHome(app)
+        try {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            goToTvHome(app)
+        }
+    }
+
     private fun holdTvMediaPaused() {
         try {
             audioFocus?.request()
@@ -1247,6 +1259,7 @@ class LockAccessibilityService : AccessibilityService() {
         isGlobal: Boolean,
         blockedPackage: String?,
         onBack: (() -> Boolean)?,
+        blockedApp: net.opcontrol.parental.tv.TvBlockedApp? = null,
         onOverride: () -> Unit
     ): Boolean {
         val switching = tvLockView == null ||
@@ -1263,6 +1276,7 @@ class LockAccessibilityService : AccessibilityService() {
         view.show(
             content,
             hashProvider = { AppRepository.deviceState.value?.overridePinHash },
+            app = blockedApp,
             onOverrideApplied = onOverride
         )
         return try {

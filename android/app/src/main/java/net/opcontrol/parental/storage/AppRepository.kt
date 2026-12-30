@@ -186,7 +186,8 @@ object AppRepository {
         val before = lockRuntime.deviceState()
         lockRuntime.applyServerState(state)
         var effective = lockRuntime.deviceState() ?: state
-        val pending = pendingOverrideRequests()
+        val allPending = pendingOverrideRequests()
+        val pending = allPending.filter { it.option != APP_TIME_OPTION }
         if (pending.isNotEmpty()) {
             val last = pending.last()
             if (!serverReflectsOverride(state, before, last)) {
@@ -196,6 +197,14 @@ object AppRepository {
                 }
                 if (replayed != null) effective = replayed
             }
+        }
+        // App time given here that the server has not received yet still counts.
+        for (request in allPending) {
+            if (request.option != APP_TIME_OPTION) continue
+            val identity = request.identity ?: continue
+            val minutes = request.minutes ?: continue
+            val until = TimeUtils.parseServerInstant(request.appliedUtc)?.plusSeconds(minutes * 60L) ?: continue
+            if (until.isAfter(Instant.now())) lockRuntime.applyLocalAppBonus(identity, until, minutes)?.let { effective = it }
         }
         persistLocalLockNow()
         _deviceState.value = effective
@@ -302,6 +311,22 @@ object AppRepository {
         _lockResult.value = result
         DeviceSyncManager.kick()
         return result
+    }
+
+    const val APP_TIME_OPTION = "app-bonus"
+
+    /** A parent gave one blocked app time on this device. Works offline; the server is told as soon as possible. */
+    fun applyAppTime(packageName: String, minutes: Int, nowUtc: Instant = Instant.now()): Boolean {
+        if (!isEnrolled()) return false
+        val identity = net.opcontrol.parental.core.AppIdentity.forPackage(packageName)
+        if (identity.isEmpty()) return false
+        val clamped = minutes.coerceIn(1, 1440)
+        val updated = lockRuntime.applyLocalAppBonus(identity, nowUtc.plusSeconds(clamped * 60L), clamped) ?: return false
+        _deviceState.value = updated
+        cache?.save(updated)
+        queues?.override?.append(DeviceOverrideRequest(APP_TIME_OPTION, clamped, nowUtc.toString(), identity))
+        DeviceSyncManager.kick()
+        return true
     }
 
     private fun closeInstants(a: String?, b: String?, tolerance: Duration): Boolean {

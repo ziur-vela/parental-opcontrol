@@ -274,7 +274,7 @@ public class Job52TvServerTests
         var settings = File.ReadAllText(Path.Combine(androidRoot, "tv", "TvSettingsActivity.kt"));
         Assert.Contains("applyLockOverride(\"lock-now\", null)", settings);
         var sync = File.ReadAllText(Path.Combine(androidRoot, "sync", "DeviceSyncManager.kt"));
-        Assert.Contains("request.option == \"lock-now\" && status == 400", sync);
+        Assert.Contains("(request.option == \"lock-now\" || request.option == AppRepository.APP_TIME_OPTION) && status == 400", sync);
         var repo = File.ReadAllText(Path.Combine(androidRoot, "storage", "AppRepository.kt"));
         Assert.Contains("applyLockOverride(\"lock-now\", null, nowUtc)", repo);
     }

@@ -29,6 +29,7 @@ import net.opcontrol.parental.core.LockEngineReason
 import net.opcontrol.parental.core.LockEngineResult
 import net.opcontrol.parental.core.LockRules
 import net.opcontrol.parental.core.TvLockKeyAction
+import net.opcontrol.parental.core.TvAppUnlock
 import net.opcontrol.parental.core.TvClockText
 import net.opcontrol.parental.core.TvLockKeyRouter
 import net.opcontrol.parental.core.TvLockMode
@@ -39,6 +40,9 @@ import net.opcontrol.parental.storage.DeviceStateDto
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Date
+
+/** The app a blocked screen is about, and when its block ends by itself. */
+data class TvBlockedApp(val packageName: String, val label: String, val endsUtc: Instant)
 
 /**
  * Full TV lock overlay: one focused Parents button, the PIN wheel and the override choices.
@@ -89,7 +93,7 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
             leftMargin = PARENTS_LEFT
             topMargin = DESIGN_H - PARENTS_BOTTOM - PARENTS_H
         })
-        configureMenu()
+        configureMenu(null)
         menuLayer.visibility = View.GONE
         addView(menuLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
@@ -125,7 +129,8 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
         parentsButton.setColors(parentFill, parentStroke)
     }
 
-    private fun configureMenu() {
+    private fun configureMenu(app: TvBlockedApp?) {
+        menuLayer.removeAllViews()
         menuLayer.setBackgroundColor(Color.parseColor("#C0140D36"))
         menuLayer.isClickable = true
         menuLayer.clipChildren = false
@@ -146,7 +151,7 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
             }
         }
         val title = TextView(context).apply {
-            text = context.getString(R.string.tv_parents_only)
+            text = if (app != null) context.getString(R.string.tv_app_unlock_title, app.label) else context.getString(R.string.tv_parents_only)
             setTextColor(Color.parseColor("#FFF6C8"))
             textSize = 30f
             typeface = TvArt.displayFont(context)
@@ -163,18 +168,32 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
         }
         menuStatus = status
         column.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        column.addView(menuButton(context.getString(R.string.tv_override_unlock), primary = true) {
-            applyOverride("unlock-until-next", null)
-        }, menuButtonParams())
-        column.addView(menuButton(context.getString(R.string.tv_override_bonus_15), primary = false) {
-            applyOverride("bonus", 15)
-        }, menuButtonParams())
-        column.addView(menuButton(context.getString(R.string.tv_override_bonus_30), primary = false) {
-            applyOverride("bonus", 30)
-        }, menuButtonParams())
-        column.addView(menuButton(context.getString(R.string.tv_override_bonus_60), primary = false) {
-            applyOverride("bonus", 60)
-        }, menuButtonParams())
+        if (app != null) {
+            for ((label, minutes) in listOf(
+                R.string.tv_app_unlock_15 to 15,
+                R.string.tv_app_unlock_30 to 30,
+                R.string.tv_app_unlock_60 to 60
+            )) {
+                column.addView(menuButton(context.getString(label), primary = false) { applyAppTime(app, minutes) }, menuButtonParams())
+            }
+            val end = DateFormat.getTimeFormat(context).format(Date.from(app.endsUtc))
+            column.addView(menuButton(context.getString(R.string.tv_app_unlock_until, end), primary = true) {
+                applyAppTime(app, TvAppUnlock.minutesUntil(app.endsUtc, Instant.now()))
+            }, menuButtonParams())
+        } else {
+            column.addView(menuButton(context.getString(R.string.tv_override_unlock), primary = true) {
+                applyOverride("unlock-until-next", null)
+            }, menuButtonParams())
+            column.addView(menuButton(context.getString(R.string.tv_override_bonus_15), primary = false) {
+                applyOverride("bonus", 15)
+            }, menuButtonParams())
+            column.addView(menuButton(context.getString(R.string.tv_override_bonus_30), primary = false) {
+                applyOverride("bonus", 30)
+            }, menuButtonParams())
+            column.addView(menuButton(context.getString(R.string.tv_override_bonus_60), primary = false) {
+                applyOverride("bonus", 60)
+            }, menuButtonParams())
+        }
         column.addView(menuButton(context.getString(R.string.tv_override_cancel), primary = false) {
             showLocked()
         }, menuButtonParams())
@@ -219,8 +238,10 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
         }
     }
 
-    fun show(content: TvLockContent, hashProvider: () -> String?, onOverrideApplied: () -> Unit) {
+    /** With [app] the parent choices give time to that app; without it they unlock the whole TV. */
+    fun show(content: TvLockContent, hashProvider: () -> String?, app: TvBlockedApp? = null, onOverrideApplied: () -> Unit) {
         this.content = content
+        configureMenu(app)
         applyParentColors(content.kind)
         this.hashProvider = hashProvider
         this.onOverrideApplied = onOverrideApplied
@@ -290,13 +311,27 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
         designLayer.visibility = View.GONE
         pinView.visibility = View.GONE
         menuLayer.visibility = View.VISIBLE
-        val column = (menuLayer.getChildAt(0) as? FrameLayout)?.getChildAt(0) as? LinearLayout
-        // First button after title and status.
-        val firstButton = column?.let { c ->
-            (1 until c.childCount).map { c.getChildAt(it) }.firstOrNull { it is TextView && it.isFocusable }
-        }
-        firstButton?.requestFocus()
+        menuButtons().firstOrNull()?.requestFocus()
         invalidate()
+    }
+
+    private fun menuButtons(): List<View> {
+        val column = (menuLayer.getChildAt(0) as? FrameLayout)?.getChildAt(0) as? LinearLayout ?: return emptyList()
+        return (0 until column.childCount).map { column.getChildAt(it) }.filter { it.isFocusable }
+    }
+
+    private fun applyAppTime(app: TvBlockedApp, minutes: Int) {
+        val applied = try {
+            AppRepository.applyAppTime(app.packageName, minutes)
+        } catch (_: Exception) {
+            false
+        }
+        if (applied) {
+            onOverrideApplied?.invoke()
+        } else {
+            menuStatus?.text = context.getString(R.string.tv_time_override_failed)
+            menuStatus?.visibility = View.VISIBLE
+        }
     }
 
     private fun applyOverride(option: String, minutes: Int?) {
@@ -344,6 +379,14 @@ class TvLockScreenView(context: Context) : FrameLayout(context) {
             }
         } else if (action == TvLockKeyAction.CONSUME) {
             return true
+        }
+        if (mode == TvLockMode.MENU && event.action == KeyEvent.ACTION_DOWN) {
+            val buttons = menuButtons()
+            val next = TvLockKeyRouter.menuStep(event.keyCode, buttons.indexOfFirst { it.isFocused }, buttons.size)
+            if (next != null) {
+                buttons[next].requestFocus()
+                return true
+            }
         }
         val handled = super.dispatchKeyEvent(event)
         if (handled) return true

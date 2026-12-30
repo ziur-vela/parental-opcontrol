@@ -242,8 +242,8 @@ object DeviceSyncManager {
             }
             val status = postStatus("api/device/override", request)
             if (status == null || status !in 200..299) {
-                // An older server refuses lock-now (400): keep the local record and drop it from the queue.
-                if (request.option == "lock-now" && status == 400) {
+                // An older server refuses lock-now and app time (400): keep the local record and drop it from the queue.
+                if ((request.option == "lock-now" || request.option == AppRepository.APP_TIME_OPTION) && status == 400) {
                     sent++
                     continue
                 }

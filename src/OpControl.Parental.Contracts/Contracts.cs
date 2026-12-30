@@ -493,10 +493,12 @@ public sealed record DeviceDailyLimitRequest(
     int Saturday,
     int Sunday);
 
+/// <summary><paramref name="Identity"/> is only used by "app-bonus": the app that gets the time.</summary>
 public sealed record DeviceOverrideRequest(
     string Option,
     int? Minutes,
-    DateTime? AppliedUtc = null);
+    DateTime? AppliedUtc = null,
+    string? Identity = null);
 
 public sealed record OverrideEventDto(
     Guid Id,

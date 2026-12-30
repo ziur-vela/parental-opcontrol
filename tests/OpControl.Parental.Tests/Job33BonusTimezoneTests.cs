@@ -75,6 +75,46 @@ public sealed class Job33BonusTimezoneTests
         return new Harness { Db = db, Family = family, Child = child, Phone = phone, Pc = pc, Locks = locks, Hub = hub, Events = events };
     }
 
+    [Fact]
+    public async Task Unlocking_one_device_also_frees_it_from_a_schedule_and_only_it()
+    {
+        await using var h = await NewHarnessAsync();
+        var start = DateTime.UtcNow.AddMinutes(-30);
+        var from = start.Hour * 60 + start.Minute;
+        h.Db.Schedules.Add(new Schedule
+        {
+            FamilyId = h.Family.Id, ChildId = h.Child.Id, Name = "Bedtime", IsEnabled = true, DaysMask = 127,
+            StartMinutes = from, EndMinutes = (from + 180) % 1440
+        });
+        await h.Db.SaveChangesAsync();
+
+        var state = await h.Locks.UnlockDeviceAsync(h.Family.Id, h.Phone.Id, Guid.NewGuid());
+
+        Assert.True(state.DevicePinUnlockUntilUtc > DateTime.UtcNow.AddMinutes(30));
+        Assert.Null((await h.Db.Devices.AsNoTracking().SingleAsync(d => d.Id == h.Pc.Id)).PinUnlockUntilUtc);
+    }
+
+    [Fact]
+    public async Task Unlocking_a_device_nothing_else_holds_leaves_no_override()
+    {
+        await using var h = await NewHarnessAsync();
+        await h.Locks.UnlockDeviceAsync(h.Family.Id, h.Phone.Id, Guid.NewGuid());
+        Assert.Null((await h.Db.Devices.AsNoTracking().SingleAsync(d => d.Id == h.Phone.Id)).PinUnlockUntilUtc);
+    }
+
+    [Fact]
+    public async Task App_time_from_a_device_opens_only_that_app()
+    {
+        await using var h = await NewHarnessAsync();
+        await h.Locks.ApplyDeviceOverrideAsync(h.Phone, new DeviceOverrideRequest("app-bonus", 30, null, "android:org.smarttube.stable"));
+        var bonus = await h.Db.ItemBonuses.AsNoTracking().SingleAsync();
+        Assert.Equal("app", bonus.RuleType);
+        Assert.InRange(bonus.UntilUtc, DateTime.UtcNow.AddMinutes(29), DateTime.UtcNow.AddMinutes(31));
+        Assert.Null((await h.Db.Devices.AsNoTracking().SingleAsync(d => d.Id == h.Phone.Id)).PinBonusUntilUtc);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            h.Locks.ApplyDeviceOverrideAsync(h.Phone, new DeviceOverrideRequest("app-bonus", 30)));
+    }
+
     private static async Task<DeviceStateDto> StateForAsync(Harness h, Device device) =>
         await h.Locks.GetDeviceStateForDeviceAsync(await h.Db.Devices.AsNoTracking().FirstAsync(d => d.Id == device.Id));
 

@@ -28,6 +28,19 @@ object TvLockKeyRouter {
         return TvLockKeyAction.PASS_TO_CHILD
     }
 
+    /**
+     * The next option for an up or down press, or null for other keys. The overlay swallows every key it
+     * gets, so Android never moves the highlight for it and the screen has to do that itself.
+     */
+    fun menuStep(keyCode: Int, index: Int, count: Int): Int? {
+        if (count <= 0) return null
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> (index + 1).coerceIn(0, count - 1)
+            KeyEvent.KEYCODE_DPAD_UP -> (index - 1).coerceIn(0, count - 1)
+            else -> null
+        }
+    }
+
     /** Even when a child ignores a key, the overlay root consumes it. */
     fun consumeUnhandled(mode: TvLockMode, keyCode: Int): Boolean = true
 }

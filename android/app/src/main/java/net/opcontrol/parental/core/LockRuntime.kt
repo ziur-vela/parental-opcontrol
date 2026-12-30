@@ -207,6 +207,23 @@ class LockRuntime(
         return updated
     }
 
+    /** Gives one app time until [untilUtc], keeping a longer time it already had. */
+    @Synchronized
+    fun applyLocalAppBonus(identity: String, untilUtc: Instant, minutes: Int): DeviceStateDto? {
+        val current = state ?: return null
+        val others = ArrayList<net.opcontrol.parental.storage.ItemBonusDto>()
+        var until = untilUtc
+        for (bonus in current.itemBonuses.orEmpty()) {
+            val same = bonus.ruleType.equals("app", ignoreCase = true) && bonus.identity.equals(identity, ignoreCase = true)
+            if (!same) others.add(bonus)
+            else TimeUtils.parseServerInstant(bonus.untilUtc)?.let { if (it.isAfter(until)) until = it }
+        }
+        others.add(net.opcontrol.parental.storage.ItemBonusDto("app", identity, until.toString(), minutes))
+        val updated = current.copy(itemBonuses = others)
+        state = updated
+        return updated
+    }
+
     @Synchronized
     fun addLocalUsage(
         id: String,

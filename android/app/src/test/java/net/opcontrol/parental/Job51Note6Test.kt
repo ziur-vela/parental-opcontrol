@@ -302,4 +302,49 @@ class Job51Note6Test {
         assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, upright.orientationFor(800))
         assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, upright.orientationFor(0))
     }
+
+    @Test
+    fun the_remote_moves_through_every_parent_choice() {
+        val router = net.opcontrol.parental.core.TvLockKeyRouter
+        val down = android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        var index = 0
+        val seen = mutableListOf(index)
+        repeat(6) { index = router.menuStep(down, index, 5)!!; seen.add(index) }
+        assertEquals(listOf(0, 1, 2, 3, 4, 4, 4), seen)
+        assertEquals(0, router.menuStep(android.view.KeyEvent.KEYCODE_DPAD_UP, 0, 5))
+        assertEquals(null, router.menuStep(android.view.KeyEvent.KEYCODE_DPAD_CENTER, 0, 5))
+    }
+
+    @Test
+    fun app_time_opens_the_app_until_its_own_block_ends() {
+        val now = java.time.Instant.parse("2026-12-30T03:35:00Z")
+        val zone = java.time.ZoneId.of("America/Hermosillo")
+        val unlock = net.opcontrol.parental.core.TvAppUnlock
+        val wakes = java.time.Instant.parse("2026-12-30T14:00:00Z")
+        val scheduled = net.opcontrol.parental.core.TvTileInfo(net.opcontrol.parental.core.TvTileState.SCHEDULED, opensAtUtc = wakes)
+        assertEquals(wakes, unlock.endsUtc(scheduled, now, zone))
+        assertEquals(625, unlock.minutesUntil(wakes, now))
+        val usedUp = net.opcontrol.parental.core.TvTileInfo(net.opcontrol.parental.core.TvTileState.USED_UP)
+        assertEquals(java.time.Instant.parse("2026-12-30T07:00:00Z"), unlock.endsUtc(usedUp, now, zone))
+    }
+
+    @Test
+    fun app_time_opens_a_blocked_app_at_once_and_keeps_a_longer_time() {
+        val now = java.time.Instant.parse("2026-12-30T03:35:00Z")
+        val zone = java.time.ZoneId.of("America/Hermosillo")
+        val identity = "android:org.smarttube.stable"
+        val runtime = net.opcontrol.parental.core.LockRuntime()
+        runtime.applyServerState(com.google.gson.Gson().fromJson(
+            """{"appRules":[{"appIdentity":"$identity","isBlocked":true,"mode":0}]}""",
+            net.opcontrol.parental.storage.DeviceStateDto::class.java
+        ))
+        fun blocked(at: java.time.Instant) =
+            net.opcontrol.parental.core.AppBlockRules.evaluate(runtime.deviceState(), "org.smarttube.stable", at, zone).blocked
+        assertEquals(true, blocked(now))
+        runtime.applyLocalAppBonus(identity, now.plusSeconds(3600), 60)
+        assertEquals(false, blocked(now))
+        runtime.applyLocalAppBonus(identity, now.plusSeconds(900), 15)
+        assertEquals(false, blocked(now.plusSeconds(3000)))
+        assertEquals(true, blocked(now.plusSeconds(3700)))
+    }
 }

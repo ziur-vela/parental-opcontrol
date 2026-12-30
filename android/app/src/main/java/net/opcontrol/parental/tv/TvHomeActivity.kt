@@ -435,10 +435,21 @@ class TvHomeActivity : Activity() {
         overlay.show(
             content,
             hashProvider = { AppRepository.deviceState.value?.overridePinHash },
+            app = TvBlockedApp(
+                tile.config.packageName,
+                tile.config.displayName,
+                net.opcontrol.parental.core.TvAppUnlock.endsUtc(tile.info, now, java.time.ZoneId.systemDefault())
+            ),
             onOverrideApplied = {
                 hideBlocked()
                 AppRepository.tickLock(Instant.now())
                 refreshContent(full = false)
+                TvInstalledApps.launchIntent(applicationContext, tile.config.packageName)?.let {
+                    try {
+                        startActivity(it)
+                    } catch (_: Exception) {
+                    }
+                }
             }
         )
         overlay.requestFocus()
