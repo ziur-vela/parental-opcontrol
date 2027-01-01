@@ -70,6 +70,18 @@ class DnsVpnService : VpnService() {
         AppRepository.init(applicationContext)
         createChannels()
         instance = this
+        guardHandler.post(guardTick)
+    }
+
+    private val guardHandler = Handler(Looper.getMainLooper())
+    private val guardTick = object : Runnable {
+        override fun run() {
+            try {
+                ConnectionGuard.tick(applicationContext)
+            } catch (_: Exception) {
+            }
+            guardHandler.postDelayed(this, net.opcontrol.parental.core.ConnectionGuardRules.CHECK_MS)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,6 +111,7 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        guardHandler.removeCallbacks(guardTick)
         stopVpn(reportRevoked = false)
         if (instance === this) instance = null
         super.onDestroy()

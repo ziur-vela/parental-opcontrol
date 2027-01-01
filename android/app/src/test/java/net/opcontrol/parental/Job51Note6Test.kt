@@ -291,6 +291,11 @@ class Job51Note6Test {
         assertEquals(false, decide(home).returnToSettings)
         assertEquals(true, decide(home.copy(cameFromSettings = true)).returnToSettings)
         assertEquals(false, decide(home.copy(cameFromSettings = true, settingsPermitUntilMs = 0L)).returnToSettings)
+        // The profile chooser stays only while the parent is in the settings; alone it gives way to Home.
+        val chooser = input.copy(windowClass = "$google.profile.chooser.ProfileChooserActivity")
+        assertEquals(true, decide(chooser).closeAndShowHome)
+        assertEquals(false, decide(chooser.copy(cameFromSettings = true)).closeAndShowHome)
+        assertEquals(true, decide(input.copy(windowClass = null)).closeAndShowHome)
         // Other launchers stay closed even with the permit.
         assertEquals(true, decide(input.copy(packageName = "com.google.android.tvlauncher")).closeAndShowHome)
     }
@@ -346,5 +351,29 @@ class Job51Note6Test {
         runtime.applyLocalAppBonus(identity, now.plusSeconds(900), 15)
         assertEquals(false, blocked(now.plusSeconds(3000)))
         assertEquals(true, blocked(now.plusSeconds(3700)))
+    }
+
+    @Test
+    fun the_highlight_is_as_round_as_the_button() {
+        val focus = net.opcontrol.parental.tv.TvFocus
+        assertEquals(42, focus.softRadius(42f, 840f, 84f))
+        assertEquals(40, focus.softRadius(999f, 80f, 80f))
+        assertEquals(16, focus.softRadius(16f, 300f, 200f))
+        for (file in listOf("tv/TvLockScreenView.kt", "tv/TvHomeWidgets.kt", "tv/TvLookActivity.kt"))
+            assertFalse(file, source(file).contains("TvFocus.glowBitmap"))
+    }
+
+    @Test
+    fun a_closed_connection_service_is_started_again_and_the_state_is_fetched_meanwhile() {
+        val rules = net.opcontrol.parental.core.ConnectionGuardRules
+        assertTrue(rules.shouldStart(enrolled = true, running = false, sinceLastStartMs = 30_000L))
+        assertFalse(rules.shouldStart(enrolled = true, running = true, sinceLastStartMs = 999_999L))
+        assertFalse(rules.shouldStart(enrolled = false, running = false, sinceLastStartMs = 999_999L))
+        assertFalse(rules.shouldStart(enrolled = true, running = false, sinceLastStartMs = 5_000L))
+        assertTrue(rules.shouldFetch(enrolled = true, sinceHeartbeatMs = null, sinceLastFetchMs = 30_000L))
+        assertTrue(rules.shouldFetch(enrolled = true, sinceHeartbeatMs = 90_000L, sinceLastFetchMs = 30_000L))
+        assertFalse(rules.shouldFetch(enrolled = true, sinceHeartbeatMs = 31_000L, sinceLastFetchMs = 999_999L))
+        for (file in listOf("service/LockAccessibilityService.kt", "service/DnsVpnService.kt"))
+            assertTrue(file, source(file).contains("ConnectionGuard.tick(applicationContext)"))
     }
 }

@@ -159,9 +159,10 @@ class TvHomeView(context: Context) : FrameLayout(context) {
         focusLayer.addView(glowView, LayoutParams(GLOW_W, GLOW_H))
         focusLayer.addView(frameView, LayoutParams(GLOW_W, GLOW_H))
         parentButton.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        contentRoot.addView(parentButton, LayoutParams(PARENT_W, PARENT_H).apply {
-            leftMargin = PARENT_LEFT
-            topMargin = PARENT_TOP
+        val room = TvParentButton.GLOW_ROOM
+        contentRoot.addView(parentButton, LayoutParams(PARENT_W + room * 2, PARENT_H + room * 2).apply {
+            leftMargin = PARENT_LEFT - room
+            topMargin = PARENT_TOP - room
         })
         emptyView.visibility = View.GONE
         contentRoot.addView(emptyView, LayoutParams(800, 60).apply {

@@ -2080,6 +2080,7 @@ Si no esperabas este correo, ignóralo.</value></data>
   <data name="Home.Screen" xml:space="preserve"><value>Pantalla</value></data>
   <data name="Page.Stopped" xml:space="preserve"><value>Esta página dejó de funcionar.</value></data>
   <data name="Page.Reload" xml:space="preserve"><value>Recargar</value></data>
+  <data name="Home.SavedOffline" xml:space="preserve"><value>{0} está sin conexión. Guardado: cambiará cuando se reconecte. Mientras tanto, usa tu PIN en el dispositivo.</value></data>
   <data name="Home.BonusTime" xml:space="preserve"><value>Tiempo extra</value></data>
   <data name="Home.SaySomething" xml:space="preserve"><value>Decir algo</value></data>
   <data name="Home.LookIn" xml:space="preserve"><value>Mirar</value></data>

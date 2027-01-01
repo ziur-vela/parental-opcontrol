@@ -144,6 +144,7 @@ class LockAccessibilityService : AccessibilityService() {
     private val tickRunnable = object : Runnable {
         override fun run() {
             try {
+                ConnectionGuard.tick(applicationContext)
                 callTracker?.refresh()
                 AppRepository.tickLock(Instant.now())
                 updateOverlay(forceReattach = false)

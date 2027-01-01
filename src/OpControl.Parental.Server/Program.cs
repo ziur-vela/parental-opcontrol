@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net.WebSockets;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
@@ -1370,6 +1371,15 @@ app.MapGet("/api/messages/unread", async (FamilyScope family, MessageService mes
     await family.RequireAsync(ParentPermissions.Messaging, ct);
     return Results.Ok(new { count = await messages.UnreadCountAsync(family.FamilyId, ct) });
 }).RequireAuthorization();
+
+// The live connection's state for a device whose connection is down, written the way that connection writes it.
+var deviceStateJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+app.MapGet("/api/device/state", async (ClaimsPrincipal user, ParentalDbContext db, LockService locks, CancellationToken ct) =>
+{
+    var device = await DeviceFromClaimsAsync(user, db, ct);
+    if (device is null) return Results.Unauthorized();
+    return Results.Json(await locks.GetDeviceStateForDeviceAsync(device, ct), deviceStateJson);
+}).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = DeviceTokenAuthenticationHandler.SchemeName });
 
 app.MapGet("/api/device/child-summary", async (ClaimsPrincipal user, ParentalDbContext db, ChildSummaryService summaries, CancellationToken ct) =>
 {

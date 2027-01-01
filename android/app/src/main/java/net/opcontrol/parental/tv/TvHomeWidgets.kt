@@ -136,7 +136,7 @@ class TvTileCardView(context: Context) : View(context) {
     private var picture: Bitmap? = null
     private var pictureKey: String = ""
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val lockOverlay = Paint().apply { color = 0x96140D36.toInt(); style = Paint.Style.FILL }
+    private val lockOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x96140D36.toInt(); style = Paint.Style.FILL }
     private val lockFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD84D.toInt(); style = Paint.Style.FILL }
     private val lockStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFD84D.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.6f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -179,7 +179,7 @@ class TvTileCardView(context: Context) : View(context) {
             canvas.drawColor(0xFF5B8CFF.toInt())
         }
         if (!locked) return
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), lockOverlay)
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 26f, 26f, lockOverlay)
         val cx = width - 34f
         val cy = 34f
         canvas.drawCircle(cx, cy, 22f, lockOverlay)
@@ -257,7 +257,13 @@ class TvHeaderView(context: Context) : View(context) {
             barFill.color = h.progressColor
             canvas.drawRoundRect(barRect.left, barRect.top, barRect.left + barRect.width() * progress, barRect.bottom, 5f, 5f, barFill)
         }
+        // A long schedule name gets smaller letters instead of running out of the box.
+        val size = smallPaint.textSize
+        val room = panel.right - 14f - 972f
+        val wide = smallPaint.measureText(h.nextLockText)
+        if (wide > room) smallPaint.textSize = (size * room / wide).coerceAtLeast(11f)
         canvas.drawText(h.nextLockText, 972f, 204f, smallPaint)
+        smallPaint.textSize = size
     }
 }
 
@@ -308,9 +314,7 @@ class TvParentButton(context: Context) : View(context) {
     private val lockPath = Path()
     private val lockBody = RectF()
     private val label = context.getString(R.string.tv_parents)
-    private val focusGlow: Bitmap = TvFocus.glowBitmap(context)
-    private val glowRect = RectF(-28f, -28f, 172f, 80f)
-    private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val glowRect = RectF()
     var focusedLook = false
         set(value) {
             if (field == value) return
@@ -320,11 +324,15 @@ class TvParentButton(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
+        // The view is drawn in a layer of its own size, so the glow needs its room inside the view.
+        val room = GLOW_ROOM.toFloat()
+        val w = width - room * 2f
+        val h = height - room * 2f
+        canvas.save()
+        canvas.translate(room, room)
         if (focusedLook) {
-            glowPaint.alpha = 150
-            canvas.drawBitmap(focusGlow, null, glowRect, glowPaint)
+            glowRect.set(0f, 0f, w, h)
+            TvFocus.drawSoft(canvas, glowRect, 26f, 24f, TvFocus.GLOW_COLOR, 150)
         }
         canvas.drawRoundRect(0f, 0f, w, h, 26f, 26f, fill)
         canvas.drawRoundRect(1f, 1f, w - 1f, h - 1f, 25f, 25f, stroke)
@@ -345,10 +353,12 @@ class TvParentButton(context: Context) : View(context) {
         canvas.drawPath(lockPath, lockStroke)
         val baseline = (h - textPaint.ascent() - textPaint.descent()) / 2f
         canvas.drawText(label, 52f, baseline, textPaint)
+        canvas.restore()
     }
 
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
+    companion object {
+        /** Empty space on every side of the button, for the glow. */
+        const val GLOW_ROOM = 26
     }
 }
 

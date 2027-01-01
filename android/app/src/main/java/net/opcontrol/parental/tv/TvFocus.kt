@@ -68,6 +68,58 @@ object TvFocus {
         }
     }
 
+    private val softShapes = object : LinkedHashMap<Triple<Int, Int, Int>, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<Int, Int, Int>, Bitmap>): Boolean = size > 24
+    }
+
+    /** Never rounder than the shape itself: half its short side makes a pill or a circle. */
+    fun softRadius(radius: Float, width: Float, height: Float): Int =
+        minOf(radius, width / 2f, height / 2f).coerceAtLeast(0f).toInt()
+
+    /**
+     * Soft light or shadow that follows the corners of [shape], so nothing square shows behind a pill or a
+     * circle. The corners are drawn at their real size; only the straight parts are stretched.
+     */
+    fun drawSoft(canvas: Canvas, shape: RectF, radius: Float, spread: Float, color: Int, alpha: Int) {
+        if (shape.width() < 2f || shape.height() < 2f) return
+        val r = softRadius(radius, shape.width(), shape.height())
+        val s = spread.toInt().coerceAtLeast(1)
+        val corner = r + s
+        val bitmap = synchronized(softShapes) {
+            softShapes.getOrPut(Triple(r, s, color)) {
+                val size = corner * 2 + 2
+                Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+                    Canvas(it).drawRoundRect(
+                        RectF(s.toFloat(), s.toFloat(), (size - s).toFloat(), (size - s).toFloat()), r.toFloat(), r.toFloat(),
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            this.color = color
+                            setShadowLayer(s * 0.6f, 0f, 0f, color)
+                        }
+                    )
+                }
+            }
+        }
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha.coerceIn(0, 255) }
+        val left = shape.left - s
+        val top = shape.top - s
+        val right = shape.right + s
+        val bottom = shape.bottom + s
+        val source = intArrayOf(0, corner, corner + 2, corner * 2 + 2)
+        val dx = floatArrayOf(left, left + corner, right - corner, right)
+        val dy = floatArrayOf(top, top + corner, bottom - corner, bottom)
+        val src = Rect()
+        val dst = RectF()
+        for (row in 0..2) for (col in 0..2) {
+            dst.set(dx[col], dy[row], dx[col + 1], dy[row + 1])
+            if (dst.width() <= 0f || dst.height() <= 0f) continue
+            src.set(source[col], source[row], source[col + 1], source[row + 1])
+            canvas.drawBitmap(bitmap, src, dst, paint)
+        }
+    }
+
+    const val GLOW_COLOR = 0xFFFFD84D.toInt()
+    const val SHADOW_COLOR = 0x99000000.toInt()
+
     fun drawNinePatch(
         canvas: Canvas,
         bitmap: Bitmap,
@@ -242,10 +294,9 @@ class TvFocusDrawable(
         val rect = RectF(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
         if (focused) {
             val pad = TvUi.dp(context, 16).toFloat()
-            val glowRect = RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
-            TvFocus.drawNinePatch(canvas, TvFocus.glowBitmap(context), glowRect, (glowAlpha * 255f).toInt(), TvUi.dp(context, 11).toFloat())
-            val shadowRect = RectF(rect.left - 1f, rect.top + 2f, rect.right + 1f, rect.bottom + TvUi.dp(context, 8).toFloat())
-            TvFocus.drawNinePatch(canvas, TvFocus.shadowBitmap(), shadowRect, 100, TvUi.dp(context, 10).toFloat())
+            TvFocus.drawSoft(canvas, rect, radiusPx, pad, TvFocus.GLOW_COLOR, (glowAlpha * 255f).toInt())
+            val shadowRect = RectF(rect).apply { offset(0f, TvUi.dp(context, 3).toFloat()) }
+            TvFocus.drawSoft(canvas, shadowRect, radiusPx, TvUi.dp(context, 8).toFloat(), TvFocus.SHADOW_COLOR, 100)
             val gap = TvUi.dp(context, 3).toFloat()
             val frame = TvUi.dp(context, 4).toFloat()
             val yellowRect = RectF(rect.left - gap - frame / 2f, rect.top - gap - frame / 2f, rect.right + gap + frame / 2f, rect.bottom + gap + frame / 2f)

@@ -111,6 +111,22 @@ object DeviceSyncManager {
         }
     }
 
+    /** The same state the live connection sends, asked for directly while that connection is down. */
+    suspend fun fetchState(): Boolean {
+        val enrollment = AppRepository.enrollment.value ?: return false
+        var credential = AppRepository.currentCredential() ?: return false
+        var response = DeviceApi.get(enrollment.serverUrl, credential, "api/device/state") ?: return false
+        if (response.status == 401 && AppRepository.forceRefreshCredential()) {
+            credential = AppRepository.currentCredential() ?: return false
+            response = DeviceApi.get(enrollment.serverUrl, credential, "api/device/state") ?: return false
+        }
+        if (response.status !in 200..299) return false
+        val state = gson.fromJson(response.body, net.opcontrol.parental.storage.DeviceStateDto::class.java) ?: return false
+        if (state.childId.isNullOrBlank()) return false
+        AppRepository.updateDeviceState(state)
+        return true
+    }
+
     private suspend fun post(path: String, body: Any): Boolean {
         val status = postStatus(path, body)
         if (status != null && status in 200..299) return true

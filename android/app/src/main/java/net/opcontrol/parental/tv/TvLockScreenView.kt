@@ -439,7 +439,6 @@ class TvLockParentsView(context: Context, private val label: String) : View(cont
         typeface = TvArt.bodyFont(context, 800)
         TvArt.applyWeight(this, 800)
     }
-    private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val glowRect = RectF()
     private val iconPath = Path()
     private val labelWidth = textPaint.measureText(label)
@@ -497,9 +496,8 @@ class TvLockParentsView(context: Context, private val label: String) : View(cont
         val h = height.toFloat()
         val r = h / 2f
         if (focusedLook) {
-            glowPaint.alpha = (glowAlpha.coerceIn(0f, 1f) * 255f).toInt()
-            glowRect.set(-26f, -26f, w + 26f, h + 26f)
-            canvas.drawBitmap(TvFocus.glowBitmap(context), null, glowRect, glowPaint)
+            glowRect.set(0f, 0f, w, h)
+            TvFocus.drawSoft(canvas, glowRect, r, 24f, TvFocus.GLOW_COLOR, (glowAlpha.coerceIn(0f, 1f) * 255f).toInt())
         }
         fillPaint.color = if (focusedLook) Color.parseColor("#FFD84D") else fillColor
         strokePaint.color = if (focusedLook) Color.parseColor("#FFF6C8") else strokeColor

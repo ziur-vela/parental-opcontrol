@@ -315,10 +315,10 @@ class TvThemeCardView(context: Context) : View(context) {
         val radius = TvUi.dp(context, 16).toFloat()
         if (isFocused) {
             val pad = TvUi.dp(context, 12).toFloat()
-            val glowRect = android.graphics.RectF(-pad, -pad, w + pad, previewH + pad)
-            TvFocus.drawNinePatch(canvas, TvFocus.glowBitmap(context), glowRect, (glowAlpha * 255f).toInt(), TvUi.dp(context, 9).toFloat())
-            val shadowRect = android.graphics.RectF(-1f, 2f, w + 1f, previewH + TvUi.dp(context, 7).toFloat())
-            TvFocus.drawNinePatch(canvas, TvFocus.shadowBitmap(), shadowRect, 100, TvUi.dp(context, 8).toFloat())
+            val card = android.graphics.RectF(0f, 0f, w, previewH)
+            TvFocus.drawSoft(canvas, card, radius, pad, TvFocus.GLOW_COLOR, (glowAlpha * 255f).toInt())
+            card.offset(0f, TvUi.dp(context, 3).toFloat())
+            TvFocus.drawSoft(canvas, card, radius, TvUi.dp(context, 7).toFloat(), TvFocus.SHADOW_COLOR, 100)
         }
         canvas.save()
         canvas.clipPath(android.graphics.Path().apply {

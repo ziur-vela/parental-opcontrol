@@ -82,6 +82,15 @@ object TvSettingsGuard {
         return name.startsWith("$GOOGLE_TV_LAUNCHER.home.") || name.startsWith("$GOOGLE_TV_LAUNCHER.dashboard.")
     }
 
+    /**
+     * A Google window that can be opened by itself. The profile chooser is not one: it also shows up alone,
+     * for example after this app updates, and then the TV must go back to Home.
+     */
+    private fun isGoogleParentWindow(windowClass: String?): Boolean {
+        val name = windowClass?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return name.isNotEmpty() && !isGoogleHomeScreen(name) && !name.startsWith("$GOOGLE_TV_LAUNCHER.profile.chooser.")
+    }
+
     /** Packages that must keep working: system UI, permission dialogs, sign-in and Cast. */
     val ALWAYS_ALLOWED_PACKAGES = setOf(
         "com.android.systemui",
@@ -131,7 +140,9 @@ object TvSettingsGuard {
         if (pkg in INSTALLER_PACKAGES) return close("installer")
         if (pkg in PLAY_STORE_PACKAGES) return close("play-store")
         if (permitActive && pkg == GOOGLE_TV_LAUNCHER) {
-            if (!isGoogleHomeScreen(input.windowClass)) return allow("settings-permit-google-window")
+            if (input.cameFromSettings || isGoogleParentWindow(input.windowClass)) {
+                if (!isGoogleHomeScreen(input.windowClass)) return allow("settings-permit-google-window")
+            }
             if (input.cameFromSettings) return TvGuardDecision(true, "google-home-over-settings", returnToSettings = true)
         }
         if (isLauncher(pkg, input.homeLauncherPackages)) {

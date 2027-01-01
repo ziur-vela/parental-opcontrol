@@ -138,6 +138,7 @@ class ConnectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         AppRepository.init(applicationContext)
         createChannel()
         registerPackageReceiver()
@@ -279,6 +280,7 @@ class ConnectionService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         unregisterPackageReceiver()
         unregisterNetworkCallback()
         sampler?.stop()
@@ -1029,6 +1031,10 @@ class ConnectionService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val WARNING_NOTIFICATION_ID = 1002
         const val EXTRA_TAB = "opcontrol_tab"
+
+        @Volatile
+        var isRunning = false
+            private set
 
         fun start(context: Context) {
             val intent = Intent(context, ConnectionService::class.java)

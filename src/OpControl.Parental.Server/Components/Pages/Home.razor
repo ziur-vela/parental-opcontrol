@@ -1350,7 +1350,7 @@ else
             else if (SelectedDevice is { } device)
             {
                 await locks.LockDeviceAsync(_familyId, device.Id, _parentId, null, null);
-                _success = L["Home.SuccessLockedDevice", device.Name].Value;
+                _success = DeviceMessage(device, L["Home.SuccessLockedDevice", device.Name].Value);
             }
             await RefreshAsync();
         }
@@ -1363,6 +1363,10 @@ else
             _busy = false;
         }
     }
+
+    /// <summary>An offline device has not received anything yet, so never say it is done.</summary>
+    private string DeviceMessage(DeviceRow device, string done) =>
+        device.Online ? done : L["Home.SavedOffline", device.Name].Value;
 
     private async Task UnlockAsync()
     {
@@ -1382,7 +1386,7 @@ else
             else if (SelectedDevice is { } device)
             {
                 await locks.UnlockDeviceAsync(_familyId, device.Id, _parentId);
-                _success = L["Home.SuccessUnlockedDevice", device.Name].Value;
+                _success = DeviceMessage(device, L["Home.SuccessUnlockedDevice", device.Name].Value);
             }
             await RefreshAsync();
         }
@@ -1422,7 +1426,7 @@ else
                 var row = await db.Devices.FirstOrDefaultAsync(d => d.Id == device.Id && d.FamilyId == _familyId);
                 if (row is null) throw new InvalidOperationException(AppText.Get("Error.DeviceNotFound"));
                 await locks.ApplyDashboardDeviceBonusAsync(row, _parentId, minutes);
-                _success = L["Home.BonusGivenDevice", minutes, device.Name].Value;
+                _success = DeviceMessage(device, L["Home.BonusGivenDevice", minutes, device.Name].Value);
             }
             await RefreshAsync();
         }
